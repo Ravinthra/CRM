@@ -1,0 +1,134 @@
+# Requirements Traceability Matrix — Recruitment & Staffing CRM
+
+**Source of Truth:** `Recruitment & Staffing CRM – Project Brief for Developers` (Version 1.0, Nov 27, 2026; Prepared by Soundarya, PM; Approved by Hari Ram Kishore, MD)  
+**Persistent Governance:** `AGENTS.md`  
+**Last Updated:** 2026-11-27 (Phase 0)
+
+---
+
+## 1. Key Product Capabilities (Brief Section 2 & Section 3)
+
+| ID | Brief Section | Requirement Summary | Target Phase | Implementation Area | Verification Strategy | Status |
+|---|---|---|---|---|---|---|
+| REQ-FEAT-01 | Sec 2 | Unified candidate timeline showing every step, score, recording, and decision | Phase 3, 5, 6, 7, 8, 9 | `backend/apps/candidates`, `frontend/src/features/candidates` | API contract tests + Playwright timeline E2E | Planned |
+| REQ-FEAT-02 | Sec 2, 3 | Every AI result saved with score, reason, matched/missing skills, CV/answer evidence, model version, and timestamp | Phase 3, 5, 6, 7, 8 | `backend/apps/ai_gateway`, `ai_evaluations` | Unit tests for schema persistence + API assertions | Planned |
+| REQ-FEAT-03 | Sec 2, 6.2 | Proctoring violations saved as 10-second clips/screenshots with timestamp; recruiter reviews before rejection | Phase 5 | `backend/apps/proctoring`, `frontend/src/features/aptitude` | Playwright proctoring fixture + recruiter review E2E | Planned |
+| REQ-FEAT-04 | Sec 2, 6.3 | AI voice/video Round 1 interview with CV-based questions, recording with consent, transcript, scorecard | Phase 6 | `backend/apps/interviews`, `frontend/src/features/interviews` | Consent/recording integration tests + scorecard math tests | Planned |
+| REQ-FEAT-05 | Sec 2, 6.3 | Round 2 coding/practical test in browser (Monaco) running safely via isolated Judge0 with test-case scoring | Phase 7 | `backend/apps/assessments`, `infra/judge0`, `frontend/src/features/assessments` | Judge0 sandbox isolation tests + automated test-case scoring | Planned |
+| REQ-FEAT-06 | Sec 2, 7.1 | Website + WhatsApp chatbot supporting English, Tamil, and Hindi | Phase 4 | `backend/apps/chatbot`, `frontend/src/features/chatbot` | Multi-language flow tests + webhook idempotency tests | Planned |
+| REQ-FEAT-07 | Sec 2, 4, 5 | Dedicated Client portal for agency clients to request jobs, review shared candidates, comment, approve/reject | Phase 1, 8 | `backend/apps/clients`, `frontend/src/portals/client` | Client portal isolation tests + sharing authorization E2E | Planned |
+| REQ-FEAT-08 | Sec 2, 6.1 | Blind screening mode hiding name, photo, gender, age, and college until shortlisted | Phase 3 | `backend/apps/screening`, `frontend/src/features/screening` | Blind-mode serializer redaction tests + Playwright E2E | Planned |
+| REQ-FEAT-09 | Sec 2, 5, 7.1 | One-page Hire Confidence report combining all rounds for HR interview | Phase 8 | `backend/apps/ai_gateway`, `backend/apps/hr`, `frontend/src/features/hr` | Report aggregation + WeasyPrint PDF + RBAC tests | Planned |
+| REQ-FEAT-10 | Sec 2, 7.2 | Live analytics dashboard: funnel, time-to-hire, cost-per-hire, sources, recruiter performance, exports | Phase 10 | `backend/apps/analytics`, `frontend/src/features/analytics` | SQL reconciliation tests + Excel/PDF export tests | Planned |
+
+---
+
+## 2. Technology, Architecture & Data Standards (Brief Section 3, 7.1, 10)
+
+| ID | Brief Section | Requirement Summary | Target Phase | Implementation Area | Verification Strategy | Status |
+|---|---|---|---|---|---|---|
+| REQ-STACK-01 | Sec 3 | Frontend: React, HTML, CSS, Tailwind CSS only (no Bootstrap CSS), Bootstrap Icons, Axios, React Router, Recharts | Phase 0+ | `frontend/package.json`, `frontend/src/styles/tokens.css` | Dependency audit + Vite build + CSS check | Implemented (Scaffold) |
+| REQ-STACK-02 | Sec 3 | Backend: Python, Django, Django REST Framework, JWT auth, Celery + Redis | Phase 0+ | `backend/pyproject.toml`, `backend/config/` | `manage.py check`, pytest, Celery task tests | Implemented (Scaffold) |
+| REQ-STACK-03 | Sec 3 | Database: MySQL 8 with 5 least-privilege DB roles (`crm_app`, `crm_migrate`, `crm_report`, `crm_backup`, `crm_admin`) | Phase 0, 1, 10 | `backend/config/settings/`, `docker-compose.yml`, `infra/mysql/` | MySQL config verified; live MySQL pending local DB daemon | Configured (Blocked locally: no MySQL/Docker) |
+| REQ-STACK-04 | Sec 3, 9 | Swagger/OpenAPI documentation defined before frontend integration | Phase 0+ | `drf-spectacular` (`/api/schema/`, `/api/docs/`) | OpenAPI schema validation test + Playwright Swagger check | Implemented (Baseline) |
+| REQ-STACK-05 | Sec 3, 7.1 | Single shared AI service (`ai_gateway`); no direct Azure OpenAI calls in modules | Phase 0, 3+ | `backend/apps/ai_gateway` (scaffolded via `apps/core/ai_gateway.py` in Phase 0) | Static import check + service unit tests | Scaffolded |
+| REQ-STACK-06 | Sec 3 | Multi-tenancy: `company_id` on every tenant-owned table; strict isolation across API/ORM/Celery/files/exports | Phase 0, 1+ | `backend/apps/core/models.py`, `backend/apps/tenants/` | Cross-tenant isolation & IDOR suite (Company A vs B) | Abstract Base (Phase 0) |
+| REQ-STACK-07 | Sec 3 | Salary stored as annual INR CTC (integer/decimal rupees); Indian mobile numbers normalized to `+91` | Phase 2, 3, 9 | Shared validators/serializers | Unit tests for CTC & `+91` normalization | Planned |
+| REQ-STACK-08 | Sec 3 | Job portal integration (Naukri, LinkedIn, Indeed): MVP via XML/JSON job feeds & application-email ingestion | Phase 2 | `backend/apps/jobs/ingestion/` | Feed output & email-ingestion parser tests | Planned |
+| REQ-STACK-09 | Sec 3 | External integrations abstracted via `mock` / `sandbox` / `live` adapters (Azure OpenAI, Doc Intel, Speech, Blob, Graph, Google Cal, SMTP, MSG91, WhatsApp, Judge0, Teams/Meet) | Phase 0+ | `backend/apps/core/adapters.py` -> domain adapters | Adapter status endpoint & contract tests | Registry Implemented |
+| REQ-STACK-10 | AGENTS Sec 14 | Mandatory blue-and-white light theme design system shared across Staff, Client, and Candidate portals | Phase 0+ | `frontend/src/styles/tokens.css`, `tailwind.config.ts` | Playwright computed-style & visual checks | Implemented (Tokens + Shell) |
+
+---
+
+## 3. Roles, Portals & Dynamic RBAC (Brief Section 4 & 4A)
+
+| ID | Brief Section | Requirement Summary | Target Phase | Implementation Area | Verification Strategy | Status |
+|---|---|---|---|---|---|---|
+| REQ-RBAC-01 | Sec 4 | Roles supported: Admin, HR Manager, Recruiter, Interviewer, Management, Client, Candidate, Super Admin | Phase 1 | `backend/apps/accounts/`, `roles`, `user_roles` | Seeded role matrix & auth tests | Planned |
+| REQ-RBAC-02 | Sec 4A | Dynamic DB-driven permissions (`roles`, `permissions`, `role_permissions`, `user_roles`) with scopes `all / team / own / assigned` | Phase 1 | `backend/apps/rbac/` | Admin permission mutation tests (non-hardcoded) | Planned |
+| REQ-RBAC-03 | Sec 4A | Backend enforcement on every API, export, download, approve, override, delete; frontend hiding is never relied on | Phase 1+ | DRF permission classes + queryset scoping | Exhaustive negative RBAC & IDOR tests | Planned |
+| REQ-RBAC-04 | Sec 4A | Interviewers see assigned candidates only; Clients see explicitly shared candidates only | Phase 1, 6, 8 | Queryset filters & object permissions | Cross-assignment & unshared-candidate 403/404 tests | Planned |
+| REQ-RBAC-05 | Sec 4A | Separate email OTP login flows for Candidate and Client portals; blocked from all staff APIs and UI routes | Phase 1 | `backend/apps/portals_auth/`, `frontend/src/portals/` | Portal boundary E2E & token-scope rejection tests | Planned |
+
+---
+
+## 4. End-to-End 17-Step Workflow & Status Machine (Brief Section 5)
+
+| ID | Step / Stage | Requirement Summary | Module | Target Phase | Verification Strategy |
+|---|---|---|---|---|---|
+| REQ-WF-01 | Step 1 | Job create (skills, experience, qualification, salary, location, openings, rounds, pass marks), HR/client approval, publish to career page/portals/WhatsApp | M2 | Phase 2 | Job lifecycle & approval E2E |
+| REQ-WF-02 | Step 2 | Application via career page, portal, feed/email, WhatsApp, referral, bulk CV upload; duplicate check by email & `+91` phone and profile linking | M2, M3 | Phase 2 | Duplicate detection & linking tests |
+| REQ-WF-03 | Step 3 | AI chatbot collects education, experience, role, skills, projects, expected salary, notice period, availability, CV (EN/TA/HI) | Chatbot | Phase 4 | Multi-language chatbot completion E2E |
+| REQ-WF-04 | Step 4 | AI parses CV (PDF/Word/scanned), builds profile, calculates evidence-based match % | M3 | Phase 3 | Parser & AI match unit/integration tests |
+| REQ-WF-05 | Step 5 | Cutoff rules (60+ shortlist, 40-59 review, <40 not qualified), auto email/WhatsApp, recruiter override with written reason | M3, M1 | Phase 3 | Threshold, notification & override audit tests |
+| REQ-WF-06 | Step 6 | Shortlisted candidate gets aptitude test invite link with validity period | M4 | Phase 5 | Invite dispatch & token expiry tests |
+| REQ-WF-07 | Step 7 | Pre-test camera/mic/screen-share, ID photo check, rules & consent; AI proctoring violation capture | M4 | Phase 5 | Browser permission gate & violation tests |
+| REQ-WF-08 | Step 8 | Aptitude report (score, accuracy, time, integrity score, clips); >50% + integrity cleared -> Round 1 | M4 | Phase 5 | Scoring, 3-strike freeze & recruiter review tests |
+| REQ-WF-09 | Step 9 | Candidate picks slot; AI auto-books Round 1 with email/WhatsApp invites & reminders; Outlook/Google sync | M5 | Phase 6 | Slot booking, reschedule-once & no-show tests |
+| REQ-WF-10 | Step 10 | AI Round 1 voice/video interview (8-12 Qs, 20-30m, follow-ups, recording with consent, transcript, scorecard) | M5 | Phase 6 | Weighted scorecard math & consent tests |
+| REQ-WF-11 | Step 11 | Round 2 role-based assessment (coding, debugging, real-time, project task) via Monaco + Judge0 + plagiarism check | M6 | Phase 7 | Judge0 execution, test-case score & plagiarism tests |
+| REQ-WF-12 | Step 12 | Agency jobs: recruiter shares shortlist to Client portal; client reviews, comments, approves/rejects | M7 | Phase 8 | Client sharing & approval E2E |
+| REQ-WF-13 | Step 13 | HR interview (Teams/Meet link); HR reviews full history & Hire Confidence report; records feedback & Selected/Rejected/On hold | M7 | Phase 8 | Mandatory HR feedback/reason validation tests |
+| REQ-WF-14 | Step 14 | Offer letter from template (designation, CTC breakup, joining date, terms), HR Manager approval, WeasyPrint PDF, delivery | M7 | Phase 9 | Approval gate & PDF generation tests |
+| REQ-WF-15 | Step 15 | Candidate accepts via email OTP (time + IP recorded) or declines with reason; decline suggests next best candidate | M7 | Phase 9 | OTP verification, expiry & decline suggestion tests |
+| REQ-WF-16 | Step 16 | Onboarding document checklist, upload, HR Verified/Rejected with reason, re-upload, joining reminders, Joined/Not joined | M7 | Phase 9 | Document verification & re-upload E2E |
+| REQ-WF-17 | Step 17 | Real-time analytics/audit updates at every stage; reconciliation & exports | Dashboard | Phase 10 | Metric reconciliation & export tests |
+| REQ-STATUS-01 | Sec 5 | Exact Candidate main & side statuses (`Applied`..`Joined`, `Not qualified`, `Rejected`, `On hold`, `Withdrawn`, `Offer declined`, `No-show`, `Under integrity review`) | M2–M7 | Phase 2–9 | State-transition validation tests |
+| REQ-STATUS-02 | Sec 5 | Exact Job statuses (`Draft`, `Pending approval`, `Open`, `On hold`, `Closed`) | M2 | Phase 2 | Job state-machine unit tests |
+
+---
+
+## 5. Strict Business Rules (Brief Section 6.1 – 6.5)
+
+| ID | Brief Section | Rule | Target Phase | Verification |
+|---|---|---|---|---|
+| REQ-SCR-01 | 6.1 | Match score weights: skills 40%, experience 25%, projects 15%, qualification 10%, other requirements 10% (editable per job) | Phase 3 | Weighted calculation & per-job override tests |
+| REQ-SCR-02 | 6.1 | Cutoffs: `>=60%` Shortlisted, `40–59%` Recruiter review, `<40%` Not qualified | Phase 3 | Boundary tests (39.9, 40.0, 59.9, 60.0) |
+| REQ-SCR-03 | 6.1 | Evidence required on every score (matched skills, missing skills, experience gap, CV lines) | Phase 3 | Schema validation rejecting reasonless scores |
+| REQ-SCR-04 | 6.1 | Fake/copied CV detection (duplicate text similarity, impossible dates, overlapping jobs) | Phase 3 | Synthetic fake-CV fixture tests |
+| REQ-SCR-05 | 6.1 | Blind mode hides name, photo, gender, age, college until shortlisted | Phase 3 | API serializer + UI redaction tests |
+| REQ-SCR-06 | 6.1 | Recruiter/HR override requires written reason + immutable audit log | Phase 3 | Negative test (empty reason rejected) + audit assertion |
+| REQ-APT-01 | 6.2 | Camera, microphone, full-screen share, ID photo face match, rules & recording consent mandatory before test start | Phase 5 | Playwright device/consent gating tests |
+| REQ-APT-02 | 6.2 | Random selection by difficulty (easy/medium/hard), randomized order per candidate, test timer | Phase 5 | Randomization & timer expiry server enforcement |
+| REQ-APT-03 | 6.2 | 9 tracked violation types (no face, >1 face, looking away >5s, talking/other voices, tab/window switch, exit fullscreen, screen share stopped, copy/paste, phone) | Phase 5 | Violation ingestion API & browser hook tests |
+| REQ-APT-04 | 6.2 | 3-strike policy: Strike 1 warning, Strike 2 final warning, Strike 3 freeze for review (Admin configurable to terminate) | Phase 5 | State machine tests for freeze vs terminate |
+| REQ-APT-05 | 6.2 | 10-second clip/screenshot + timestamp + type saved per violation | Phase 5 | Media upload & private blob retrieval tests |
+| REQ-APT-06 | 6.2 | Integrity score = `100 - sum(violation_points)` displayed beside test score | Phase 5 | Score math unit tests |
+| REQ-APT-07 | 6.2 | No candidate rejected solely for eye movement; recruiter marks Valid or Malpractice with reason | Phase 5 | Auto-reject guard test + review flow tests |
+| REQ-APT-08 | 6.2 | Pass requires `>50%` score AND cleared integrity review | Phase 5 | Composite pass gate tests |
+| REQ-INT-01 | 6.3 | Round 1 AI interview: 8–12 questions, 20–30 min, CV & job tailored + follow-ups on weak answers | Phase 6 | Prompt/session bounds & follow-up tests |
+| REQ-INT-02 | 6.3 | Round 1 weights: technical 35%, problem solving 25%, practical 20%, communication 10%, confidence 10%; `>=60%` pass | Phase 6 | Weighted scorecard tests |
+| REQ-INT-03 | 6.3 | Round 2 role-based (10 roles incl. Frontend/Backend/Full Stack/Python/Java/Data/AI-ML/Cloud/Testing/Other), `>=60%` pass, copy/paste & tab switch logged, plagiarism check | Phase 7 | Judge0 execution, telemetry & plagiarism tests |
+| REQ-INT-04 | 6.3 | Recording only after explicit "I agree" click; transcript stored with recording | Phase 6 | Consent guard & withdrawal stop tests |
+| REQ-INT-05 | 6.3 | Candidate reschedule allowed max once; no-show triggers reminder + 1 retry slot, then `No-show` | Phase 6 | Reschedule & Celery no-show job tests |
+| REQ-INT-06 | 6.3 | HR interview requires feedback and reason before `Selected / Rejected / On hold` | Phase 8 | API validation rejecting missing reason |
+| REQ-OFF-01 | 6.4 | Offer: template, designation, annual INR CTC breakup, joining date, location, probation, terms; HR Manager approval gate | Phase 9 | Non-HR-Manager approval 403 tests |
+| REQ-OFF-02 | 6.4 | Offer validity 7 days default (editable), reminder day 5, auto-expire after day 7 | Phase 9 | Celery scheduled reminder/expiry tests |
+| REQ-OFF-03 | 6.4 | Email OTP offer acceptance saving timestamp + client IP | Phase 9 | Hashed single-use OTP & IP logging tests |
+| REQ-OFF-04 | 6.4 | 7 onboarding documents (ID, address, education, experience/relieving, payslips, bank, photo); HR Verified/Rejected with reason; re-upload; Joined/Not joined + next candidate suggestion | Phase 9 | Document upload/verify/re-upload E2E |
+| REQ-PRIV-01 | 6.5 | DPDP Act 2023 explicit consent logs for data use, recording, proctoring | Phase 1, 2, 5, 6 | Consent ledger & audit tests |
+| REQ-PRIV-02 | 6.5 | Recording retention default 90 days (editable); auto-delete media while keeping scores/reports | Phase 10 | Celery retention cleanup tests |
+| REQ-PRIV-03 | 6.5 | Candidate self-service data export (download) & deletion request | Phase 10 | Export completeness & anonymization/deletion tests |
+| REQ-PRIV-04 | 6.5 | Field-level encryption for phone, email, ID docs, bank details, salary; role-restricted decryption | Phase 1, 2, 9 | DB inspection (ciphertext) & unauthorized read tests |
+| REQ-PRIV-05 | 6.5 | AI fairness: gender, religion, caste, age, photo, marital status stripped/prohibited from scoring prompts & payloads | Phase 3 | Fairness & adversarial prompt-injection tests |
+| REQ-PRIV-06 | 6.5 | Audit log on every recording view, override, and decision with user & timestamp | Phase 1+ | Audit log creation assertions |
+
+---
+
+## 6. Final Acceptance Checklist (Brief Section 10 — 13 Release Gates)
+
+| Gate ID | Brief Acceptance Test | Target Phase |
+|---|---|---|
+| REQ-DONE-01 | Job created -> approved -> published; applied via career page & WhatsApp; duplicate email/phone caught and linked | Phase 2, 4, 10 |
+| REQ-DONE-02 | Chatbot collects all details + CV; AI gives match % + reasons; shortlist/rejection email sent automatically | Phase 3, 4, 10 |
+| REQ-DONE-03 | Aptitude blocked without camera/mic/screen share; violations (tab switch, second face, leaving camera) saved with clips; 3rd violation freezes test | Phase 5, 10 |
+| REQ-DONE-04 | Flagged test reviewed by recruiter before any rejection; >50% advances to Round 1 | Phase 5, 10 |
+| REQ-DONE-05 | Round 1 auto-booked; AI asks CV-tailored questions, records with consent, produces Pass/Fail scorecard | Phase 6, 10 |
+| REQ-DONE-06 | Round 2 code runs in browser via isolated Judge0, scored by test cases; copied solution flagged | Phase 7, 10 |
+| REQ-DONE-07 | Client approves candidate in Client portal; HR sees full history + Hire Confidence report & selects with feedback | Phase 8, 10 |
+| REQ-DONE-08 | Offer approved, sent, accepted via OTP; onboarding docs uploaded, verified, joining confirmed | Phase 9, 10 |
+| REQ-DONE-09 | Every AI score shows reason + evidence; every override needs reason and appears in audit log | Phase 3, 10 |
+| REQ-DONE-10 | Two test companies isolated; every role enforces exact access; candidates/clients blocked from staff screens | Phase 1, 10 |
+| REQ-DONE-11 | Recordings auto-deleted after retention window; candidate can download and delete own data | Phase 10 |
+| REQ-DONE-12 | Every dashboard metric reconciles against source tables; Excel and PDF exports work | Phase 10 |
+| REQ-DONE-13 | Every page works cleanly at phone (`390x844`), tablet (`768x1024`), and desktop (`1440x900`) viewports | Phase 0–10 |

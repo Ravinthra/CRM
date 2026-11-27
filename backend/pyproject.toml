@@ -1,0 +1,22 @@
+[project]
+name = "recruitment-crm-backend"
+version = "0.1.0"
+description = "Multi-tenant AI-assisted Recruitment & Staffing CRM backend (Phase 0 scaffold)"
+requires-python = ">=3.12,<3.13"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+exclude = [".venv", "*/migrations/*"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "W", "B", "UP", "S"]
+ignore = ["S101"]  # pytest uses assert
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**/*.py" = ["S105", "S106"]
+
+[tool.pytest.ini_options]
+DJANGO_SETTINGS_MODULE = "config.settings.test"
+python_files = ["test_*.py", "*_tests.py"]
+addopts = "-q --tb=short"

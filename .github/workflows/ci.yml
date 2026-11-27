@@ -1,0 +1,101 @@
+name: CRM Baseline CI
+
+on:
+  push:
+    branches: ["develop", "feature/**"]
+  pull_request:
+    branches: ["develop", "main"]
+
+jobs:
+  backend:
+    name: Backend Lint, OpenAPI & Tests (MySQL 8 + Redis)
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: ci_root_password
+          MYSQL_DATABASE: crm_db
+          MYSQL_USER: crm_app
+          MYSQL_PASSWORD: ci_app_password
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=5
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd="redis-cli ping"
+          --health-interval=5s
+          --health-timeout=3s
+          --health-retries=5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install backend dependencies
+        working-directory: backend
+        run: pip install -r requirements-dev.txt
+      - name: Run Ruff lint
+        working-directory: backend
+        run: ruff check .
+      - name: Run Django system & OpenAPI schema checks
+        working-directory: backend
+        env:
+          DJANGO_SETTINGS_MODULE: config.settings.test
+          TEST_USE_MYSQL: "true"
+          DB_NAME: crm_db
+          DB_USER: crm_app
+          DB_PASSWORD: ci_app_password
+          DB_HOST: 127.0.0.1
+          DB_PORT: "3306"
+          REDIS_URL: redis://127.0.0.1:6379/0
+        run: |
+          python manage.py check
+          python manage.py makemigrations --check --dry-run
+          python manage.py spectacular --validate --file /tmp/openapi-schema.yaml
+          python manage.py seed_synthetic_data --check-only
+      - name: Run pytest against MySQL 8
+        working-directory: backend
+        env:
+          DJANGO_SETTINGS_MODULE: config.settings.test
+          TEST_USE_MYSQL: "true"
+          TEST_USE_REDIS: "true"
+          DB_NAME: crm_db
+          DB_USER: crm_app
+          DB_PASSWORD: ci_app_password
+          DB_HOST: 127.0.0.1
+          DB_PORT: "3306"
+          REDIS_URL: redis://127.0.0.1:6379/0
+          CELERY_BROKER_URL: redis://127.0.0.1:6379/0
+          CELERY_RESULT_BACKEND: redis://127.0.0.1:6379/1
+        run: pytest -v
+
+  frontend:
+    name: Frontend Lint, Typecheck, Unit Tests & Build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install dependencies
+        working-directory: frontend
+        run: npm ci
+      - name: Lint
+        working-directory: frontend
+        run: npm run lint
+      - name: Unit tests
+        working-directory: frontend
+        run: npm test
+      - name: Typecheck & production build
+        working-directory: frontend
+        run: npm run build

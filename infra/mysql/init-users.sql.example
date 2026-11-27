@@ -1,0 +1,31 @@
+-- ==============================================================================
+-- Reference MySQL 8 Least-Privilege Users (Brief Section 4A)
+-- Replace placeholder passwords before applying to MySQL 8 in staging/production.
+-- DO NOT commit real passwords.
+-- ==============================================================================
+
+CREATE DATABASE IF NOT EXISTS crm_db CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+
+-- 1. Application runtime user: DML only (No DROP, ALTER, or GRANT)
+CREATE USER IF NOT EXISTS 'crm_app'@'%' IDENTIFIED BY 'replace-with-strong-app-password';
+GRANT SELECT, INSERT, UPDATE, DELETE ON crm_db.* TO 'crm_app'@'%';
+
+-- 2. CI/CD migration user: schema migrations only
+CREATE USER IF NOT EXISTS 'crm_migrate'@'%' IDENTIFIED BY 'replace-with-strong-migrate-password';
+GRANT SELECT, INSERT, UPDATE, DELETE, CREATE, ALTER, INDEX, REFERENCES, DROP ON crm_db.* TO 'crm_migrate'@'%';
+
+-- 3. Dashboard / analytics read-only user: SELECT strictly on anonymized reporting views (Phase 10)
+--    No access to phone, email, ID documents, recordings, or individual salary tables.
+CREATE USER IF NOT EXISTS 'crm_report'@'%' IDENTIFIED BY 'replace-with-strong-report-password';
+-- Reporting views granted explicitly in Phase 10, e.g.:
+-- GRANT SELECT ON crm_db.vw_reporting_* TO 'crm_report'@'%';
+
+-- 4. Daily backup user: read + lock tables
+CREATE USER IF NOT EXISTS 'crm_backup'@'%' IDENTIFIED BY 'replace-with-strong-backup-password';
+GRANT SELECT, LOCK TABLES, SHOW VIEW, EVENT, TRIGGER ON crm_db.* TO 'crm_backup'@'%';
+
+-- 5. Emergency DBA user (Ranjith - audited usage only)
+CREATE USER IF NOT EXISTS 'crm_admin'@'%' IDENTIFIED BY 'replace-with-strong-dba-password';
+GRANT ALL PRIVILEGES ON crm_db.* TO 'crm_admin'@'%';
+
+FLUSH PRIVILEGES;

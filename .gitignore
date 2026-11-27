@@ -1,0 +1,50 @@
+# Environment & Secrets
+.env
+.env.*
+!.env.example
+
+# Python / Django
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.Python
+.venv/
+venv/
+env/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+*.sqlite3
+*.db
+backend/staticfiles/
+backend/media/
+backend/local_storage/
+
+# Node / Frontend / Playwright
+node_modules/
+frontend/dist/
+frontend/build/
+frontend/coverage/
+frontend/playwright-report/
+frontend/test-results/
+playwright/.cache/
+.playwright-mcp/
+*.tsbuildinfo
+
+# Logs & OS artifacts
+*.log
+logs/
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Sensitive test / sample outputs (never commit CVs, recordings, certs)
+*.pem
+*.key
+*.p12
+*.pfx
+tmp/
+temp/
