@@ -15,6 +15,8 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 
 from apps.accounts.models import PortalType, User
+from apps.jobs.models import Job, JobStatus
+from apps.jobs.services import create_job_with_rounds, ensure_default_sources, transition_job_status
 from apps.rbac.models import UserRole
 from apps.rbac.services import seed_permissions_catalog
 from apps.tenants.models import Company, Notification
@@ -150,6 +152,67 @@ class Command(BaseCommand):
                             target_type="Company",
                             target_id=str(company.id),
                             reason="Phase 1 synthetic demo provisioning",
+                        )
+
+                # Phase 2 synthetic job & sources baseline
+                ensure_default_sources(company)
+                hr_or_admin = (
+                    User.objects.filter(
+                        company=company,
+                        email__startswith="hrmanager@",
+                        portal_type=PortalType.STAFF,
+                    ).first()
+                    or User.objects.filter(
+                        company=company,
+                        email__startswith="admin@",
+                        portal_type=PortalType.STAFF,
+                    ).first()
+                )
+                recruiter = (
+                    User.objects.filter(
+                        company=company,
+                        email__startswith="recruiter@",
+                        portal_type=PortalType.STAFF,
+                    ).first()
+                    or hr_or_admin
+                )
+                if recruiter and hr_or_admin:
+                    sample_slug = f"senior-python-engineer-{company.slug.split('-')[0]}"
+                    if not Job.objects.filter(company=company, slug=sample_slug).exists():
+                        job = create_job_with_rounds(
+                            company=company,
+                            created_by=recruiter,
+                            validated_data={
+                                "title": "Senior Python & Django Engineer (Synthetic)",
+                                "slug": sample_slug,
+                                "department": "Engineering",
+                                "description": (
+                                    "Build multi-tenant REST APIs with Django, DRF, MySQL 8, "
+                                    "and Celery."
+                                ),
+                                "skills_json": ["Python", "Django", "DRF", "MySQL 8", "Celery"],
+                                "min_experience_years": 3,
+                                "max_experience_years": 7,
+                                "qualification": "B.E / B.Tech / MCA",
+                                "salary_min_inr": 1400000,
+                                "salary_max_inr": 2400000,
+                                "location": "Chennai / Hybrid",
+                                "openings_count": 2,
+                                "is_agency_job": tenant["company_type"] == "agency",
+                            },
+                        )
+                        transition_job_status(
+                            job=job,
+                            to_status=JobStatus.PENDING_APPROVAL,
+                            actor=recruiter,
+                            reason="Synthetic seed submission",
+                        )
+                        transition_job_status(
+                            job=job,
+                            to_status=JobStatus.OPEN,
+                            actor=hr_or_admin,
+                            reason="Synthetic seed approval",
+                            approve_and_publish=True,
                         )
 
         self.stdout.write(

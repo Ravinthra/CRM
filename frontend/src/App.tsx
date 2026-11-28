@@ -5,13 +5,22 @@ import { ProtectedPortalRoute } from "@/components/PortalGuards";
 import { Button } from "@/components/ui/button";
 import { StaffLayout } from "@/layouts/StaffLayout";
 import { AuthProvider } from "@/lib/auth";
+import { ApplicationsPage } from "@/pages/ApplicationsPage";
 import { AuditLogsPage } from "@/pages/AuditLogsPage";
 import { CandidateLoginPage } from "@/pages/CandidateLoginPage";
 import { CandidatePortalPage } from "@/pages/CandidatePortalPage";
+import { CandidateProfilePage } from "@/pages/CandidateProfilePage";
+import { CandidatesPage } from "@/pages/CandidatesPage";
+import { CareerJobDetailPage } from "@/pages/CareerJobDetailPage";
+import { CareerJobsPage } from "@/pages/CareerJobsPage";
+import { ChatbotInboxPage } from "@/pages/ChatbotInboxPage";
 import { ClientLoginPage } from "@/pages/ClientLoginPage";
 import { ClientPortalPage } from "@/pages/ClientPortalPage";
+import { JobDetailPage } from "@/pages/JobDetailPage";
+import { JobsPage } from "@/pages/JobsPage";
 import { PortalHubPage } from "@/pages/PortalHubPage";
 import { RolesPage } from "@/pages/RolesPage";
+import { ScreeningBoardPage } from "@/pages/ScreeningBoardPage";
 import { SettingsPage } from "@/pages/SettingsPage";
 import { StaffLoginPage } from "@/pages/StaffLoginPage";
 import { StaffOverviewPage } from "@/pages/StaffOverviewPage";
@@ -45,6 +54,10 @@ export function App() {
             <Route path="/" element={<PortalHubPage />} />
             <Route path="/system-readiness" element={<SystemReadinessPage />} />
 
+            {/* Public Career Pages (Tenant Slug Scoped) */}
+            <Route path="/careers/:companySlug" element={<CareerJobsPage />} />
+            <Route path="/careers/:companySlug/jobs/:jobSlug" element={<CareerJobDetailPage />} />
+
             {/* Separate Authentication Entry Points */}
             <Route path="/login" element={<StaffLoginPage />} />
             <Route path="/client/login" element={<ClientLoginPage />} />
@@ -60,6 +73,102 @@ export function App() {
               }
             >
               <Route index element={<StaffOverviewPage />} />
+              <Route
+                path="jobs"
+                element={
+                  <ProtectedPortalRoute
+                    allowedPortals={["staff"]}
+                    loginPath="/login"
+                    requiredPermission="jobs.read"
+                  >
+                    <JobsPage />
+                  </ProtectedPortalRoute>
+                }
+              />
+              <Route
+                path="jobs/:jobId"
+                element={
+                  <ProtectedPortalRoute
+                    allowedPortals={["staff"]}
+                    loginPath="/login"
+                    requiredPermission="jobs.read"
+                  >
+                    <JobDetailPage />
+                  </ProtectedPortalRoute>
+                }
+              />
+              <Route
+                path="jobs/:jobId/screening"
+                element={
+                  <ProtectedPortalRoute
+                    allowedPortals={["staff"]}
+                    loginPath="/login"
+                    requiredPermission="screening.read"
+                  >
+                    <ScreeningBoardPage />
+                  </ProtectedPortalRoute>
+                }
+              />
+              <Route
+                path="screening"
+                element={
+                  <ProtectedPortalRoute
+                    allowedPortals={["staff"]}
+                    loginPath="/login"
+                    requiredPermission="screening.read"
+                  >
+                    <ScreeningBoardPage />
+                  </ProtectedPortalRoute>
+                }
+              />
+              <Route
+                path="applications"
+                element={
+                  <ProtectedPortalRoute
+                    allowedPortals={["staff"]}
+                    loginPath="/login"
+                    requiredPermission="candidates.read"
+                  >
+                    <ApplicationsPage />
+                  </ProtectedPortalRoute>
+                }
+              />
+              <Route
+                path="candidates"
+                element={
+                  <ProtectedPortalRoute
+                    allowedPortals={["staff"]}
+                    loginPath="/login"
+                    requiredPermission="candidates.read"
+                  >
+                    <CandidatesPage />
+                  </ProtectedPortalRoute>
+                }
+              />
+              <Route
+                path="candidates/:candidateId"
+                element={
+                  <ProtectedPortalRoute
+                    allowedPortals={["staff"]}
+                    loginPath="/login"
+                    requiredPermission="candidates.read"
+                  >
+                    <CandidateProfilePage />
+                  </ProtectedPortalRoute>
+                }
+              />
+              <Route
+                path="chatbot"
+                element={
+                  <ProtectedPortalRoute
+                    allowedPortals={["staff"]}
+                    loginPath="/login"
+                    requiredPermission="candidates.read"
+                  >
+                    <ChatbotInboxPage />
+                  </ProtectedPortalRoute>
+                }
+              />
               <Route
                 path="users"
                 element={

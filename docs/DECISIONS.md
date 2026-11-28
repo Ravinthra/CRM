@@ -1,6 +1,6 @@
 # Architecture Decisions & Open Questions (`DECISIONS.md`)
 
-**Last Updated:** 2026-11-27 (Phase 0)
+**Last Updated:** 2026-11-28 (Phase 4)
 
 ---
 
@@ -45,6 +45,33 @@
 - **Context:** During Phase 1 setup, port `3306` on the host workstation was found occupied by an existing `MySQL80` Windows service (`mysqld.exe`).
 - **Decision:** Parameterized the host port binding in `docker-compose.yml` via `${MYSQL_HOST_PORT:-3306}:3306`, keeping `3306` as the default in `.env.example` and CI while setting `MYSQL_HOST_PORT=3307` / `DB_PORT=3307` in the local gitignored `.env` for the isolated `crm-mysql-1` container (`MySQL 8.0.46`).
 - **Consequences:** All Phase 1 migrations, runtime `crm_app` DML verification, and integration/E2E tests run against a real isolated MySQL 8.0.46 instance without touching host system databases.
+
+### ADR-008: Phase 2 Tenant-Scoped `+91` Phone HMAC Deduplication, Private CV Storage, and Source Cost Ledger
+- **Context:** Brief Section 3 & 5 require normalizing Indian mobile numbers to `+91`, encrypting phone numbers at rest, AND detecting/linking duplicate candidates by email and mobile across applications inside each company without cross-tenant leakage. Brief Section 9 requires storing CVs privately and issuing short-lived authorized download links. `Q-002` noted tracking source/recruitment costs per job/source.
+- **Decision:**
+  1. `Candidate` stores Fernet-encrypted `+91` phone in `phone_encrypted`, masked tail in `phone_last4`, and a tenant-scoped HMAC (`HMAC-SHA256(SECRET_KEY, f"{company_id}:{normalized_phone}")`) in indexed `phone_hmac` via `compute_phone_hmac`.
+  2. `backend/apps/core/storage.py` validates CV uploads (`.pdf` `%PDF-`, `.docx` ZIP header & structure, `.doc` OLE2 magic bytes, max 10 MB), stores objects outside web roots under `local_storage/<company_id>/cvs/...` (explicit `mock` adapter for Azure Blob Storage), and authorizes private downloads through short-lived `TimestampSigner` links plus audit events (`cv.downloaded`).
+  3. `JobSource` (`db_table="sources"`) includes `cost_amount_inr` (INR) so Phase 10 cost-per-hire analytics can reconcile source costs accurately.
+- **Consequences:** Duplicate `+91` detection is $O(1)$ indexed without decrypting table rows, cross-tenant phones produce distinct HMACs, and zero raw CVs are exposed publicly.
+
+### ADR-009: Phase 3 CV Parsers, Single Shared AI Gateway Persistence, and Blind Mode Evidence Redaction
+- **Context:** Brief Section 3 mandates `pdfplumber`, `python-docx`, and Azure Document Intelligence for scanned CVs, with all AI inference/embeddings going through one shared AI service and Blind Mode hiding name, photo, gender, age, and college until shortlisted.
+- **Decision:**
+  1. Pinned `pdfplumber>=0.11.11,<1.0` and `python-docx>=1.2.0,<2.0` in `backend/requirements.txt`. Unreadable/minimal PDFs route gracefully to `AzureDocIntelAdapter` (`mock` mode unless live credentials are present).
+  2. Created dedicated Django app `apps.ai_gateway` (`AIEvaluation` model, `db_table="ai_evaluations"`) backing `apps.core.ai_gateway` so every screening match and embedding call logs tokens, model version, adapter mode (`mock`/`live`), INR cost estimate, reason, and cited evidence per `company_id`.
+  3. AI fairness scrubbing strips protected attributes, candidate name words, college lines, and prompt-injection directives before scoring/embeddings; `ScreeningResultSerializer` and `ApplicationSerializer` additionally redact identity fields and CV evidence lines server-side whenever Blind Mode is active (`final_outcome != "shortlisted"`).
+  4. Explicit screening endpoints (`/applications/{id}/screen/`, `/jobs/{id}/screen-all/`) and Celery tasks (`candidates.screen_application`, `candidates.screen_job_batch`) keep Phase 2 intake synchronous contracts decoupled until triggered.
+- **Consequences:** Identical CVs differing only in demographic attributes or candidate names produce byte-exact identical numeric scores (`40/25/15/10/10`), prompt injections cannot inflate scores, and Blind Mode cannot leak PII via API evidence snippets.
+
+### ADR-010: Phase 4 Multi-Language Chatbot Intake, Privacy-Scoped Status Lookup, and Signed Idempotent WhatsApp Webhook
+- **Context:** Brief Section 5 Step 3 & Section 7.1 mandate a Website and WhatsApp chatbot supporting English, Tamil, and Hindi that collects all 9 profile fields plus CV, supports status checks, interview slot booking preference, and live recruiter handoff while enforcing DPDP consent, tenant isolation, and replay-safe WhatsApp webhooks.
+- **Decision:**
+  1. Implemented `apps.chatbot` (`chatbot_sessions`, `chatbot_messages`, `whatsapp_webhook_events`) with a promise-synchronized floating `<ChatbotWidget />` on Career Pages & Candidate Portal plus a staff `/app/chatbot` console (`ChatbotInboxPage.tsx`).
+  2. Public status lookup (`status_check`) never discloses application details unless the candidate session is authenticated via a tenant-scoped Candidate Portal JWT or verified via matched `email` + encrypted/HMAC `+91` phone within that `company_id`.
+  3. Intake collection validates explicit DPDP Act 2023 consent (`consent_accepted=true`), persists all 9 collected items onto `Candidate` (adding `Candidate.availability`), `CandidateSkill`, `ConsentRecord`, and `Application`, and automatically invokes M3 `run_application_screening` and notification dispatch.
+  4. Inbound WhatsApp Cloud API webhook verifies `hub.verify_token` on `GET`, validates `X-Hub-Signature-256` with `hmac.compare_digest` (`403` on tamper), and enforces `(company_id, external_message_id)` uniqueness in `WhatsAppWebhookEvent` so webhook retries return cached responses with `duplicate_replayed: true` and zero side effects.
+  5. Open-ended FAQ questions route strictly through `AIServiceGateway.answer_chatbot_question` (`module="chatbot"` in `ai_evaluations`) with prompt-injection scrubbing.
+- **Consequences:** End-to-end EN/TA/HI intake succeeds across Web and WhatsApp channels while preventing PII enumeration, unconsented profile writes, unsigned webhook injection, or duplicate webhook processing.
 
 ---
 

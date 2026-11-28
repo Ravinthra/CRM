@@ -86,3 +86,10 @@ def verify_otp_hash(otp_code: str, salt: str, expected_hash: str) -> bool:
     """Verify an OTP in constant time without ever storing plaintext OTPs."""
     actual = hash_otp(otp_code, salt)
     return hmac.compare_digest(actual, expected_hash)
+
+
+def compute_phone_hmac(company_id: str, normalized_phone: str) -> str:
+    """Compute a tenant-scoped HMAC-SHA256 digest for duplicate +91 phone detection."""
+    secret = getattr(settings, "OTP_HASH_SECRET", settings.SECRET_KEY).encode("utf-8")
+    msg = f"{company_id}:phone:{normalized_phone}".encode()
+    return hmac.new(secret, msg, hashlib.sha256).hexdigest()
