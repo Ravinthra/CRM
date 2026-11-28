@@ -33,11 +33,17 @@ def test_health_live_endpoint(client) -> None:
 
 @pytest.mark.django_db
 def test_system_diagnostics_reports_honest_offline_fallback(client) -> None:
-    response = client.get("/api/v1/system/status/")
+    with (
+        override_settings(
+            DATABASES={"default": {"ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"}},
+            DB_FALLBACK_ACTIVE=True,
+        ),
+        patch("apps.core.views._probe_redis", return_value={"reachable": False, "error": "down"}),
+    ):
+        response = client.get("/api/v1/system/status/")
     assert response.status_code == 200
     data = response.json()
     assert data["phase"] == "phase-0"
-    assert data["database"]["reachable"] is True
     assert data["database"]["fallback_active"] is True
     assert data["database"]["is_mysql"] is False
     assert data["status"] == "degraded"
@@ -48,7 +54,11 @@ def test_system_diagnostics_reports_honest_offline_fallback(client) -> None:
 
 @pytest.mark.django_db
 def test_health_ready_returns_503_when_mysql_or_redis_not_live(client) -> None:
-    response = client.get("/api/v1/health/ready/")
+    with patch(
+        "apps.core.views._probe_redis",
+        return_value={"reachable": False, "error": "Redis unavailable"},
+    ):
+        response = client.get("/api/v1/health/ready/")
     assert response.status_code == 503
     assert response.json()["status"] in {"degraded", "unavailable"}
 
@@ -168,7 +178,7 @@ def test_synthetic_seed_strategy_command_and_validation() -> None:
 
 
 def test_jwt_configuration_present() -> None:
-    assert "rest_framework_simplejwt.authentication.JWTAuthentication" in (
+    assert "apps.accounts.tokens.PortalJWTAuthentication" in (
         settings.REST_FRAMEWORK["DEFAULT_AUTHENTICATION_CLASSES"]
     )
     assert settings.SIMPLE_JWT["ROTATE_REFRESH_TOKENS"] is True

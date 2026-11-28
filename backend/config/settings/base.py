@@ -45,12 +45,18 @@ INSTALLED_APPS = [
     "corsheaders",
     "rest_framework",
     "rest_framework_simplejwt",
+    "rest_framework_simplejwt.token_blacklist",
     "drf_spectacular",
     "django_filters",
     "django_celery_beat",
-    # Local Phase 0 foundation
+    # Local Phase 0 & Phase 1 apps
     "apps.core",
+    "apps.tenants",
+    "apps.accounts",
+    "apps.rbac",
 ]
+
+AUTH_USER_MODEL = "accounts.User"
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
@@ -137,7 +143,7 @@ CSRF_TRUSTED_ORIGINS = env_list(
 # Django REST Framework
 REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": (
-        "rest_framework_simplejwt.authentication.JWTAuthentication",
+        "apps.accounts.tokens.PortalJWTAuthentication",
     ),
     "DEFAULT_PERMISSION_CLASSES": (
         "rest_framework.permissions.IsAuthenticated",
@@ -151,12 +157,22 @@ REST_FRAMEWORK = {
     "DEFAULT_THROTTLE_CLASSES": (
         "rest_framework.throttling.AnonRateThrottle",
         "rest_framework.throttling.UserRateThrottle",
+        "rest_framework.throttling.ScopedRateThrottle",
     ),
     "DEFAULT_THROTTLE_RATES": {
         "anon": "60/minute",
         "user": "300/minute",
+        "auth_login": "20/minute",
+        "otp_request": "10/minute",
+        "otp_verify": "15/minute",
     },
 }
+
+FIELD_ENCRYPTION_KEY = os.getenv("FIELD_ENCRYPTION_KEY", "")
+OTP_HASH_SECRET = os.getenv("OTP_HASH_SECRET", SECRET_KEY)
+ALLOW_EPHEMERAL_DEV_KEYS = env_bool("ALLOW_EPHEMERAL_DEV_KEYS", default=False)
+TESTING_MODE = False
+LOCAL_STORAGE_ROOT = BASE_DIR / "local_storage"
 
 # JWT Configuration (active for Staff authentication starting Phase 1)
 SIMPLE_JWT = {
@@ -180,6 +196,9 @@ SPECTACULAR_SETTINGS = {
     "SERVE_INCLUDE_SCHEMA": False,
     "COMPONENT_SPLIT_REQUEST": True,
     "SCHEMA_PATH_PREFIX": r"/api/v[0-9]",
+    "ENUM_NAME_OVERRIDES": {
+        "PortalTypeEnum": "apps.accounts.models.PortalType.choices",
+    },
     "APPEND_COMPONENTS": {
         "securitySchemes": {
             "BearerAuth": {

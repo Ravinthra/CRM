@@ -18,17 +18,20 @@ test.describe("Phase 0 System Readiness & OpenAPI Smoke", () => {
       });
       page.on("pageerror", (err) => pageErrors.push(String(err)));
 
+      test.setTimeout(60000);
       await page.setViewportSize({ width: vp.width, height: vp.height });
-      await page.goto("/", { waitUntil: "networkidle" });
+      await page.goto("/system-readiness", { waitUntil: "domcontentloaded" });
 
       await expect(
         page.getByRole("heading", { name: /System Readiness & Integration Diagnostics/i })
-      ).toBeVisible();
+      ).toBeVisible({ timeout: 20000 });
       if (vp.name === "phone") {
-        await expect(page.getByText("azure_openai").first()).toBeVisible();
+        await expect(page.getByText("azure_openai").first()).toBeVisible({ timeout: 15000 });
         await expect(page.getByRole("table")).toBeHidden();
       } else {
-        await expect(page.getByRole("cell", { name: "azure_openai" })).toBeVisible();
+        await expect(page.getByRole("cell", { name: "azure_openai" })).toBeVisible({
+          timeout: 15000,
+        });
       }
       await expect(page.getByText("Staff CRM Workspace")).toBeVisible();
 

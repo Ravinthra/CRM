@@ -4,7 +4,10 @@ from .base import *  # noqa: F403
 from .base import env_bool
 
 DEBUG = False
+TESTING_MODE = True
+ALLOW_EPHEMERAL_DEV_KEYS = True
 SECRET_KEY = "test-suite-ephemeral-secret-key-do-not-use-in-production"  # noqa: S105
+OTP_HASH_SECRET = "test-suite-otp-hmac-secret-value"  # noqa: S105
 
 # CI with MySQL service sets TEST_USE_MYSQL=true; local offline runs use SQLite fallback.
 if not env_bool("TEST_USE_MYSQL", default=False):

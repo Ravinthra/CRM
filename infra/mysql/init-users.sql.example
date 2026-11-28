@@ -13,6 +13,7 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON crm_db.* TO 'crm_app'@'%';
 -- 2. CI/CD migration user: schema migrations only
 CREATE USER IF NOT EXISTS 'crm_migrate'@'%' IDENTIFIED BY 'replace-with-strong-migrate-password';
 GRANT SELECT, INSERT, UPDATE, DELETE, CREATE, ALTER, INDEX, REFERENCES, DROP ON crm_db.* TO 'crm_migrate'@'%';
+GRANT ALL PRIVILEGES ON `test_%`.* TO 'crm_migrate'@'%';
 
 -- 3. Dashboard / analytics read-only user: SELECT strictly on anonymized reporting views (Phase 10)
 --    No access to phone, email, ID documents, recordings, or individual salary tables.

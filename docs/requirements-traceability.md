@@ -29,10 +29,10 @@
 |---|---|---|---|---|---|---|
 | REQ-STACK-01 | Sec 3 | Frontend: React, HTML, CSS, Tailwind CSS only (no Bootstrap CSS), Bootstrap Icons, Axios, React Router, Recharts | Phase 0+ | `frontend/package.json`, `frontend/src/styles/tokens.css` | Dependency audit + Vite build + CSS check | Implemented (Scaffold) |
 | REQ-STACK-02 | Sec 3 | Backend: Python, Django, Django REST Framework, JWT auth, Celery + Redis | Phase 0+ | `backend/pyproject.toml`, `backend/config/` | `manage.py check`, pytest, Celery task tests | Implemented (Scaffold) |
-| REQ-STACK-03 | Sec 3 | Database: MySQL 8 with 5 least-privilege DB roles (`crm_app`, `crm_migrate`, `crm_report`, `crm_backup`, `crm_admin`) | Phase 0, 1, 10 | `backend/config/settings/`, `docker-compose.yml`, `infra/mysql/` | MySQL config verified; live MySQL pending local DB daemon | Configured (Blocked locally: no MySQL/Docker) |
+| REQ-STACK-03 | Sec 3 | Database: MySQL 8 with 5 least-privilege DB roles (`crm_app`, `crm_migrate`, `crm_report`, `crm_backup`, `crm_admin`) | Phase 0, 1, 10 | `backend/config/settings/`, `docker-compose.yml`, `infra/mysql/` | Migrated & pytest verified on live Docker MySQL 8.0.46 (`crm_app` runtime + `init-users.sql.example`) | Implemented (Verified MySQL 8) |
 | REQ-STACK-04 | Sec 3, 9 | Swagger/OpenAPI documentation defined before frontend integration | Phase 0+ | `drf-spectacular` (`/api/schema/`, `/api/docs/`) | OpenAPI schema validation test + Playwright Swagger check | Implemented (Baseline) |
 | REQ-STACK-05 | Sec 3, 7.1 | Single shared AI service (`ai_gateway`); no direct Azure OpenAI calls in modules | Phase 0, 3+ | `backend/apps/ai_gateway` (scaffolded via `apps/core/ai_gateway.py` in Phase 0) | Static import check + service unit tests | Scaffolded |
-| REQ-STACK-06 | Sec 3 | Multi-tenancy: `company_id` on every tenant-owned table; strict isolation across API/ORM/Celery/files/exports | Phase 0, 1+ | `backend/apps/core/models.py`, `backend/apps/tenants/` | Cross-tenant isolation & IDOR suite (Company A vs B) | Abstract Base (Phase 0) |
+| REQ-STACK-06 | Sec 3 | Multi-tenancy: `company_id` on every tenant-owned table; strict isolation across API/ORM/Celery/files/exports | Phase 0, 1+ | `backend/apps/tenants/`, `backend/apps/accounts/`, `backend/apps/rbac/` | Cross-tenant isolation & IDOR suite (Company A vs B) on MySQL 8 + Playwright | Implemented (Phase 1 Verified) |
 | REQ-STACK-07 | Sec 3 | Salary stored as annual INR CTC (integer/decimal rupees); Indian mobile numbers normalized to `+91` | Phase 2, 3, 9 | Shared validators/serializers | Unit tests for CTC & `+91` normalization | Planned |
 | REQ-STACK-08 | Sec 3 | Job portal integration (Naukri, LinkedIn, Indeed): MVP via XML/JSON job feeds & application-email ingestion | Phase 2 | `backend/apps/jobs/ingestion/` | Feed output & email-ingestion parser tests | Planned |
 | REQ-STACK-09 | Sec 3 | External integrations abstracted via `mock` / `sandbox` / `live` adapters (Azure OpenAI, Doc Intel, Speech, Blob, Graph, Google Cal, SMTP, MSG91, WhatsApp, Judge0, Teams/Meet) | Phase 0+ | `backend/apps/core/adapters.py` -> domain adapters | Adapter status endpoint & contract tests | Registry Implemented |
@@ -44,11 +44,11 @@
 
 | ID | Brief Section | Requirement Summary | Target Phase | Implementation Area | Verification Strategy | Status |
 |---|---|---|---|---|---|---|
-| REQ-RBAC-01 | Sec 4 | Roles supported: Admin, HR Manager, Recruiter, Interviewer, Management, Client, Candidate, Super Admin | Phase 1 | `backend/apps/accounts/`, `roles`, `user_roles` | Seeded role matrix & auth tests | Planned |
-| REQ-RBAC-02 | Sec 4A | Dynamic DB-driven permissions (`roles`, `permissions`, `role_permissions`, `user_roles`) with scopes `all / team / own / assigned` | Phase 1 | `backend/apps/rbac/` | Admin permission mutation tests (non-hardcoded) | Planned |
-| REQ-RBAC-03 | Sec 4A | Backend enforcement on every API, export, download, approve, override, delete; frontend hiding is never relied on | Phase 1+ | DRF permission classes + queryset scoping | Exhaustive negative RBAC & IDOR tests | Planned |
-| REQ-RBAC-04 | Sec 4A | Interviewers see assigned candidates only; Clients see explicitly shared candidates only | Phase 1, 6, 8 | Queryset filters & object permissions | Cross-assignment & unshared-candidate 403/404 tests | Planned |
-| REQ-RBAC-05 | Sec 4A | Separate email OTP login flows for Candidate and Client portals; blocked from all staff APIs and UI routes | Phase 1 | `backend/apps/portals_auth/`, `frontend/src/portals/` | Portal boundary E2E & token-scope rejection tests | Planned |
+| REQ-RBAC-01 | Sec 4 | Roles supported: Admin, HR Manager, Recruiter, Interviewer, Management, Client, Candidate, Super Admin | Phase 1 | `backend/apps/accounts/`, `roles`, `user_roles` | Seeded role matrix & auth tests (MySQL 8) | Implemented (Verified) |
+| REQ-RBAC-02 | Sec 4A | Dynamic DB-driven permissions (`roles`, `permissions`, `role_permissions`, `user_roles`) with scopes `all / team / own / assigned` | Phase 1 | `backend/apps/rbac/` | Admin live DB permission mutation tests | Implemented (Verified) |
+| REQ-RBAC-03 | Sec 4A | Backend enforcement on every API, export, download, approve, override, delete; frontend hiding is never relied on | Phase 1+ | DRF permission classes (`HasDynamicRBACPermission`) + queryset scoping | Exhaustive negative RBAC & IDOR tests | Implemented (Phase 1 Verified) |
+| REQ-RBAC-04 | Sec 4A | Interviewers see assigned candidates only; Clients see explicitly shared candidates only | Phase 1, 6, 8 | Queryset filters & object permissions | Client portal boundary enforced in Phase 1; assigned records Phase 6/8 | Foundation (Phase 1) |
+| REQ-RBAC-05 | Sec 4A | Separate email OTP login flows for Candidate and Client portals; blocked from all staff APIs and UI routes | Phase 1 | `backend/apps/accounts/`, `frontend/src/pages/` | Portal boundary E2E & token-scope 403 rejection tests | Implemented (Verified) |
 
 ---
 

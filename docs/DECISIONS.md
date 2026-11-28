@@ -41,6 +41,11 @@
 - **Context:** Brief Section 9 and `AGENTS.md` Section 10 strictly prohibit real candidate data, real CVs, or real recordings in development or tests.
 - **Decision:** Provide `manage.py seed_synthetic_data --check-only` in Phase 0 (with a deterministic synthetic generator using clearly fictional `@example.test` / `@synth-crm.invalid` domains and `+9190000xxxxx` reserved dummy numbers starting in Phase 1+). All generated files are verified against PII hygiene rules in CI.
 
+### ADR-007: Isolated Docker MySQL 8 Container Port Override (`MYSQL_HOST_PORT`)
+- **Context:** During Phase 1 setup, port `3306` on the host workstation was found occupied by an existing `MySQL80` Windows service (`mysqld.exe`).
+- **Decision:** Parameterized the host port binding in `docker-compose.yml` via `${MYSQL_HOST_PORT:-3306}:3306`, keeping `3306` as the default in `.env.example` and CI while setting `MYSQL_HOST_PORT=3307` / `DB_PORT=3307` in the local gitignored `.env` for the isolated `crm-mysql-1` container (`MySQL 8.0.46`).
+- **Consequences:** All Phase 1 migrations, runtime `crm_app` DML verification, and integration/E2E tests run against a real isolated MySQL 8.0.46 instance without touching host system databases.
+
 ---
 
 ## Unresolved Questions & Ambiguities in Brief (Requiring PM / User Confirmation)

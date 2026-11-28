@@ -1,16 +1,24 @@
-"""Synthetic seed-data strategy validator & runner (Phase 0 framework).
+"""Synthetic seed-data validator & multi-tenant Phase 1 demo seeder.
 
 Policy (Brief Section 9, AGENTS.md Section 10):
 - NEVER use real candidate names, emails, phone numbers, CVs, or recordings.
-- All synthetic emails use reserved invalid/test domains (.invalid / @example.test).
+- All synthetic emails use reserved invalid/test domains (.example.test / .synth-crm.invalid).
 - All synthetic Indian phone numbers use reserved non-subscriber ranges (+9190000xxxxx).
 """
 
 from __future__ import annotations
 
+import os
 import re
 
 from django.core.management.base import BaseCommand, CommandError
+from django.db import transaction
+
+from apps.accounts.models import PortalType, User
+from apps.rbac.models import UserRole
+from apps.rbac.services import seed_permissions_catalog
+from apps.tenants.models import Company, Notification
+from apps.tenants.services import create_company_with_defaults, record_audit_event
 
 ALLOWED_SYNTHETIC_EXACT_DOMAINS = ("example.test", "synth-crm.invalid", "example.com")
 ALLOWED_SYNTHETIC_SUFFIXES = (".example.test", ".synth-crm.invalid", ".invalid")
@@ -18,24 +26,34 @@ SYNTHETIC_PHONE_PATTERN = re.compile(r"^\+9190000\d{5}$")
 
 SYNTHETIC_SEED_BLUEPRINT = {
     "tenants": [
-        {"slug": "acme-staffing-synth", "name": "Acme Staffing Demo (Synthetic)"},
-        {"slug": "horizon-tech-synth", "name": "Horizon Tech Hiring Demo (Synthetic)"},
-    ],
-    "sample_identities": [
         {
-            "role": "Admin",
-            "email": "admin.alpha@acme.example.test",
-            "phone": "+919000000101",
+            "slug": "acme-staffing-synth",
+            "name": "Acme Staffing Demo (Synthetic)",
+            "company_type": "agency",
+            "plan": "enterprise",
+            "users": [
+                ("Admin", "staff", "admin@acme.example.test", "Asha Synth (Acme Admin)", "+919000000101"),  # noqa: E501
+                ("HR Manager", "staff", "hrmanager@acme.example.test", "Vikram Synth (Acme HR)", "+919000000102"),  # noqa: E501
+                ("Recruiter", "staff", "recruiter@acme.example.test", "Meera Synth (Acme Recruiter)", "+919000000103"),  # noqa: E501
+                ("Interviewer", "staff", "interviewer@acme.example.test", "Arjun Synth (Acme Interviewer)", "+919000000104"),  # noqa: E501
+                ("Management", "staff", "management@acme.example.test", "Divya Synth (Acme Leadership)", "+919000000105"),  # noqa: E501
+                ("Client", "client", "client@acme.example.test", "Rohan Synth (Acme Client)", "+919000000106"),  # noqa: E501
+                ("Candidate", "candidate", "candidate@acme.example.test", "Kavya Synth (Acme Candidate)", "+919000000107"),  # noqa: E501
+            ],
         },
         {
-            "role": "Candidate",
-            "email": "candidate.one@synth-crm.invalid",
-            "phone": "+919000000201",
+            "slug": "horizon-tech-synth",
+            "name": "Horizon Tech Hiring Demo (Synthetic)",
+            "company_type": "employer",
+            "plan": "growth",
+            "users": [
+                ("Admin", "staff", "admin@horizon.example.test", "Neha Synth (Horizon Admin)", "+919000000201"),  # noqa: E501
+                ("Recruiter", "staff", "recruiter@horizon.example.test", "Kiran Synth (Horizon Recruiter)", "+919000000202"),  # noqa: E501
+                ("Client", "client", "client@horizon.example.test", "Sonia Synth (Horizon Client)", "+919000000203"),  # noqa: E501
+                ("Candidate", "candidate", "candidate@horizon.example.test", "Dev Synth (Horizon Candidate)", "+919000000204"),  # noqa: E501
+            ],
         },
     ],
-    "phase_activation": (
-        "Concrete Company/User/Job/Candidate models are seeded starting Phase 1 & Phase 2."
-    ),
 }
 
 
@@ -53,7 +71,7 @@ def validate_synthetic_identity(email: str, phone: str) -> None:
 
 
 class Command(BaseCommand):
-    help = "Validate synthetic seed-data strategy (Phase 0 dry-run; concrete seeding starts Phase 1)."  # noqa: E501
+    help = "Validate synthetic seed-data policy or idempotently seed synthetic Phase 1 tenants."
 
     def add_arguments(self, parser) -> None:
         parser.add_argument(
@@ -63,24 +81,80 @@ class Command(BaseCommand):
         )
 
     def handle(self, *args, **options) -> None:
-        for identity in SYNTHETIC_SEED_BLUEPRINT["sample_identities"]:
-            try:
-                validate_synthetic_identity(identity["email"], identity["phone"])
-            except ValueError as exc:
-                raise CommandError(str(exc)) from exc
+        for tenant in SYNTHETIC_SEED_BLUEPRINT["tenants"]:
+            for _, _, email, _, phone in tenant["users"]:
+                try:
+                    validate_synthetic_identity(email, phone)
+                except ValueError as exc:
+                    raise CommandError(str(exc)) from exc
 
         if options["check_only"]:
             self.stdout.write(
                 self.style.SUCCESS(
-                    "Synthetic seed strategy verified (0 real PII records; concrete tenant/user "
-                    "seeding begins in Phase 1)."
+                    "Synthetic seed strategy verified (0 real PII records; dual-tenant "
+                    "Phase 1 seed fixtures valid)."
                 )
             )
             return
 
+        dev_password = os.getenv("SYNTHETIC_DEMO_PASSWORD", "SynthDemo@2026!")
+        with transaction.atomic():
+            seed_permissions_catalog()
+            for tenant in SYNTHETIC_SEED_BLUEPRINT["tenants"]:
+                company, roles = create_company_with_defaults(
+                    name=tenant["name"],
+                    slug=tenant["slug"],
+                    company_type=tenant["company_type"],
+                    subscription_plan=tenant["plan"],
+                    subscription_status=Company.SubscriptionStatus.ACTIVE,
+                )
+                for role_name, portal_type, email, full_name, phone in tenant["users"]:
+                    user = User.objects.filter(
+                        company=company,
+                        email=email,
+                        portal_type=portal_type,
+                    ).first()
+                    if user is None:
+                        user = User.objects.create_user(
+                            email=email,
+                            full_name=full_name,
+                            password=dev_password if portal_type == PortalType.STAFF else None,
+                            company=company,
+                            portal_type=portal_type,
+                            phone=phone,
+                        )
+                    UserRole.objects.get_or_create(
+                        company=company,
+                        user=user,
+                        role=roles[role_name],
+                    )
+                    if role_name == "Admin":
+                        if not Notification.objects.filter(
+                            company=company,
+                            recipient_user=user,
+                        ).exists():
+                            Notification.objects.create(
+                                company=company,
+                                recipient_user=user,
+                                portal_scope=PortalType.STAFF,
+                                title=f"Welcome to {company.name}",
+                                message=(
+                                    "Your multi-tenant workspace and dynamic RBAC matrix are ready."
+                                ),
+                            )
+                        record_audit_event(
+                            company=company,
+                            actor_user=user,
+                            action="seed.tenant_initialized",
+                            module="tenants",
+                            target_type="Company",
+                            target_id=str(company.id),
+                            reason="Phase 1 synthetic demo provisioning",
+                        )
+
         self.stdout.write(
-            self.style.WARNING(
-                "Phase 0 contains no concrete business tables yet. Run with --check-only or "
-                "proceed to Phase 1."
+            self.style.SUCCESS(
+                "Seeded 2 synthetic companies (acme-staffing-synth, horizon-tech-synth) with "
+                "isolated Staff, Client, and Candidate users."
             )
         )
