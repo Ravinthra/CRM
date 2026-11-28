@@ -1,12 +1,15 @@
 import { useCallback, useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 
+import { ChatbotWidget } from "@/components/ChatbotWidget";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import {
+  fetchCandidatePortalApplicationsApi,
   fetchCandidatePortalSummaryApi,
   submitCandidateConsentApi,
+  type ApplicationRecord,
   type PortalSummaryResponse,
 } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
@@ -15,20 +18,25 @@ export function CandidatePortalPage() {
   const { logout } = useAuth();
   const navigate = useNavigate();
   const [summary, setSummary] = useState<PortalSummaryResponse | null>(null);
+  const [applications, setApplications] = useState<ApplicationRecord[]>([]);
   const [error, setError] = useState<string | null>(null);
 
-  const loadSummary = useCallback(async () => {
+  const loadData = useCallback(async () => {
     try {
-      const data = await fetchCandidatePortalSummaryApi();
-      setSummary(data);
+      const [sumData, appsData] = await Promise.all([
+        fetchCandidatePortalSummaryApi(),
+        fetchCandidatePortalApplicationsApi(),
+      ]);
+      setSummary(sumData);
+      setApplications(appsData);
     } catch {
       setError("Unable to load Candidate Portal.");
     }
   }, []);
 
   useEffect(() => {
-    void loadSummary();
-  }, [loadSummary]);
+    void loadData();
+  }, [loadData]);
 
   const handleLogout = async () => {
     await logout();
@@ -38,7 +46,7 @@ export function CandidatePortalPage() {
   const handleRecordConsent = async (accepted: boolean) => {
     try {
       await submitCandidateConsentApi({ consent_type: "data_use", accepted });
-      await loadSummary();
+      await loadData();
     } catch {
       setError("Failed to update consent record.");
     }
@@ -82,11 +90,58 @@ export function CandidatePortalPage() {
                       {summary.user.email} · Mobile: {summary.user.phone_masked || "Not provided"}
                     </CardDescription>
                   </div>
-                  <Badge variant="primary">Portal: CANDIDATE</Badge>
+                  <div className="flex items-center gap-2">
+                    <Button variant="outline" size="sm" asChild>
+                      <Link to={`/careers/${summary.company.slug}`}>Browse Open Jobs</Link>
+                    </Button>
+                    <Badge variant="primary">Portal: CANDIDATE</Badge>
+                  </div>
                 </div>
               </CardHeader>
               <CardContent className="text-sm text-ink-secondary">
                 {summary.phase_note}
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader>
+                <CardTitle>My Applications ({applications.length})</CardTitle>
+                <CardDescription>
+                  Live status timeline for applications submitted within this organization.
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                {applications.length === 0 ? (
+                  <p className="text-xs text-ink-muted">
+                    No submitted applications found yet for your email inside {summary.company.name}.
+                  </p>
+                ) : (
+                  applications.map((app) => (
+                    <div
+                      key={app.id}
+                      className="rounded-lg border border-border bg-canvas p-3.5 text-xs"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-sm font-bold text-ink">{app.job_title}</span>
+                        <Badge variant="primary">{app.status}</Badge>
+                      </div>
+                      <p className="mt-1 text-ink-secondary">
+                        Source: <code>{app.source_code}</code> · CV:{" "}
+                        {app.has_cv ? app.cv_original_filename : "Not uploaded"}
+                      </p>
+                      {app.status_history.length > 0 && (
+                        <ul className="mt-2 space-y-1 border-t border-border pt-2 text-[11px] text-ink-muted">
+                          {app.status_history.map((h) => (
+                            <li key={h.id}>
+                              {h.from_status || "submitted"} &rarr; <strong>{h.to_status}</strong>
+                              {h.reason ? ` (${h.reason})` : ""}
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  ))
+                )}
               </CardContent>
             </Card>
 
@@ -130,6 +185,7 @@ export function CandidatePortalPage() {
           </>
         )}
       </main>
+      {summary?.company?.slug && <ChatbotWidget companySlug={summary.company.slug} />}
     </div>
   );
 }

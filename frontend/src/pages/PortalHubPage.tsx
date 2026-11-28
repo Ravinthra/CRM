@@ -67,7 +67,7 @@ export function PortalHubPage() {
       <main className="mx-auto max-w-6xl space-y-6 px-4 py-8 sm:px-6 sm:py-12">
         <BlurFade delay={0.02}>
           <section className="rounded-xl border border-primary-border bg-surface p-6 shadow-card sm:p-8">
-            <Badge variant="primary">Phase 1 · M1 Multi-Tenant Foundation</Badge>
+            <Badge variant="primary">Phase 2 · M2 Jobs &amp; Public Career Portals</Badge>
             <h1 className="mt-3 text-2xl font-bold tracking-tight text-ink sm:text-3xl">
               Select Your Recruitment Portal
             </h1>
@@ -75,6 +75,20 @@ export function PortalHubPage() {
               Every organization is strictly isolated by <code>company_id</code>. Staff, Client, and
               Candidate logins run on separate security boundaries.
             </p>
+            <div className="mt-4 flex flex-wrap gap-2">
+              <Button variant="outline" size="sm" asChild>
+                <Link to="/careers/acme-staffing-synth">
+                  <i className="bi bi-globe" aria-hidden="true" />
+                  Browse Acme Career Page
+                </Link>
+              </Button>
+              <Button variant="outline" size="sm" asChild>
+                <Link to="/careers/horizon-tech-synth">
+                  <i className="bi bi-globe" aria-hidden="true" />
+                  Browse Horizon Career Page
+                </Link>
+              </Button>
+            </div>
           </section>
         </BlurFade>
 

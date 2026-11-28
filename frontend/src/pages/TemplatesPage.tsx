@@ -64,7 +64,7 @@ export function TemplatesPage() {
         subject: subject.trim(),
         body: body.trim(),
       });
-      setTemplates((prev) => [created, ...prev]);
+      setTemplates((prev) => [created, ...prev.filter((t) => t.id !== created.id)]);
       setCode("");
       setName("");
       setSubject("");

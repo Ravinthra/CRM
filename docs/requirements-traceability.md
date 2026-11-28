@@ -2,7 +2,7 @@
 
 **Source of Truth:** `Recruitment & Staffing CRM – Project Brief for Developers` (Version 1.0, Nov 27, 2026; Prepared by Soundarya, PM; Approved by Hari Ram Kishore, MD)  
 **Persistent Governance:** `AGENTS.md`  
-**Last Updated:** 2026-11-27 (Phase 0)
+**Last Updated:** 2026-11-28 (Phase 4)
 
 ---
 
@@ -15,7 +15,7 @@
 | REQ-FEAT-03 | Sec 2, 6.2 | Proctoring violations saved as 10-second clips/screenshots with timestamp; recruiter reviews before rejection | Phase 5 | `backend/apps/proctoring`, `frontend/src/features/aptitude` | Playwright proctoring fixture + recruiter review E2E | Planned |
 | REQ-FEAT-04 | Sec 2, 6.3 | AI voice/video Round 1 interview with CV-based questions, recording with consent, transcript, scorecard | Phase 6 | `backend/apps/interviews`, `frontend/src/features/interviews` | Consent/recording integration tests + scorecard math tests | Planned |
 | REQ-FEAT-05 | Sec 2, 6.3 | Round 2 coding/practical test in browser (Monaco) running safely via isolated Judge0 with test-case scoring | Phase 7 | `backend/apps/assessments`, `infra/judge0`, `frontend/src/features/assessments` | Judge0 sandbox isolation tests + automated test-case scoring | Planned |
-| REQ-FEAT-06 | Sec 2, 7.1 | Website + WhatsApp chatbot supporting English, Tamil, and Hindi | Phase 4 | `backend/apps/chatbot`, `frontend/src/features/chatbot` | Multi-language flow tests + webhook idempotency tests | Planned |
+| REQ-FEAT-06 | Sec 2, 7.1 | Website + WhatsApp chatbot supporting English, Tamil, and Hindi | Phase 4 | `backend/apps/chatbot`, `frontend/src/components/ChatbotWidget.tsx`, `frontend/src/pages/ChatbotInboxPage.tsx` | Multi-language flow tests (EN/TA/HI) + HMAC/replay webhook tests + Playwright E2E | Implemented (Phase 4 Verified) |
 | REQ-FEAT-07 | Sec 2, 4, 5 | Dedicated Client portal for agency clients to request jobs, review shared candidates, comment, approve/reject | Phase 1, 8 | `backend/apps/clients`, `frontend/src/portals/client` | Client portal isolation tests + sharing authorization E2E | Planned |
 | REQ-FEAT-08 | Sec 2, 6.1 | Blind screening mode hiding name, photo, gender, age, and college until shortlisted | Phase 3 | `backend/apps/screening`, `frontend/src/features/screening` | Blind-mode serializer redaction tests + Playwright E2E | Planned |
 | REQ-FEAT-09 | Sec 2, 5, 7.1 | One-page Hire Confidence report combining all rounds for HR interview | Phase 8 | `backend/apps/ai_gateway`, `backend/apps/hr`, `frontend/src/features/hr` | Report aggregation + WeasyPrint PDF + RBAC tests | Planned |
@@ -32,9 +32,9 @@
 | REQ-STACK-03 | Sec 3 | Database: MySQL 8 with 5 least-privilege DB roles (`crm_app`, `crm_migrate`, `crm_report`, `crm_backup`, `crm_admin`) | Phase 0, 1, 10 | `backend/config/settings/`, `docker-compose.yml`, `infra/mysql/` | Migrated & pytest verified on live Docker MySQL 8.0.46 (`crm_app` runtime + `init-users.sql.example`) | Implemented (Verified MySQL 8) |
 | REQ-STACK-04 | Sec 3, 9 | Swagger/OpenAPI documentation defined before frontend integration | Phase 0+ | `drf-spectacular` (`/api/schema/`, `/api/docs/`) | OpenAPI schema validation test + Playwright Swagger check | Implemented (Baseline) |
 | REQ-STACK-05 | Sec 3, 7.1 | Single shared AI service (`ai_gateway`); no direct Azure OpenAI calls in modules | Phase 0, 3+ | `backend/apps/ai_gateway` (scaffolded via `apps/core/ai_gateway.py` in Phase 0) | Static import check + service unit tests | Scaffolded |
-| REQ-STACK-06 | Sec 3 | Multi-tenancy: `company_id` on every tenant-owned table; strict isolation across API/ORM/Celery/files/exports | Phase 0, 1+ | `backend/apps/tenants/`, `backend/apps/accounts/`, `backend/apps/rbac/` | Cross-tenant isolation & IDOR suite (Company A vs B) on MySQL 8 + Playwright | Implemented (Phase 1 Verified) |
-| REQ-STACK-07 | Sec 3 | Salary stored as annual INR CTC (integer/decimal rupees); Indian mobile numbers normalized to `+91` | Phase 2, 3, 9 | Shared validators/serializers | Unit tests for CTC & `+91` normalization | Planned |
-| REQ-STACK-08 | Sec 3 | Job portal integration (Naukri, LinkedIn, Indeed): MVP via XML/JSON job feeds & application-email ingestion | Phase 2 | `backend/apps/jobs/ingestion/` | Feed output & email-ingestion parser tests | Planned |
+| REQ-STACK-06 | Sec 3 | Multi-tenancy: `company_id` on every tenant-owned table; strict isolation across API/ORM/Celery/files/exports | Phase 0, 1+ | `backend/apps/tenants/`, `backend/apps/accounts/`, `backend/apps/rbac/` | Cross-tenant isolation & IDOR suite (Company A vs B) on MySQL 8 + Playwright | Implemented (Phase 1–2 Verified) |
+| REQ-STACK-07 | Sec 3 | Salary stored as annual INR CTC (integer/decimal rupees); Indian mobile numbers normalized to `+91` | Phase 2, 3, 9 | `apps/jobs/models.py`, `apps/candidates/models.py`, `apps/core/crypto.py` | Unit tests & MySQL 8 integration checks for annual INR CTC & `+91` encryption/HMAC | Implemented (Phase 2 Verified) |
+| REQ-STACK-08 | Sec 3 | Job portal integration (Naukri, LinkedIn, Indeed): MVP via XML/JSON job feeds & application-email ingestion | Phase 2 | `apps/jobs/views.py`, `apps/jobs/services.py` | JSON/XML feed tests & idempotent email-ingestion API tests | Implemented (Phase 2 Verified) |
 | REQ-STACK-09 | Sec 3 | External integrations abstracted via `mock` / `sandbox` / `live` adapters (Azure OpenAI, Doc Intel, Speech, Blob, Graph, Google Cal, SMTP, MSG91, WhatsApp, Judge0, Teams/Meet) | Phase 0+ | `backend/apps/core/adapters.py` -> domain adapters | Adapter status endpoint & contract tests | Registry Implemented |
 | REQ-STACK-10 | AGENTS Sec 14 | Mandatory blue-and-white light theme design system shared across Staff, Client, and Candidate portals | Phase 0+ | `frontend/src/styles/tokens.css`, `tailwind.config.ts` | Playwright computed-style & visual checks | Implemented (Tokens + Shell) |
 
@@ -132,3 +132,23 @@
 | REQ-DONE-11 | Recordings auto-deleted after retention window; candidate can download and delete own data | Phase 10 |
 | REQ-DONE-12 | Every dashboard metric reconciles against source tables; Excel and PDF exports work | Phase 10 |
 | REQ-DONE-13 | Every page works cleanly at phone (`390x844`), tablet (`768x1024`), and desktop (`1440x900`) viewports | Phase 0–10 |
+
+---
+
+## 7. Phase 2 Verification Summary (M2 Jobs & Applications Vertical Slice)
+
+- **Implemented & Verified (`Phase 2`):** `REQ-STACK-07` (`salary_min_inr` / `salary_max_inr`, `+91` phone normalization & HMAC deduplication), `REQ-STACK-08` (JSON/XML feeds + idempotent `EmailIngestionRecord` API), `REQ-WF-01` (Job CRUD, rounds/pass marks, HR/Client approvals, career/feed/WhatsApp publish flags, status history), `REQ-WF-02` (Career page, referral, bulk CV upload, duplicate email/+91 linking, private CV signed download, 409 same-job block), `REQ-STATUS-01` (All 15 main + 7 side candidate statuses defined; intake statuses `applied` / `profile_complete` / `on_hold` / `rejected` exercised in M2), `REQ-STATUS-02` (`draft`, `pending_approval`, `open`, `on_hold`, `closed_filled`, `closed_cancelled`), `REQ-PRIV-01` (mandatory DPDP consent on career apply), `REQ-PRIV-04` (Fernet phone ciphertext + masked display + signed CV retrieval), `REQ-DONE-01` (Job/career/duplicate gate; WhatsApp intake deferred to Phase 4), `REQ-DONE-13` (Desktop `1440x900`, Tablet `768x1024`, Phone `390x844` verified in Playwright).
+
+## 8. Phase 3 Verification Summary (M3 Candidate Database & AI Resume Screening)
+
+- **Implemented & Verified (`Phase 3`):**
+  - `REQ-STACK-05`: `backend/apps/ai_gateway` (`AIEvaluation` model + `AIServiceGateway`) enforces a single shared AI service for embeddings (`embed_text`) and resume matching (`evaluate_resume_match`), tracking tokens, model version, adapter mode (`mock` / `live`), and estimated INR cost per `company_id`.
+  - `REQ-FEAT-01`, `REQ-FEAT-02`, `REQ-FEAT-08`, `REQ-WF-04`, `REQ-WF-05`: Candidate skills (`candidate_skills`), talent pool (`talent_pool`), unified chronological timeline (`/candidates/{id}/timeline/`), `pdfplumber` / `python-docx` / `AzureDocIntelAdapter` (`mock`) CV parsing, automated shortlist/not-qualified email notifications, and server-side Blind Mode redaction until shortlisted.
+  - `REQ-SCR-01` .. `REQ-SCR-06`, `REQ-PRIV-05`, `REQ-DONE-09`: Weighted scoring (`40/25/15/10/10` defaults, per-job editable), cutoff handling (`>=60` shortlisted, `40-59` recruiter review, `<40` not qualified), mandatory evidence lines, fake/copied CV + impossible date + overlapping job + prompt-injection flags, demographic fairness parity test, and mandatory written reason + immutable `AuditLog` on every override.
+
+## 9. Phase 4 Verification Summary (Chatbot & Multi-Channel Messaging)
+
+- **Implemented & Verified (`Phase 4`):**
+  - `REQ-FEAT-06`, `REQ-WF-03`, `REQ-DONE-01` (WhatsApp channel), `REQ-DONE-02`: `backend/apps/chatbot` (`ChatbotSession`, `ChatbotMessage`, `WhatsAppWebhookEvent`), EN/TA/HI localization, 9-field conversational intake (`education`, `experience`, `role`, `skills`, `projects`, `expected_salary`, `notice_period`, `availability`, `cv`), mandatory DPDP consent check, Candidate + Application persistence + M3 screening score generation, privacy-safe `status_check`, `slot_booking` preference, `handoff` (`Notification` + `AuditLog`), and Shared AI Gateway FAQ deflection (`AIEvaluation` with `module="chatbot"`).
+  - Signed Meta `GET`/`POST` WhatsApp webhook (`X-Hub-Signature-256` constant-time verification + `(company, external_message_id)` replay idempotency), staff Handoff & WhatsApp Dispatch console (`/app/chatbot`), redacted `MessageDispatchLog` UI, and `send_chatbot_followup_task` Celery cross-tenant `PermissionError` guard.
+  - All Phase 0–4 pytest tests (`28 passed`), Vitest tests (`11 passed`), OpenAPI validation (`0` errors), and Playwright E2E tests (`10 passed` across Desktop `1440x900`, Tablet `768x1024`, Phone `390x844`) verified cleanly.

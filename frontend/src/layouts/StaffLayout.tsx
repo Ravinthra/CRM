@@ -22,6 +22,36 @@ interface NavItem {
 const NAV_ITEMS: NavItem[] = [
   { to: "/app", label: "Workspace", icon: "bi-grid-1x2", end: true },
   {
+    to: "/app/jobs",
+    label: "Jobs",
+    icon: "bi-briefcase",
+    permission: "jobs.read",
+  },
+  {
+    to: "/app/applications",
+    label: "Applications",
+    icon: "bi-file-earmark-person",
+    permission: "candidates.read",
+  },
+  {
+    to: "/app/candidates",
+    label: "Candidates",
+    icon: "bi-person-lines-fill",
+    permission: "candidates.read",
+  },
+  {
+    to: "/app/screening",
+    label: "AI Screening",
+    icon: "bi-cpu",
+    permission: "screening.read",
+  },
+  {
+    to: "/app/chatbot",
+    label: "Chatbot & Messaging",
+    icon: "bi-chat-dots",
+    permission: "candidates.read",
+  },
+  {
     to: "/app/users",
     label: "Users & Roles",
     icon: "bi-people",

@@ -15,4 +15,8 @@ urlpatterns = [
     path("api/v1/", include("apps.accounts.urls")),
     path("api/v1/", include("apps.rbac.urls")),
     path("api/v1/", include("apps.tenants.urls")),
+    path("api/v1/", include("apps.ai_gateway.urls")),
+    path("api/v1/", include("apps.candidates.urls")),
+    path("api/v1/", include("apps.jobs.urls")),
+    path("api/v1/", include("apps.chatbot.urls")),
 ]
