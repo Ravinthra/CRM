@@ -59,6 +59,7 @@ INSTALLED_APPS = [
     "apps.jobs",
     "apps.chatbot",
     "apps.aptitude",
+    "apps.interviews",
 ]
 
 AUTH_USER_MODEL = "accounts.User"

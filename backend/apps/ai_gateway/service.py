@@ -152,6 +152,51 @@ class MatchEvaluationOutput:
     ai_evaluation: AIEvaluation
 
 
+ROUND1_SCORECARD_WEIGHTS: dict[str, int] = {
+    "technical": 35,
+    "problem_solving": 25,
+    "practical": 20,
+    "communication": 10,
+    "confidence": 10,
+}
+
+
+def compute_round1_weighted_score(
+    *,
+    technical: float,
+    problem_solving: float,
+    practical: float,
+    communication: float,
+    confidence: float,
+) -> float:
+    """Compute Round 1 score using Brief Section 6.3 weights (35/25/20/10/10)."""
+    total = (
+        technical * 0.35
+        + problem_solving * 0.25
+        + practical * 0.20
+        + communication * 0.10
+        + confidence * 0.10
+    )
+    return round(max(0.0, min(100.0, total)), 2)
+
+
+@dataclass
+class Round1ScorecardOutput:
+    technical_score: float
+    problem_solving_score: float
+    practical_score: float
+    communication_score: float
+    confidence_score: float
+    weighted_total_score: float
+    passed: bool
+    strengths: list[str]
+    weak_areas: list[str]
+    evidence_items: list[dict[str, Any]]
+    reason_summary: str
+    model_version: str
+    ai_evaluation: AIEvaluation
+
+
 class AIServiceGateway:
     """Centralized AI Gateway handling embeddings, CV match scoring, fairness & cost tracking."""
 
@@ -601,6 +646,384 @@ class AIServiceGateway:
             status="completed",
         )
         return reply, evaluation
+
+    def generate_round1_questions(
+        self,
+        *,
+        company,
+        job,
+        candidate,
+        application_id: str,
+        question_count: int = 8,
+    ) -> tuple[list[dict[str, Any]], AIEvaluation]:
+        """Generate 8-12 job & scrubbed-CV tailored Round 1 questions via Shared AI Gateway."""
+        bounded_count = max(8, min(12, int(question_count)))
+        job_skills = [str(s).strip() for s in (job.skills_json or []) if str(s).strip()]
+        cand_skills = list(candidate.skills.values_list("name", flat=True))
+        scrubbed_cv = scrub_untrusted_cv_text(
+            "\n".join(
+                [
+                    candidate.current_role or "",
+                    candidate.summary or "",
+                    " ".join(str(p) for p in (candidate.projects_json or [])),
+                    candidate.parsed_cv_text or "",
+                ]
+            )
+        )[:2500]
+        _wrapped_cv = wrap_untrusted_text("CANDIDATE_CV_INTERVIEW", scrubbed_cv)
+
+        primary_skill = job_skills[0] if job_skills else job.title
+        secondary_skill = job_skills[1] if len(job_skills) > 1 else "backend architecture"
+        tertiary_skill = job_skills[2] if len(job_skills) > 2 else "database design"
+        cand_focus = cand_skills[0] if cand_skills else (candidate.current_role or primary_skill)
+        project_snippet = ""
+        if candidate.projects_json:
+            first_proj = str(candidate.projects_json[0])[:90]
+            project_snippet = scrub_untrusted_cv_text(first_proj)
+
+        base_prompts: list[tuple[str, str, list[str], str]] = [
+            (
+                "technical",
+                f"Walk me through how you designed and scaled a production feature using {primary_skill} for a role like {job.title}. What trade-offs did you make?",  # noqa: E501
+                [primary_skill.lower(), "architecture", "trade-off", "scale", "latency"],
+                f"Job skill: {primary_skill}",
+            ),
+            (
+                "practical",
+                (
+                    f"Your CV highlights experience with {cand_focus}"
+                    + (f" ({project_snippet})" if project_snippet else "")
+                    + ". Explain a tricky production bug you resolved and how you verified it."
+                ),
+                [cand_focus.lower(), "debug", "root cause", "test", "verify"],
+                f"CV focus: {cand_focus}",
+            ),
+            (
+                "problem_solving",
+                f"Suppose an API backed by {tertiary_skill} becomes slow under peak concurrent load. Step by step, how do you profile and optimize it?",  # noqa: E501
+                [tertiary_skill.lower(), "index", "query", "cache", "profile"],
+                f"Job skill: {tertiary_skill}",
+            ),
+            (
+                "technical",
+                f"How do you enforce tenant isolation, input validation, and error handling when building {secondary_skill} endpoints?",  # noqa: E501
+                [secondary_skill.lower(), "validation", "security", "tenant", "error"],
+                f"Job skill: {secondary_skill}",
+            ),
+            (
+                "practical",
+                "Describe how you write repeatable automated tests and handle asynchronous background jobs or retries cleanly.",  # noqa: E501
+                ["test", "async", "retry", "idempotent", "queue"],
+                "Role practice: reliability & testing",
+            ),
+            (
+                "problem_solving",
+                f"Given changing requirements on {job.title} with tight deadlines, how would you break down tasks and mitigate integration risks?",  # noqa: E501
+                ["plan", "milestone", "risk", "interface", "metric"],
+                f"Role complexity ({job.min_experience_years}-{job.max_experience_years} yrs)",
+            ),
+            (
+                "communication",
+                "Explain a complex technical failure or architectural decision to a non-technical stakeholder clearly without losing key risks.",  # noqa: E501
+                ["impact", "clear", "stakeholder", "risk", "mitigation"],
+                "Communication clarity",
+            ),
+            (
+                "confidence",
+                f"Why does your background make you a strong fit for {job.title}, and which technical area would you ramp up first in week one?",  # noqa: E501
+                ["experience", "ownership", "learn", "deliver", primary_skill.lower()],
+                "Ownership & readiness",
+            ),
+            (
+                "technical",
+                f"What schema or state-management mistakes do teams commonly make with {tertiary_skill}, and how do you prevent them in code review?",  # noqa: E501
+                ["schema", "constraint", "migration", "review", tertiary_skill.lower()],
+                f"Job skill: {tertiary_skill}",
+            ),
+            (
+                "practical",
+                "How do you observe and alert on failing background workers or slow external APIs in production?",  # noqa: E501
+                ["log", "metric", "alert", "timeout", "fallback"],
+                "Observability",
+            ),
+            (
+                "problem_solving",
+                "Describe a time two technical constraints conflicted (speed vs consistency or memory vs latency) and how you resolved it.",  # noqa: E501
+                ["consistency", "latency", "benchmark", "result", "decision"],
+                "Engineering judgment",
+            ),
+            (
+                "communication",
+                "How do you conduct constructive code reviews and align distributed teammates cleanly?",  # noqa: E501
+                ["feedback", "standard", "document", "collaborate", "test"],
+                "Team collaboration",
+            ),
+        ]
+
+        questions: list[dict[str, Any]] = []
+        for idx, (dimension, q_text, kw, src_ctx) in enumerate(base_prompts[:bounded_count]):
+            questions.append(
+                {
+                    "index": idx,
+                    "dimension": dimension,
+                    "question_text": q_text,
+                    "expected_keywords": kw,
+                    "is_followup": False,
+                    "source_context": src_ctx,
+                }
+            )
+
+        adapter_status = self._adapter.get_status()
+        prompt_tokens = _estimate_tokens(_wrapped_cv) + 140
+        completion_tokens = sum(_estimate_tokens(q["question_text"]) for q in questions)
+        cost_inr = (
+            Decimal(prompt_tokens) * Decimal("0.0005")
+            + Decimal(completion_tokens) * Decimal("0.0015")
+        )
+        evaluation = AIEvaluation.objects.create(
+            company=company,
+            module="interviews",
+            operation="generate_round1_questions",
+            target_type="Application",
+            target_id=str(application_id),
+            adapter_mode=adapter_status.effective_mode,
+            model_version=self.MOCK_CHAT_MODEL,
+            prompt_version="round1-qgen-v1",
+            reason=(
+                f"Generated {len(questions)} job- and CV-tailored Round 1 questions for '{job.title}' "  # noqa: E501
+                "after protected-attribute scrubbing."
+            ),
+            evidence_json={
+                "question_count": len(questions),
+                "job_skills": job_skills,
+                "candidate_skills": cand_skills[:10],
+                "protected_attributes_stripped": True,
+            },
+            prompt_tokens=prompt_tokens,
+            completion_tokens=completion_tokens,
+            estimated_cost_inr=cost_inr,
+            status="completed",
+        )
+        return questions, evaluation
+
+    def build_round1_followup_question(
+        self,
+        *,
+        company,
+        job,
+        original_question: dict[str, Any],
+        candidate_answer: str,
+        interview_id: str,
+        next_index: int,
+    ) -> tuple[dict[str, Any] | None, AIEvaluation | None]:
+        """Generate a targeted follow-up question when a Round 1 answer lacks depth."""
+        cleaned = scrub_untrusted_cv_text(candidate_answer or "")
+        words = re.findall(r"[a-zA-Z0-9\+\.#]{2,}", cleaned.lower())
+        expected = [str(k).lower() for k in original_question.get("expected_keywords", [])]
+        matched = [k for k in expected if k in cleaned.lower()]
+        is_weak = len(words) < 16 or (len(words) < 28 and len(matched) == 0)
+        if not is_weak:
+            return None, None
+
+        missing_hint = next((k for k in expected if k not in cleaned.lower()), "implementation detail")  # noqa: E501
+        followup_text = (
+            f"Follow-up on Q{int(original_question.get('index', 0)) + 1}: Could you share a specific "  # noqa: E501
+            f"example covering {missing_hint} and how you handled edge cases or trade-offs for '{job.title}'?"  # noqa: E501
+        )
+        followup_q = {
+            "index": next_index,
+            "dimension": original_question.get("dimension", "technical"),
+            "question_text": followup_text,
+            "expected_keywords": expected or ["example", "trade-off", "edge case", "verify"],
+            "is_followup": True,
+            "followup_of_index": original_question.get("index", 0),
+            "source_context": "Adaptive follow-up on brief answer",
+        }
+        adapter_status = self._adapter.get_status()
+        evaluation = AIEvaluation.objects.create(
+            company=company,
+            module="interviews",
+            operation="round1_followup",
+            target_type="Interview",
+            target_id=str(interview_id),
+            adapter_mode=adapter_status.effective_mode,
+            model_version=self.MOCK_CHAT_MODEL,
+            prompt_version="round1-followup-v1",
+            reason="Detected brief/unsubstantiated response; generated targeted probing follow-up.",  # noqa: E501
+            evidence_json={"word_count": len(words), "matched_keywords": matched},
+            prompt_tokens=_estimate_tokens(cleaned) + 50,
+            completion_tokens=_estimate_tokens(followup_text),
+            estimated_cost_inr=Decimal("0.0450"),
+            status="completed",
+        )
+        return followup_q, evaluation
+
+    def evaluate_round1_interview(
+        self,
+        *,
+        company,
+        interview_id: str,
+        job,
+        questions: list[dict[str, Any]],
+        turns: list[dict[str, Any]],
+    ) -> Round1ScorecardOutput:
+        """Score completed Round 1 interview transcript using exact 35/25/20/10/10 weights."""
+        dim_buckets: dict[str, list[float]] = {
+            "technical": [],
+            "problem_solving": [],
+            "practical": [],
+            "communication": [],
+            "confidence": [],
+        }
+        q_by_idx = {int(q.get("index", i)): q for i, q in enumerate(questions)}
+        job_skills = [str(s).lower() for s in (job.skills_json or [])]
+        evidence_items: list[dict[str, Any]] = []
+        strengths: list[str] = []
+        weak_areas: list[str] = []
+
+        reasoning_markers = (
+            "because",
+            "trade-off",
+            "tradeoff",
+            "index",
+            "cache",
+            "transaction",
+            "retry",
+            "idempotent",
+            "test",
+            "latency",
+            "benchmark",
+            "profile",
+            "scale",
+            "audit",
+            "verify",
+            "rollback",
+            "queue",
+        )
+
+        answered_turns = [t for t in turns if (t.get("answer_text") or "").strip()]
+        for turn in answered_turns:
+            q_idx = int(turn.get("question_index", 0))
+            q_meta = q_by_idx.get(q_idx, {})
+            dim = str(q_meta.get("dimension") or "technical")
+            if dim not in dim_buckets:
+                dim = "technical"
+
+            raw_ans = str(turn.get("answer_text") or "")
+            cleaned = scrub_untrusted_cv_text(raw_ans)
+            low_clean = cleaned.lower()
+            words = re.findall(r"[a-zA-Z0-9\+\.#]{2,}", low_clean)
+            expected = [str(k).lower() for k in q_meta.get("expected_keywords", [])]
+            matched_kw = [k for k in expected + job_skills if k and k in low_clean]
+            matched_reason = [m for m in reasoning_markers if m in low_clean]
+
+            depth_pts = min(40.0, (len(words) / 22.0) * 40.0)
+            kw_pts = min(38.0, len(set(matched_kw)) * 13.0)
+            reason_pts = min(22.0, len(set(matched_reason)) * 8.0)
+            turn_score = round(min(96.0, depth_pts + kw_pts + reason_pts), 2)
+            dim_buckets[dim].append(turn_score)
+
+            evidence_items.append(
+                {
+                    "question_index": q_idx,
+                    "dimension": dim,
+                    "question_excerpt": str(turn.get("question_text") or "")[:120],
+                    "answer_excerpt": cleaned[:160] or "[scrubbed/empty]",
+                    "matched_concepts": sorted(set(matched_kw))[:6],
+                    "turn_score": turn_score,
+                }
+            )
+            if turn_score >= 70.0:
+                strengths.append(
+                    f"Q{q_idx + 1} ({dim}): clear reasoning referencing "
+                    + (", ".join(sorted(set(matched_kw))[:3]) or "practical details")
+                )
+            else:
+                weak_areas.append(
+                    f"Q{q_idx + 1} ({dim}): brief answer lacking concrete technical evidence"
+                )
+
+        def _avg_or_fallback(items: list[float], overall: float) -> float:
+            if items:
+                return round(sum(items) / len(items), 2)
+            return round(overall, 2)
+
+        all_turn_scores = [s for vals in dim_buckets.values() for s in vals]
+        overall_base = round(sum(all_turn_scores) / len(all_turn_scores), 2) if all_turn_scores else 0.0  # noqa: E501
+        coverage_factor = min(1.0, len(answered_turns) / max(1, min(len(questions), 6)))
+
+        technical = round(_avg_or_fallback(dim_buckets["technical"], overall_base) * coverage_factor, 2)  # noqa: E501
+        problem_solving = round(_avg_or_fallback(dim_buckets["problem_solving"], overall_base) * coverage_factor, 2)  # noqa: E501
+        practical = round(_avg_or_fallback(dim_buckets["practical"], overall_base) * coverage_factor, 2)  # noqa: E501
+        communication = round(_avg_or_fallback(dim_buckets["communication"], overall_base) * coverage_factor, 2)  # noqa: E501
+        confidence = round(_avg_or_fallback(dim_buckets["confidence"], overall_base) * coverage_factor, 2)  # noqa: E501
+
+        weighted_total = compute_round1_weighted_score(
+            technical=technical,
+            problem_solving=problem_solving,
+            practical=practical,
+            communication=communication,
+            confidence=confidence,
+        )
+        passed = weighted_total >= 60.0
+
+        reason_summary = (
+            f"Round 1 AI interview scored {weighted_total}% "
+            f"({'PASS >= 60%' if passed else 'BELOW PASS MARK < 60%'}) across "
+            f"{len(answered_turns)} responses using 35/25/20/10/10 rubric weights."
+        )
+        adapter_status = self._adapter.get_status()
+        prompt_tokens = (
+            sum(_estimate_tokens(t.get("answer_text", "")) for t in answered_turns) + 180
+        )
+        completion_tokens = 120
+        cost_inr = (
+            Decimal(prompt_tokens) * Decimal("0.0005")
+            + Decimal(completion_tokens) * Decimal("0.0015")
+        )
+        ai_eval = AIEvaluation.objects.create(
+            company=company,
+            module="interviews",
+            operation="round1_scorecard",
+            target_type="Interview",
+            target_id=str(interview_id),
+            adapter_mode=adapter_status.effective_mode,
+            model_version=self.MOCK_CHAT_MODEL,
+            prompt_version="round1-scorecard-v1",
+            score=weighted_total,
+            reason=reason_summary,
+            evidence_json={
+                "weights": ROUND1_SCORECARD_WEIGHTS,
+                "dimensions": {
+                    "technical": technical,
+                    "problem_solving": problem_solving,
+                    "practical": practical,
+                    "communication": communication,
+                    "confidence": confidence,
+                },
+                "evidence_items": evidence_items,
+                "protected_attributes_stripped": True,
+            },
+            prompt_tokens=prompt_tokens,
+            completion_tokens=completion_tokens,
+            estimated_cost_inr=cost_inr,
+            status="completed",
+        )
+        return Round1ScorecardOutput(
+            technical_score=technical,
+            problem_solving_score=problem_solving,
+            practical_score=practical,
+            communication_score=communication,
+            confidence_score=confidence,
+            weighted_total_score=weighted_total,
+            passed=passed,
+            strengths=strengths[:5] or ["Completed structured interview turns"],
+            weak_areas=weak_areas[:5],
+            evidence_items=evidence_items,
+            reason_summary=reason_summary,
+            model_version=self.MOCK_CHAT_MODEL,
+            ai_evaluation=ai_eval,
+        )
 
 
 def get_ai_gateway() -> AIServiceGateway:

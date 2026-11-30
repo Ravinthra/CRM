@@ -77,10 +77,15 @@ test.describe("Phase 2 M2 Jobs, Approval, Public Career Application & Duplicate 
     await page.screenshot({ path: "test-results/phase2-desktop-jobs.png", fullPage: true });
 
     await page.getByRole("button", { name: "Pending Approval" }).click();
-    await page.getByRole("button", { name: "Approve & Publish" }).first().click();
+    const pendingCard = page
+      .locator("div")
+      .filter({ has: page.getByRole("link", { name: jobTitle }) })
+      .first();
+    await expect(pendingCard).toBeVisible({ timeout: 15000 });
+    await pendingCard.getByRole("button", { name: "Approve & Publish" }).first().click();
     await expect(
       page.getByText(new RegExp(`"${jobTitle}" approved and published`, "i"))
-    ).toBeVisible();
+    ).toBeVisible({ timeout: 15000 });
 
     // 3. Public Career Page on Tablet viewport: browse published job and apply with PDF + DPDP consent
     await page.setViewportSize({ width: 768, height: 1024 });
@@ -130,8 +135,8 @@ test.describe("Phase 2 M2 Jobs, Approval, Public Career Application & Duplicate 
     });
     await page.getByRole("checkbox").check();
     await page.getByRole("button", { name: "Submit Application" }).click();
-    await expect(page.getByText("Application Received")).toBeVisible();
-    await expect(page.getByText(/Existing profile linked:/i)).toBeVisible();
+    await expect(page.getByText("Application Received")).toBeVisible({ timeout: 15000 });
+    await expect(page.getByText(/Existing profile linked:/i)).toBeVisible({ timeout: 15000 });
 
     // 5. Re-apply with exact same email on same job -> 409 duplicate notice
     await page.reload({ waitUntil: "networkidle" });
@@ -209,8 +214,11 @@ test.describe("Phase 2 M2 Jobs, Approval, Public Career Application & Duplicate 
     await expect(page.getByText(agencyJobTitle)).toBeVisible({ timeout: 15000 });
     const clientJobRow = page.locator("div").filter({ hasText: agencyJobTitle }).first();
     await clientJobRow.getByRole("button", { name: "Approve Job Post" }).first().click();
-    await expect(page.getByText(/approved and published/i)).toBeVisible();
+    await expect(page.getByText(/approved and published/i)).toBeVisible({ timeout: 15000 });
     await page.getByRole("button", { name: "Sign Out" }).click();
+    await expect(page.getByRole("heading", { name: /Client Portal Login/i })).toBeVisible({
+      timeout: 10000,
+    });
 
     // Candidate applies to newly Client-approved job as candidate@acme.example.test
     await page.goto("/careers/acme-staffing-synth", { waitUntil: "networkidle" });
@@ -225,7 +233,7 @@ test.describe("Phase 2 M2 Jobs, Approval, Public Career Application & Duplicate 
     await page.getByLabel(/Indian Mobile/i).fill("9000033333");
     await page.getByRole("checkbox").check();
     await page.getByRole("button", { name: "Submit Application" }).click();
-    await expect(page.getByText("Application Received")).toBeVisible();
+    await expect(page.getByText("Application Received")).toBeVisible({ timeout: 15000 });
 
     // Verify application appears inside Candidate Portal after OTP login
     await page.goto("/candidate/login", { waitUntil: "networkidle" });

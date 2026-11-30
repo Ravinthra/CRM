@@ -357,6 +357,11 @@ def process_chatbot_turn(
     actor_user: User | None = None,
 ) -> dict[str, Any]:
     """Process one user turn in Web/WhatsApp chatbot supporting EN/TA/HI + 9 intake fields."""
+    # Acquire row lock under active transaction and sync the caller's instance in place.
+    ChatbotSession.objects.select_for_update().filter(pk=session.pk).values_list(
+        "pk", flat=True
+    ).first()
+    session.refresh_from_db()
     company = session.company
     if language and language in ChatbotLanguage.values and language != session.language:
         session.language = language
@@ -794,6 +799,7 @@ def process_whatsapp_webhook(
         identity_payload=payload.get("identity_payload"),
         external_message_id=msg_id,
     )
+    updated_session = turn["session"]
 
     dispatch_message(
         company=company,
@@ -803,18 +809,25 @@ def process_whatsapp_webhook(
         body=turn["reply"],
         template_code=f"whatsapp_bot_{turn['reply_message'].intent}",
         idempotency_key=f"wa-reply:{company.id}:{msg_id}",
-        metadata={"session_id": str(session.id), "language": session.language},
+        metadata={
+            "session_id": str(updated_session.id),
+            "language": updated_session.language,
+        },
     )
 
     resp_data = {
         "duplicate_replayed": False,
         "external_message_id": msg_id,
-        "session_id": str(session.id),
-        "state": session.state,
-        "language": session.language,
+        "session_id": str(updated_session.id),
+        "state": updated_session.state,
+        "language": updated_session.language,
         "reply": turn["reply"],
-        "candidate_id": str(session.candidate_id) if session.candidate_id else None,
-        "application_id": str(session.application_id) if session.application_id else None,
+        "candidate_id": (
+            str(updated_session.candidate_id) if updated_session.candidate_id else None
+        ),
+        "application_id": (
+            str(updated_session.application_id) if updated_session.application_id else None
+        ),
     }
     WhatsAppWebhookEvent.objects.create(
         company=company,

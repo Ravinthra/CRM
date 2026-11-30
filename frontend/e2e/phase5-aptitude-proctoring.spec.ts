@@ -61,7 +61,7 @@ test.describe("Phase 5 M4 Aptitude Tests & Browser Proctoring", () => {
   test("Question Bank -> Invite -> Device/Consent Gate -> 3-Strike Freeze -> Recruiter Evidence Review", async ({
     page,
   }) => {
-    test.setTimeout(120000);
+    test.setTimeout(150000);
     const consoleErrors: string[] = [];
     const pageErrors: string[] = [];
     page.on("console", (msg) => {
@@ -101,11 +101,52 @@ test.describe("Phase 5 M4 Aptitude Tests & Browser Proctoring", () => {
       }
     });
 
-    // 1. Ensure candidate@acme.example.test applies to seeded open job so Recruiter can invite
+    const suffix = Date.now().toString().slice(-6);
+    const jobTitle = `P5 E2E Aptitude Role ${suffix}`;
+
+    // 1. Recruiter creates & submits a fresh role; HR approves & publishes it
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto("/careers/acme-staffing-synth/jobs/senior-python-engineer-acme", {
+    await page.goto("/login", { waitUntil: "networkidle" });
+    await page.getByLabel("Work Email").fill("recruiter@acme.example.test");
+    await page.getByLabel("Password").fill("SynthDemo@2026!");
+    await page.getByLabel(/Company Workspace Slug/i).fill("acme-staffing-synth");
+    await page.getByRole("button", { name: "Sign In" }).click();
+
+    await page.getByRole("link", { name: /^Jobs$/i }).click();
+    await page.getByRole("button", { name: /Create Job/i }).click();
+    await page.getByLabel("Job Title").fill(jobTitle);
+    await page.getByLabel("Job Description").fill("Aptitude and proctoring E2E test role.");
+    await page.getByRole("button", { name: "Create Draft Job" }).click();
+
+    const jobLink = page.getByRole("link", { name: jobTitle });
+    await expect(jobLink).toBeVisible({ timeout: 15000 });
+    const createdCard = page.locator("div").filter({ has: jobLink }).first();
+    await createdCard.getByRole("button", { name: "Submit for Approval" }).first().click();
+    await expect(
+      page.getByText(new RegExp(`"${jobTitle}" submitted for approval`, "i"))
+    ).toBeVisible({ timeout: 15000 });
+    await page.getByRole("button", { name: "Sign Out" }).click();
+
+    await page.getByLabel("Work Email").fill("hrmanager@acme.example.test");
+    await page.getByLabel("Password").fill("SynthDemo@2026!");
+    await page.getByLabel(/Company Workspace Slug/i).fill("acme-staffing-synth");
+    await page.getByRole("button", { name: "Sign In" }).click();
+
+    await page.getByRole("link", { name: /^Jobs$/i }).click();
+    await page.getByRole("button", { name: "Pending Approval" }).click();
+    await page.getByRole("button", { name: "Approve & Publish" }).first().click();
+    await expect(
+      page.getByText(new RegExp(`"${jobTitle}" approved and published`, "i"))
+    ).toBeVisible({ timeout: 15000 });
+    await page.getByRole("button", { name: "Sign Out" }).click();
+
+    // 2. Candidate applies cleanly to the fresh role
+    await page.goto("/careers/acme-staffing-synth", { waitUntil: "networkidle" });
+    await expect(page.getByRole("heading", { name: jobTitle })).toBeVisible({ timeout: 15000 });
+    await page.goto(`/careers/acme-staffing-synth/jobs/p5-e2e-aptitude-role-${suffix}`, {
       waitUntil: "networkidle",
     });
+    await expect(page.getByRole("heading", { name: jobTitle })).toBeVisible({ timeout: 15000 });
     await page.getByLabel("Full Name").fill("Kavya Synth");
     await page.getByLabel("Email Address").fill("candidate@acme.example.test");
     await page.getByLabel(/Indian Mobile/i).fill("9000000107");
@@ -120,11 +161,11 @@ test.describe("Phase 5 M4 Aptitude Tests & Browser Proctoring", () => {
     });
     await page.getByRole("checkbox").check();
     await page.getByRole("button", { name: "Submit Application" }).click();
-    await expect(page.getByText(/Application Received|already applied/i)).toBeVisible({
+    await expect(page.getByText(/Application Received/i)).toBeVisible({
       timeout: 15000,
     });
 
-    // 2. Recruiter logs into Staff workspace, builds/selects aptitude test, invites candidate@acme.example.test
+    // 3. Recruiter logs into Staff workspace, builds aptitude test on fresh role, invites candidate@acme.example.test
     await page.goto("/login", { waitUntil: "networkidle" });
     await page.getByLabel("Work Email").fill("recruiter@acme.example.test");
     await page.getByLabel("Password").fill("SynthDemo@2026!");
@@ -132,17 +173,17 @@ test.describe("Phase 5 M4 Aptitude Tests & Browser Proctoring", () => {
     await page.getByRole("button", { name: "Sign In" }).click();
 
     await page.getByRole("link", { name: /Aptitude & Bank/i }).click();
-    await expect(page.getByRole("heading", { name: /Aptitude Assessments/i })).toBeVisible();
+    await expect(page.getByRole("heading", { name: /Aptitude Assessments/i })).toBeVisible({
+      timeout: 15000,
+    });
 
     const jobOptVal = await page
-      .locator("#test-job option", { hasText: "Senior Python & Django Engineer" })
+      .locator("#test-job option", { hasText: jobTitle })
       .first()
       .getAttribute("value");
-    if (jobOptVal) {
-      await page.getByLabel("Job Requisition").selectOption(jobOptVal);
-    }
+    expect(jobOptVal).toBeTruthy();
+    await page.getByLabel("Job Requisition").selectOption(jobOptVal!);
 
-    const suffix = Date.now().toString().slice(-4);
     const quizTitle = `P5 E2E Proctored Quiz ${suffix}`;
     await page.getByLabel("Assessment Title").fill(quizTitle);
     await page.getByRole("button", { name: "Create Aptitude Test" }).click();
@@ -150,12 +191,12 @@ test.describe("Phase 5 M4 Aptitude Tests & Browser Proctoring", () => {
       timeout: 15000,
     });
 
-    const appOptVal = await page
-      .getByLabel("Select candidate application to invite")
-      .locator("option", { hasText: "candidate@acme.example.test" })
-      .first()
-      .getAttribute("value");
-    await page.getByLabel("Select candidate application to invite").selectOption(appOptVal || { index: 0 });
+    const appSelect = page.getByLabel("Select candidate application to invite");
+    const appOpt = appSelect.locator("option", { hasText: "candidate@acme.example.test" }).first();
+    await expect(appOpt).toBeAttached({ timeout: 15000 });
+    const appOptVal = await appOpt.getAttribute("value");
+    expect(appOptVal).toBeTruthy();
+    await appSelect.selectOption(appOptVal!);
     await page.getByRole("button", { name: "Send Test Invite" }).click();
     await expect(page.getByText(/Invited .* with .* randomized questions/i)).toBeVisible({
       timeout: 15000,
@@ -261,7 +302,7 @@ test.describe("Phase 5 M4 Aptitude Tests & Browser Proctoring", () => {
       .getByLabel(/Written Reason/i)
       .fill("Playwright synthetic proctoring clip reviewed and cleared valid.");
     await page.getByRole("button", { name: "Save Integrity Decision" }).click();
-    await expect(page.getByText(/Integrity decision 'VALID' saved/i)).toBeVisible();
+    await expect(page.getByText(/Integrity decision 'VALID' saved/i)).toBeVisible({ timeout: 15000 });
 
     // Verify Tablet (768x1024) responsiveness on Proctoring Review
     await page.setViewportSize({ width: 768, height: 1024 });

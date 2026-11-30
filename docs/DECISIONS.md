@@ -83,6 +83,15 @@
   5. Browser proctoring (`CandidateAptitudePage.tsx`) uses native WebRTC `getUserMedia` / `getDisplayMedia`, fullscreen tracking, clipboard prevention, visibility listeners, and `<canvas>` PNG evidence capture (with fake-media stream harness in Playwright E2E) without blocking offline environments on unbundled WASM CDNs.
 - **Consequences:** Candidate assessments remain tamper-resistant, auditable, fair (zero automated eye-gaze rejections), and fully isolated per `company_id`.
 
+### ADR-012: Phase 6 Round 1 AI Interviews, Availability Locking, Explicit Recording Consent & Weighted Scorecard
+- **Context:** Brief Section 5 Steps 9–10, Section 6.3, and Section 10 Test 5 require interviewer availability, candidate slot booking, Outlook/Google calendar adapters, reschedule-once limits, no-show reminder + 1 retry slot -> `No-show`, explicit `"I agree"` DPDP recording consent before entering/recording, 8–12 tailored CV+job questions over 20–30 minutes with adaptive weak-answer follow-ups, transcript + private recording storage, `35/25/20/10/10` weighted scoring (`>= 60%` pass), and `Interviewer` (`assigned` only) / `Management` (`recordings.read` denied) RBAC isolation.
+- **Decision:**
+  1. Implemented `apps.interviews` (`interviewer_availability`, `interviews`, `interview_recordings`, `interview_transcripts`, `interview_scorecards`) and extracted shared private binary storage helpers (`store_tenant_private_bytes`, `read_tenant_private_bytes`, `issue_scoped_download_token`, `verify_scoped_download_token`) into `apps.core.storage`.
+  2. Extended `AIServiceGateway` (`apps.ai_gateway`) with `generate_round1_questions`, `build_round1_followup_question`, and `evaluate_round1_interview` (`compute_round1_weighted_score`), enforcing scrubbed CV text (zero demographic attributes) and ignoring embedded prompt-injection directives.
+  3. Candidate slot booking and single reschedule (`reschedule_count < 1`) use `select_for_update()` locking to prevent double-booking and dispatch email/WhatsApp calendar notifications with MySQL-safe hashed idempotency keys; `record_interview_no_show` enforces 1st miss -> `no_show_retry` + automated reminder and 2nd miss -> `ApplicationStatus.NO_SHOW`.
+  4. Recording uploads strictly fail (`403`) unless `"I agree"` `ConsentRecord(consent_type="recording")` is active and unwithdrawn; withdrawing consent immediately halts client `MediaRecorder` capture. Private recording downloads require `recordings.read` (`Management` excluded `403`, `Interviewer` restricted to `assigned` interviews) and log `AuditLog(action="interview.recording_viewed")`.
+- **Consequences:** End-to-end Round 1 scheduling, consented voice/video capture, adaptive follow-ups, and exact `35/25/20/10/10` scoring enforce strict tenant/RBAC isolation and MySQL 8 schema integrity.
+
 ---
 
 ## Unresolved Questions & Ambiguities in Brief (Requiring PM / User Confirmation)

@@ -25,7 +25,7 @@ export function clearStoredTokens(): void {
 
 export const apiClient = axios.create({
   baseURL: apiBaseUrl,
-  timeout: 10000,
+  timeout: 30000,
   headers: {
     "Content-Type": "application/json",
   },
@@ -1631,3 +1631,364 @@ export async function submitCandidateAptitudeApi(
   );
   return res.data;
 }
+
+// --- Phase 6: M5 Scheduling, Availability, AI Round 1 Room & Weighted Scorecards ---
+
+export type CalendarProviderValue = "internal" | "microsoft_outlook" | "google_calendar";
+export type InterviewStatusValue =
+  | "pending_slot"
+  | "scheduled"
+  | "rescheduled"
+  | "in_progress"
+  | "completed"
+  | "no_show_retry"
+  | "no_show"
+  | "cancelled";
+
+export interface InterviewerAvailabilityRecord {
+  id: string;
+  company_id: string;
+  interviewer_id: string;
+  interviewer_name: string;
+  job_id: string | null;
+  job_title: string;
+  start_at: string;
+  end_at: string;
+  timezone: string;
+  calendar_provider: CalendarProviderValue;
+  is_booked: boolean;
+  created_at: string;
+}
+
+export interface InterviewScorecardRecord {
+  id: string;
+  technical_score: number;
+  problem_solving_score: number;
+  practical_score: number;
+  communication_score: number;
+  confidence_score: number;
+  weighted_total_score: number;
+  passed: boolean;
+  strengths_json: string[];
+  weak_areas_json: string[];
+  evidence_json: Array<{
+    question_index: number;
+    dimension: string;
+    question_excerpt: string;
+    answer_excerpt: string;
+    matched_concepts: string[];
+    turn_score: number;
+  }>;
+  summary_reason: string;
+  model_version: string;
+  ai_evaluation_id: string | null;
+  human_reviewer_name: string;
+  human_notes: string;
+  human_reviewed_at: string | null;
+  created_at: string;
+}
+
+export interface InterviewTranscriptTurn {
+  question_index: number;
+  dimension: string;
+  question_text: string;
+  answer_text: string;
+  duration_seconds: number;
+  used_voice: boolean;
+  is_followup: boolean;
+  timestamp: string;
+}
+
+export interface InterviewTranscriptRecord {
+  id: string;
+  turns_json: InterviewTranscriptTurn[];
+  full_transcript_text: string;
+  speech_adapter_mode: string;
+  language: string;
+  updated_at: string;
+}
+
+export interface InterviewRecordingMetaRecord {
+  id: string;
+  content_type: string;
+  size_bytes: number;
+  duration_seconds: number;
+  storage_mode: string;
+  consent_verified: boolean;
+  created_at: string;
+}
+
+export interface InterviewStaffRecord {
+  id: string;
+  company_id: string;
+  application_id: string;
+  job_id: string;
+  job_title: string;
+  candidate_id: string;
+  candidate_name: string;
+  candidate_email: string;
+  interviewer_id: string | null;
+  interviewer_name: string;
+  scheduled_by_name: string;
+  slot_id: string | null;
+  round_number: number;
+  round_type: string;
+  title: string;
+  mode: "ai_voice_video" | "live_video";
+  status: InterviewStatusValue;
+  question_count: number;
+  duration_minutes: number;
+  scheduled_start_at: string | null;
+  scheduled_end_at: string | null;
+  calendar_provider: CalendarProviderValue;
+  calendar_sync_mode: string;
+  external_calendar_event_id: string;
+  meeting_link: string;
+  reschedule_count: number;
+  no_show_count: number;
+  recording_consent_accepted: boolean;
+  recording_consent_at: string | null;
+  recording_withdrawn_at: string | null;
+  started_at: string | null;
+  completed_at: string | null;
+  passed: boolean;
+  scorecard: InterviewScorecardRecord | null;
+  transcript: InterviewTranscriptRecord | null;
+  recordings: InterviewRecordingMetaRecord[];
+  can_view_recordings: boolean;
+  created_at: string;
+}
+
+export interface InterviewCandidateQuestion {
+  index: number;
+  dimension: string;
+  question_text: string;
+  is_followup: boolean;
+}
+
+export interface InterviewCandidateRecord {
+  id: string;
+  application_id: string;
+  job_id: string;
+  job_title: string;
+  interviewer_name: string;
+  round_number: number;
+  round_type: string;
+  title: string;
+  mode: "ai_voice_video" | "live_video";
+  status: InterviewStatusValue;
+  question_count: number;
+  duration_minutes: number;
+  scheduled_start_at: string | null;
+  scheduled_end_at: string | null;
+  calendar_provider: CalendarProviderValue;
+  meeting_link: string;
+  reschedule_count: number;
+  no_show_count: number;
+  can_book: boolean;
+  can_reschedule: boolean;
+  recording_consent_accepted: boolean;
+  recording_consent_at: string | null;
+  recording_withdrawn_at: string | null;
+  current_question_index: number;
+  started_at: string | null;
+  completed_at: string | null;
+  passed: boolean;
+  questions: InterviewCandidateQuestion[];
+  transcript: InterviewTranscriptRecord | null;
+  scorecard: InterviewScorecardRecord | null;
+  created_at: string;
+}
+
+export async function fetchInterviewerAvailabilityApi(params?: {
+  available_only?: boolean;
+  job_id?: string;
+}): Promise<InterviewerAvailabilityRecord[]> {
+  const res = await apiClient.get<InterviewerAvailabilityRecord[]>(
+    "/api/v1/interviews/availability/",
+    { params }
+  );
+  return res.data;
+}
+
+export async function createInterviewerAvailabilityApi(payload: {
+  start_at: string;
+  end_at: string;
+  calendar_provider: CalendarProviderValue;
+  job_id?: string | null;
+  interviewer_id?: string | null;
+}): Promise<InterviewerAvailabilityRecord> {
+  const res = await apiClient.post<InterviewerAvailabilityRecord>(
+    "/api/v1/interviews/availability/",
+    payload
+  );
+  return res.data;
+}
+
+export async function fetchInterviewsApi(params?: {
+  status?: string;
+}): Promise<InterviewStaffRecord[]> {
+  const res = await apiClient.get<InterviewStaffRecord[]>("/api/v1/interviews/", { params });
+  return res.data;
+}
+
+export async function scheduleInterviewApi(payload: {
+  application_id: string;
+  title?: string;
+  mode?: "ai_voice_video" | "live_video";
+  question_count?: number;
+  duration_minutes?: number;
+  calendar_provider?: CalendarProviderValue;
+  interviewer_id?: string | null;
+  slot_id?: string | null;
+  scheduled_start_at?: string | null;
+}): Promise<InterviewStaffRecord> {
+  const res = await apiClient.post<InterviewStaffRecord>("/api/v1/interviews/", payload);
+  return res.data;
+}
+
+export async function fetchInterviewDetailApi(interviewId: string): Promise<InterviewStaffRecord> {
+  const res = await apiClient.get<InterviewStaffRecord>(`/api/v1/interviews/${interviewId}/`);
+  return res.data;
+}
+
+export async function updateInterviewStaffApi(
+  interviewId: string,
+  payload: { human_notes?: string; interviewer_id?: string | null }
+): Promise<InterviewStaffRecord> {
+  const res = await apiClient.patch<InterviewStaffRecord>(
+    `/api/v1/interviews/${interviewId}/`,
+    payload
+  );
+  return res.data;
+}
+
+export async function markInterviewNoShowApi(
+  interviewId: string,
+  reason = ""
+): Promise<InterviewStaffRecord> {
+  const res = await apiClient.post<InterviewStaffRecord>(
+    `/api/v1/interviews/${interviewId}/no-show/`,
+    { reason }
+  );
+  return res.data;
+}
+
+export async function downloadInterviewRecordingBlobApi(
+  interviewId: string,
+  recordingId?: string
+): Promise<Blob> {
+  const metaRes = await apiClient.get<{ download_url: string }>(
+    `/api/v1/interviews/${interviewId}/recording/`,
+    { params: recordingId ? { recording_id: recordingId } : undefined }
+  );
+  const blobRes = await apiClient.get<Blob>(metaRes.data.download_url, { responseType: "blob" });
+  return blobRes.data;
+}
+
+export async function fetchCandidateInterviewsApi(): Promise<{
+  interviews: InterviewCandidateRecord[];
+  available_slots: InterviewerAvailabilityRecord[];
+}> {
+  const res = await apiClient.get<{
+    interviews: InterviewCandidateRecord[];
+    available_slots: InterviewerAvailabilityRecord[];
+  }>("/api/v1/candidate/interviews/");
+  return res.data;
+}
+
+export async function fetchCandidateInterviewDetailApi(
+  interviewId: string
+): Promise<InterviewCandidateRecord> {
+  const res = await apiClient.get<InterviewCandidateRecord>(
+    `/api/v1/candidate/interviews/${interviewId}/`
+  );
+  return res.data;
+}
+
+export async function bookCandidateSlotApi(
+  interviewId: string,
+  slotId: string
+): Promise<InterviewCandidateRecord> {
+  const res = await apiClient.post<InterviewCandidateRecord>(
+    `/api/v1/candidate/interviews/${interviewId}/book-slot/`,
+    { slot_id: slotId }
+  );
+  return res.data;
+}
+
+export async function rescheduleCandidateInterviewApi(
+  interviewId: string,
+  slotId: string,
+  reason = ""
+): Promise<InterviewCandidateRecord> {
+  const res = await apiClient.post<InterviewCandidateRecord>(
+    `/api/v1/candidate/interviews/${interviewId}/reschedule/`,
+    { slot_id: slotId, reason }
+  );
+  return res.data;
+}
+
+export async function submitCandidateInterviewConsentApi(
+  interviewId: string,
+  accepted: boolean
+): Promise<InterviewCandidateRecord> {
+  const res = await apiClient.post<InterviewCandidateRecord>(
+    `/api/v1/candidate/interviews/${interviewId}/consent/`,
+    { accepted }
+  );
+  return res.data;
+}
+
+export async function startCandidateInterviewApi(interviewId: string): Promise<{
+  interview: InterviewCandidateRecord;
+  current_question: InterviewCandidateQuestion | null;
+  speech: { speech_adapter_mode: string; voice_name?: string; ssml_preview?: string };
+}> {
+  const res = await apiClient.post(`/api/v1/candidate/interviews/${interviewId}/start/`);
+  return res.data;
+}
+
+export async function submitCandidateInterviewTurnApi(
+  interviewId: string,
+  payload: {
+    question_index: number;
+    answer_text: string;
+    duration_seconds?: number;
+    used_voice?: boolean;
+  }
+): Promise<{
+  turn: InterviewTranscriptTurn;
+  followup_generated: InterviewCandidateQuestion | null;
+  next_question: InterviewCandidateQuestion | null;
+  speech: { speech_adapter_mode: string; voice_name?: string; ssml_preview?: string } | null;
+  ready_to_complete: boolean;
+  total_questions: number;
+  answered_count: number;
+}> {
+  const res = await apiClient.post(
+    `/api/v1/candidate/interviews/${interviewId}/turns/`,
+    payload
+  );
+  return res.data;
+}
+
+export async function uploadCandidateInterviewRecordingApi(
+  interviewId: string,
+  formData: FormData
+): Promise<{ recording_id: string; content_type: string; size_bytes: number; storage_mode: string }> {
+  const res = await apiClient.post(
+    `/api/v1/candidate/interviews/${interviewId}/recording/`,
+    formData
+  );
+  return res.data;
+}
+
+export async function completeCandidateInterviewApi(interviewId: string): Promise<{
+  interview: InterviewCandidateRecord;
+  scorecard: InterviewScorecardRecord;
+}> {
+  const res = await apiClient.post(`/api/v1/candidate/interviews/${interviewId}/complete/`);
+  return res.data;
+}
+

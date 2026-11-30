@@ -260,6 +260,7 @@ class CandidateTimelineView(APIView):
 
         app_ids = [str(a.id) for a in candidate.applications.all()]
         from apps.aptitude.models import TestAttempt
+        from apps.interviews.models import Interview
 
         apt_attempts = TestAttempt.objects.filter(
             company=candidate.company,
@@ -281,6 +282,39 @@ class CandidateTimelineView(APIView):
                         "event_type": "proctoring_review",
                         "title": f"Integrity Review: {att.integrity_review_status}",
                         "details": att.review_decision_reason,
+                    }
+                )
+
+        round1_interviews = Interview.objects.filter(
+            company=candidate.company,
+            candidate=candidate,
+        ).select_related("job", "scorecard")
+        for iv in round1_interviews:
+            events.append(
+                {
+                    "timestamp": (iv.scheduled_start_at or iv.created_at).isoformat(),
+                    "event_type": "interview_scheduled",
+                    "title": f"{iv.title} ({iv.status})",
+                    "details": f"Job: {iv.job.title} · Calendar: {iv.calendar_provider}",
+                }
+            )
+            if iv.completed_at and getattr(iv, "scorecard", None):
+                sc = iv.scorecard
+                events.append(
+                    {
+                        "timestamp": iv.completed_at.isoformat(),
+                        "event_type": "interview_completed",
+                        "title": f"Round 1 AI Scorecard: {sc.weighted_total_score}% ({'Passed' if sc.passed else 'Below Pass Mark'})",  # noqa: E501
+                        "details": sc.summary_reason,
+                    }
+                )
+            elif iv.last_no_show_at:
+                events.append(
+                    {
+                        "timestamp": iv.last_no_show_at.isoformat(),
+                        "event_type": "interview_no_show",
+                        "title": f"Interview No-show Update ({iv.status})",
+                        "details": f"No-show count: {iv.no_show_count}",
                     }
                 )
 

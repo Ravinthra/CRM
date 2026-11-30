@@ -58,6 +58,12 @@ const NAV_ITEMS: NavItem[] = [
     permission: "proctoring.read",
   },
   {
+    to: "/app/interviews",
+    label: "Interviews (Round 1)",
+    icon: "bi-calendar2-check",
+    permission: "interviews.read",
+  },
+  {
     to: "/app/chatbot",
     label: "Chatbot & Messaging",
     icon: "bi-chat-dots",

@@ -18,6 +18,9 @@ import { CareerJobsPage } from "@/pages/CareerJobsPage";
 import { ChatbotInboxPage } from "@/pages/ChatbotInboxPage";
 import { ClientLoginPage } from "@/pages/ClientLoginPage";
 import { ClientPortalPage } from "@/pages/ClientPortalPage";
+import { CandidateInterviewPage } from "@/pages/CandidateInterviewPage";
+import { InterviewDetailPage } from "@/pages/InterviewDetailPage";
+import { InterviewsPage } from "@/pages/InterviewsPage";
 import { JobDetailPage } from "@/pages/JobDetailPage";
 import { JobsPage } from "@/pages/JobsPage";
 import { PortalHubPage } from "@/pages/PortalHubPage";
@@ -197,6 +200,30 @@ export function App() {
                 }
               />
               <Route
+                path="interviews"
+                element={
+                  <ProtectedPortalRoute
+                    allowedPortals={["staff"]}
+                    loginPath="/login"
+                    requiredPermission="interviews.read"
+                  >
+                    <InterviewsPage />
+                  </ProtectedPortalRoute>
+                }
+              />
+              <Route
+                path="interviews/:interviewId"
+                element={
+                  <ProtectedPortalRoute
+                    allowedPortals={["staff"]}
+                    loginPath="/login"
+                    requiredPermission="interviews.read"
+                  >
+                    <InterviewDetailPage />
+                  </ProtectedPortalRoute>
+                }
+              />
+              <Route
                 path="users"
                 element={
                   <ProtectedPortalRoute
@@ -282,6 +309,14 @@ export function App() {
               element={
                 <ProtectedPortalRoute allowedPortals={["candidate"]} loginPath="/candidate/login">
                   <CandidateAptitudePage />
+                </ProtectedPortalRoute>
+              }
+            />
+            <Route
+              path="/candidate/interviews/:interviewId"
+              element={
+                <ProtectedPortalRoute allowedPortals={["candidate"]} loginPath="/candidate/login">
+                  <CandidateInterviewPage />
                 </ProtectedPortalRoute>
               }
             />

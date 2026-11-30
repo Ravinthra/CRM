@@ -7,11 +7,13 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   fetchCandidateAptitudeAttemptsApi,
+  fetchCandidateInterviewsApi,
   fetchCandidatePortalApplicationsApi,
   fetchCandidatePortalSummaryApi,
   submitCandidateConsentApi,
   type ApplicationRecord,
   type CandidateAttemptRecord,
+  type InterviewCandidateRecord,
   type PortalSummaryResponse,
 } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
@@ -22,18 +24,21 @@ export function CandidatePortalPage() {
   const [summary, setSummary] = useState<PortalSummaryResponse | null>(null);
   const [applications, setApplications] = useState<ApplicationRecord[]>([]);
   const [attempts, setAttempts] = useState<CandidateAttemptRecord[]>([]);
+  const [interviews, setInterviews] = useState<InterviewCandidateRecord[]>([]);
   const [error, setError] = useState<string | null>(null);
 
   const loadData = useCallback(async () => {
     try {
-      const [sumData, appsData, attData] = await Promise.all([
+      const [sumData, appsData, attData, ivData] = await Promise.all([
         fetchCandidatePortalSummaryApi(),
         fetchCandidatePortalApplicationsApi(),
         fetchCandidateAptitudeAttemptsApi(),
+        fetchCandidateInterviewsApi().catch(() => ({ interviews: [], available_slots: [] })),
       ]);
       setSummary(sumData);
       setApplications(appsData);
       setAttempts(attData);
+      setInterviews(ivData.interviews);
     } catch {
       setError("Unable to load Candidate Portal.");
     }
@@ -182,6 +187,52 @@ export function CandidatePortalPage() {
                             : att.status === "in_progress"
                               ? "Resume Test"
                               : "View Status"}
+                        </Link>
+                      </Button>
+                    </div>
+                  ))
+                )}
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader>
+                <CardTitle>My Round 1 AI Interviews ({interviews.length})</CardTitle>
+                <CardDescription>
+                  Select your preferred interview slot, reschedule once if needed, and complete your
+                  consented AI Round 1 interview.
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                {interviews.length === 0 ? (
+                  <p className="text-xs text-ink-muted">
+                    No Round 1 interview invitations scheduled yet.
+                  </p>
+                ) : (
+                  interviews.map((iv) => (
+                    <div
+                      key={iv.id}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-canvas p-3 text-xs"
+                    >
+                      <div>
+                        <p className="font-semibold text-ink">{iv.title}</p>
+                        <p className="text-ink-secondary">
+                          {iv.job_title} · Status: <code>{iv.status}</code> ·{" "}
+                          {iv.scheduled_start_at
+                            ? new Date(iv.scheduled_start_at).toLocaleString()
+                            : "Slot pending"}
+                          {iv.scorecard
+                            ? ` · Score: ${iv.scorecard.weighted_total_score}%`
+                            : ""}
+                        </p>
+                      </div>
+                      <Button size="sm" asChild>
+                        <Link to={`/candidate/interviews/${iv.id}`}>
+                          {iv.can_book
+                            ? "Choose Interview Slot"
+                            : iv.status === "completed"
+                              ? "View Scorecard"
+                              : "Open Interview Room"}
                         </Link>
                       </Button>
                     </div>

@@ -2,8 +2,11 @@
 
 from apps.ai_gateway.service import (
     PROTECTED_ATTRIBUTES,
+    ROUND1_SCORECARD_WEIGHTS,
     AIGatewayHealth,
     AIServiceGateway,
+    Round1ScorecardOutput,
+    compute_round1_weighted_score,
     cosine_similarity,
     get_ai_gateway,
     scrub_untrusted_cv_text,
@@ -13,8 +16,11 @@ from apps.ai_gateway.service import (
 
 __all__ = [
     "PROTECTED_ATTRIBUTES",
+    "ROUND1_SCORECARD_WEIGHTS",
     "AIGatewayHealth",
     "AIServiceGateway",
+    "Round1ScorecardOutput",
+    "compute_round1_weighted_score",
     "cosine_similarity",
     "get_ai_gateway",
     "scrub_untrusted_cv_text",

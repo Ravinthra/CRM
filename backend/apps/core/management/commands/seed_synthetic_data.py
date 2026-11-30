@@ -10,12 +10,15 @@ from __future__ import annotations
 
 import os
 import re
+from datetime import timedelta
 
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
+from django.utils import timezone
 
 from apps.accounts.models import PortalType, User
 from apps.aptitude.models import AptitudeTest, Question, QuestionDifficulty
+from apps.interviews.models import CalendarProvider, InterviewerAvailability
 from apps.jobs.models import Job, JobStatus
 from apps.jobs.services import create_job_with_rounds, ensure_default_sources, transition_job_status
 from apps.rbac.models import UserRole
@@ -288,6 +291,38 @@ class Command(BaseCommand):
                             easy_count=2,
                             medium_count=2,
                             hard_count=2,
+                        )
+
+                    interviewer_user = (
+                        User.objects.filter(
+                            company=company,
+                            email__startswith="interviewer@",
+                            portal_type=PortalType.STAFF,
+                        ).first()
+                        or recruiter
+                    )
+                    if (
+                        interviewer_user is not None
+                        and not InterviewerAvailability.objects.filter(company=company).exists()
+                    ):
+                        base_day = (timezone.now() + timedelta(days=1)).replace(
+                            hour=10, minute=0, second=0, microsecond=0
+                        )
+                        InterviewerAvailability.objects.create(
+                            company=company,
+                            interviewer=interviewer_user,
+                            job=sample_job,
+                            start_at=base_day,
+                            end_at=base_day + timedelta(minutes=30),
+                            calendar_provider=CalendarProvider.MICROSOFT_OUTLOOK,
+                        )
+                        InterviewerAvailability.objects.create(
+                            company=company,
+                            interviewer=interviewer_user,
+                            job=sample_job,
+                            start_at=base_day + timedelta(hours=3),
+                            end_at=base_day + timedelta(hours=3, minutes=30),
+                            calendar_provider=CalendarProvider.GOOGLE_CALENDAR,
                         )
 
         self.stdout.write(

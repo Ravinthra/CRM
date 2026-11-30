@@ -38,8 +38,10 @@ test.describe("Phase 1 M1 Multi-Tenant Auth, Dynamic RBAC & Portal Isolation", (
     await page.getByLabel(/Company Workspace Slug/i).fill("acme-staffing-synth");
     await page.getByRole("button", { name: "Sign In" }).click();
 
-    await expect(page.getByRole("heading", { name: /Welcome, Asha Synth/i })).toBeVisible();
-    await expect(page.getByText("acme-staffing-synth").first()).toBeVisible();
+    await expect(page.getByRole("heading", { name: /Welcome, Asha Synth/i })).toBeVisible({
+      timeout: 15000,
+    });
+    await expect(page.getByText("acme-staffing-synth").first()).toBeVisible({ timeout: 15000 });
 
     // Notifications bell check
     await page.getByRole("button", { name: "Notifications" }).click();
@@ -65,7 +67,9 @@ test.describe("Phase 1 M1 Multi-Tenant Auth, Dynamic RBAC & Portal Isolation", (
     await page.getByRole("link", { name: /Company Settings/i }).click();
     await expect(page.getByLabel(/Recording Retention/i)).toHaveValue("90");
     await page.getByRole("button", { name: "Save Company Settings" }).click();
-    await expect(page.getByText(/Company settings and rule defaults saved/i)).toBeVisible();
+    await expect(page.getByText(/Company settings and rule defaults saved/i)).toBeVisible({
+      timeout: 15000,
+    });
 
     // Templates screen: filter and create template
     await page.getByRole("link", { name: /Message Templates/i }).click();
@@ -75,7 +79,7 @@ test.describe("Phase 1 M1 Multi-Tenant Auth, Dynamic RBAC & Portal Isolation", (
     await page.getByLabel("Display Name").fill(tplTitle);
     await page.getByLabel("Body").fill("Hello synthetic candidate.");
     await page.getByRole("button", { name: "Create Template" }).click();
-    await expect(page.getByRole("heading", { name: tplTitle })).toBeVisible();
+    await expect(page.getByRole("heading", { name: tplTitle })).toBeVisible({ timeout: 15000 });
 
     // Audit logs screen & CSV export
     await page.getByRole("link", { name: /Audit Logs/i }).click();

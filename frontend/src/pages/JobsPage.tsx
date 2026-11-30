@@ -155,6 +155,7 @@ export function JobsPage() {
       });
       listEpochRef.current += 1;
       setJobs((prev) => [created, ...prev.filter((j) => j.id !== created.id)]);
+      setLoading(false);
       setTitle("");
       setDescription("");
       setShowCreateForm(false);

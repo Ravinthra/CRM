@@ -1,0 +1,89 @@
+"""URL routing for M5 Scheduling, Availability, AI Round 1 Room & Scorecards."""
+
+from django.urls import path
+
+from apps.interviews.views import (
+    CandidateInterviewBookSlotView,
+    CandidateInterviewCompleteView,
+    CandidateInterviewConsentView,
+    CandidateInterviewDetailView,
+    CandidateInterviewListView,
+    CandidateInterviewRecordingView,
+    CandidateInterviewRescheduleView,
+    CandidateInterviewStartView,
+    CandidateInterviewTurnView,
+    InterviewDetailView,
+    InterviewerAvailabilityListCreateView,
+    InterviewListCreateView,
+    InterviewNoShowView,
+    InterviewRecordingDownloadView,
+)
+
+urlpatterns = [
+    path(
+        "interviews/availability/",
+        InterviewerAvailabilityListCreateView.as_view(),
+        name="interviews-availability",
+    ),
+    path("interviews/", InterviewListCreateView.as_view(), name="interviews-list"),
+    path(
+        "interviews/<uuid:interview_id>/",
+        InterviewDetailView.as_view(),
+        name="interview-detail",
+    ),
+    path(
+        "interviews/<uuid:interview_id>/no-show/",
+        InterviewNoShowView.as_view(),
+        name="interview-no-show",
+    ),
+    path(
+        "interviews/<uuid:interview_id>/recording/",
+        InterviewRecordingDownloadView.as_view(),
+        name="interview-recording-download",
+    ),
+    path(
+        "candidate/interviews/",
+        CandidateInterviewListView.as_view(),
+        name="candidate-interviews-list",
+    ),
+    path(
+        "candidate/interviews/<uuid:interview_id>/",
+        CandidateInterviewDetailView.as_view(),
+        name="candidate-interview-detail",
+    ),
+    path(
+        "candidate/interviews/<uuid:interview_id>/book-slot/",
+        CandidateInterviewBookSlotView.as_view(),
+        name="candidate-interview-book-slot",
+    ),
+    path(
+        "candidate/interviews/<uuid:interview_id>/reschedule/",
+        CandidateInterviewRescheduleView.as_view(),
+        name="candidate-interview-reschedule",
+    ),
+    path(
+        "candidate/interviews/<uuid:interview_id>/consent/",
+        CandidateInterviewConsentView.as_view(),
+        name="candidate-interview-consent",
+    ),
+    path(
+        "candidate/interviews/<uuid:interview_id>/start/",
+        CandidateInterviewStartView.as_view(),
+        name="candidate-interview-start",
+    ),
+    path(
+        "candidate/interviews/<uuid:interview_id>/turns/",
+        CandidateInterviewTurnView.as_view(),
+        name="candidate-interview-turns",
+    ),
+    path(
+        "candidate/interviews/<uuid:interview_id>/recording/",
+        CandidateInterviewRecordingView.as_view(),
+        name="candidate-interview-recording",
+    ),
+    path(
+        "candidate/interviews/<uuid:interview_id>/complete/",
+        CandidateInterviewCompleteView.as_view(),
+        name="candidate-interview-complete",
+    ),
+]
