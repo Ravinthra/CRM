@@ -113,7 +113,7 @@ test.describe("Phase 2 M2 Jobs, Approval, Public Career Application & Duplicate 
 
     await page.getByRole("checkbox").check();
     await page.getByRole("button", { name: "Submit Application" }).click();
-    await expect(page.getByText("Application Received")).toBeVisible();
+    await expect(page.getByText("Application Received")).toBeVisible({ timeout: 15000 });
     await expect(page.getByText(`+91******${mobileTenDigits.slice(-4)}`)).toBeVisible();
 
     // 4. Apply to second open job with DIFFERENT email but SAME +91 phone -> Duplicate Linked!

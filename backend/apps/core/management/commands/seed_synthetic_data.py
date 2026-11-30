@@ -15,6 +15,7 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 
 from apps.accounts.models import PortalType, User
+from apps.aptitude.models import AptitudeTest, Question, QuestionDifficulty
 from apps.jobs.models import Job, JobStatus
 from apps.jobs.services import create_job_with_rounds, ensure_default_sources, transition_job_status
 from apps.rbac.models import UserRole
@@ -213,6 +214,80 @@ class Command(BaseCommand):
                             actor=hr_or_admin,
                             reason="Synthetic seed approval",
                             approve_and_publish=True,
+                        )
+
+                    # Phase 5 synthetic question bank & aptitude test baseline
+                    sample_job = Job.objects.filter(company=company, slug=sample_slug).first()
+                    if not Question.objects.filter(company=company).exists():
+                        seed_questions = [
+                            (
+                                "Python",
+                                QuestionDifficulty.EASY,
+                                "Which keyword defines an anonymous inline function in Python?",
+                                ["lambda", "def", "inline", "yield"],
+                                0,
+                            ),
+                            (
+                                "Quantitative",
+                                QuestionDifficulty.EASY,
+                                "If a microservice handles 120 requests in 4 seconds, what is the throughput per second?",  # noqa: E501
+                                ["20 req/s", "30 req/s", "40 req/s", "25 req/s"],
+                                1,
+                            ),
+                            (
+                                "Django",
+                                QuestionDifficulty.MEDIUM,
+                                "Which Django QuerySet method avoids N+1 queries on reverse ForeignKey relationships?",  # noqa: E501
+                                ["prefetch_related", "values_list", "only", "defer"],
+                                0,
+                            ),
+                            (
+                                "SQL",
+                                QuestionDifficulty.MEDIUM,
+                                "In MySQL 8, which SQL clause filters aggregated groups after GROUP BY?",  # noqa: E501
+                                ["WHERE", "HAVING", "ORDER BY", "DISTINCT"],
+                                1,
+                            ),
+                            (
+                                "Architecture",
+                                QuestionDifficulty.HARD,
+                                "Which HTTP header carries the HMAC signature for Meta WhatsApp webhooks?",  # noqa: E501
+                                ["X-Hub-Signature-256", "X-CSRFToken", "X-Forwarded-For", "ETag"],
+                                0,
+                            ),
+                            (
+                                "Security",
+                                QuestionDifficulty.HARD,
+                                "Which string comparison function mitigates timing attacks when validating HMAC digests?",  # noqa: E501
+                                ["hmac.compare_digest", "str.__eq__", "hashlib.md5", "base64.b64encode"],  # noqa: E501
+                                0,
+                            ),
+                        ]
+                        for topic, diff, qtxt, opts, ans_idx in seed_questions:
+                            Question.objects.create(
+                                company=company,
+                                created_by=recruiter,
+                                topic=topic,
+                                difficulty=diff,
+                                question_text=qtxt,
+                                options_json=opts,
+                                correct_option_index=ans_idx,
+                                marks=1,
+                            )
+                    if (
+                        sample_job is not None
+                        and not AptitudeTest.objects.filter(company=company, job=sample_job).exists()  # noqa: E501
+                    ):
+                        AptitudeTest.objects.create(
+                            company=company,
+                            job=sample_job,
+                            created_by=recruiter,
+                            title=f"{sample_job.title} — Aptitude Assessment",
+                            duration_minutes=20,
+                            pass_mark_percent=50.0,
+                            easy_count=2,
+                            medium_count=2,
+                            hard_count=2,
                         )
 
         self.stdout.write(

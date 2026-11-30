@@ -6,10 +6,12 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import {
+  fetchCandidateAptitudeAttemptsApi,
   fetchCandidatePortalApplicationsApi,
   fetchCandidatePortalSummaryApi,
   submitCandidateConsentApi,
   type ApplicationRecord,
+  type CandidateAttemptRecord,
   type PortalSummaryResponse,
 } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
@@ -19,16 +21,19 @@ export function CandidatePortalPage() {
   const navigate = useNavigate();
   const [summary, setSummary] = useState<PortalSummaryResponse | null>(null);
   const [applications, setApplications] = useState<ApplicationRecord[]>([]);
+  const [attempts, setAttempts] = useState<CandidateAttemptRecord[]>([]);
   const [error, setError] = useState<string | null>(null);
 
   const loadData = useCallback(async () => {
     try {
-      const [sumData, appsData] = await Promise.all([
+      const [sumData, appsData, attData] = await Promise.all([
         fetchCandidatePortalSummaryApi(),
         fetchCandidatePortalApplicationsApi(),
+        fetchCandidateAptitudeAttemptsApi(),
       ]);
       setSummary(sumData);
       setApplications(appsData);
+      setAttempts(attData);
     } catch {
       setError("Unable to load Candidate Portal.");
     }
@@ -139,6 +144,46 @@ export function CandidatePortalPage() {
                           ))}
                         </ul>
                       )}
+                    </div>
+                  ))
+                )}
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader>
+                <CardTitle>My Proctored Aptitude Tests ({attempts.length})</CardTitle>
+                <CardDescription>
+                  Complete camera/mic/screen-share verification before starting timed assessments.
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                {attempts.length === 0 ? (
+                  <p className="text-xs text-ink-muted">
+                    No aptitude test invitations assigned yet.
+                  </p>
+                ) : (
+                  attempts.map((att) => (
+                    <div
+                      key={att.id}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-canvas p-3 text-xs"
+                    >
+                      <div>
+                        <p className="font-semibold text-ink">{att.test_title}</p>
+                        <p className="text-ink-secondary">
+                          {att.job_title} · Status: <code>{att.status}</code> · Score:{" "}
+                          {att.score_percentage}% · Integrity: {att.integrity_score}/100
+                        </p>
+                      </div>
+                      <Button size="sm" asChild>
+                        <Link to={`/candidate/aptitude/${att.id}`}>
+                          {att.status === "invited"
+                            ? "Open Proctored Test"
+                            : att.status === "in_progress"
+                              ? "Resume Test"
+                              : "View Status"}
+                        </Link>
+                      </Button>
                     </div>
                   ))
                 )}

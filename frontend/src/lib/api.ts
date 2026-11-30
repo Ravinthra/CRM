@@ -1274,3 +1274,360 @@ export async function fetchDispatchLogsApi(): Promise<MessageDispatchLogRecord[]
   const res = await apiClient.get<MessageDispatchLogRecord[]>("/api/v1/messaging/dispatch-logs/");
   return res.data;
 }
+
+// ---------------- Phase 5: M4 Aptitude Tests & Browser Proctoring ----------------
+
+export type QuestionDifficultyValue = "easy" | "medium" | "hard";
+export type AttemptStatusValue =
+  | "invited"
+  | "in_progress"
+  | "submitted"
+  | "frozen"
+  | "terminated"
+  | "expired";
+export type IntegrityReviewStatusValue =
+  | "not_required"
+  | "pending_review"
+  | "cleared_valid"
+  | "malpractice_rejected";
+export type ViolationTypeValue =
+  | "no_face"
+  | "multiple_faces"
+  | "looking_away"
+  | "talking_noise"
+  | "tab_switch"
+  | "fullscreen_exit"
+  | "screen_share_stopped"
+  | "copy_paste"
+  | "phone_detected";
+
+export interface QuestionRecord {
+  id: string;
+  topic: string;
+  difficulty: QuestionDifficultyValue;
+  question_text: string;
+  options_json: string[];
+  correct_option_index: number;
+  marks: number;
+  explanation: string;
+  is_active: boolean;
+  created_by_email: string;
+  created_at: string;
+}
+
+export interface AptitudeTestRecord {
+  id: string;
+  job_id: string;
+  job_title: string;
+  title: string;
+  instructions: string;
+  duration_minutes: number;
+  pass_mark_percent: number;
+  easy_count: number;
+  medium_count: number;
+  hard_count: number;
+  randomize_questions: boolean;
+  invite_validity_hours: number;
+  is_active: boolean;
+  attempts_count: number;
+  created_at: string;
+}
+
+export interface ProctoringViolationRecord {
+  id: string;
+  violation_type: ViolationTypeValue;
+  strike_number: number;
+  points_deducted: number;
+  evidence_type: "screenshot" | "clip_10s";
+  has_evidence: boolean;
+  evidence_content_type: string;
+  evidence_size_bytes: number;
+  is_eye_gaze_only: boolean;
+  details: string;
+  occurred_at: string;
+}
+
+export interface TestAnswerSummaryRecord {
+  id: string;
+  question_id: string;
+  question_text: string;
+  topic: string;
+  selected_option_index: number | null;
+  is_correct: boolean;
+  time_spent_seconds: number;
+}
+
+export interface TestAttemptStaffRecord {
+  id: string;
+  test_id: string;
+  test_title: string;
+  job_id: string;
+  job_title: string;
+  duration_minutes: number;
+  application_id: string;
+  application_status: string;
+  candidate_id: string;
+  candidate_name: string;
+  candidate_email: string;
+  invite_token: string;
+  invite_expires_at: string;
+  status: AttemptStatusValue;
+  camera_ready: boolean;
+  microphone_ready: boolean;
+  screen_share_ready: boolean;
+  id_photo_checked: boolean;
+  rules_accepted: boolean;
+  recording_consent_accepted: boolean;
+  started_at: string | null;
+  deadline_at: string | null;
+  submitted_at: string | null;
+  total_questions: number;
+  correct_count: number;
+  wrong_count: number;
+  skipped_count: number;
+  score_percentage: number;
+  total_time_seconds: number;
+  violation_count: number;
+  integrity_score: number;
+  is_flagged: boolean;
+  strike_action_applied: string;
+  integrity_review_status: IntegrityReviewStatusValue;
+  reviewed_by_email: string;
+  review_decision_reason: string;
+  reviewed_at: string | null;
+  passed: boolean;
+  violations: ProctoringViolationRecord[];
+  answers: TestAnswerSummaryRecord[];
+  created_at: string;
+}
+
+export interface CandidatePaperQuestionRecord {
+  question_id: string;
+  order: number;
+  topic: string;
+  difficulty: QuestionDifficultyValue;
+  question_text: string;
+  options: string[];
+  marks: number;
+}
+
+export interface CandidateAttemptRecord {
+  id: string;
+  test_id: string;
+  test_title: string;
+  instructions: string;
+  job_title: string;
+  duration_minutes: number;
+  invite_expires_at: string;
+  status: AttemptStatusValue;
+  camera_ready: boolean;
+  microphone_ready: boolean;
+  screen_share_ready: boolean;
+  id_photo_checked: boolean;
+  rules_accepted: boolean;
+  recording_consent_accepted: boolean;
+  started_at: string | null;
+  deadline_at: string | null;
+  submitted_at: string | null;
+  total_questions: number;
+  correct_count: number;
+  wrong_count: number;
+  skipped_count: number;
+  score_percentage: number;
+  violation_count: number;
+  integrity_score: number;
+  is_flagged: boolean;
+  strike_action_applied: string;
+  integrity_review_status: IntegrityReviewStatusValue;
+  passed: boolean;
+  strike_policy: "freeze" | "terminate";
+  question_paper: CandidatePaperQuestionRecord[];
+  saved_answers: Record<string, number | null>;
+  violations: ProctoringViolationRecord[];
+}
+
+export async function fetchQuestionsApi(params?: {
+  difficulty?: string;
+  topic?: string;
+}): Promise<QuestionRecord[]> {
+  const res = await apiClient.get<QuestionRecord[]>("/api/v1/aptitude/questions/", { params });
+  return res.data;
+}
+
+export async function createQuestionApi(payload: {
+  topic: string;
+  difficulty: QuestionDifficultyValue;
+  question_text: string;
+  options_json: string[];
+  correct_option_index: number;
+  marks: number;
+  explanation?: string;
+}): Promise<QuestionRecord> {
+  const res = await apiClient.post<QuestionRecord>("/api/v1/aptitude/questions/", payload);
+  return res.data;
+}
+
+export async function importQuestionsApi(payload: {
+  csv_text?: string;
+  items?: Array<{
+    topic: string;
+    difficulty: QuestionDifficultyValue;
+    question_text: string;
+    options_json: string[];
+    correct_option_index: number;
+    marks: number;
+    explanation?: string;
+  }>;
+}): Promise<QuestionRecord[]> {
+  const res = await apiClient.post<QuestionRecord[]>("/api/v1/aptitude/questions/import/", payload);
+  return res.data;
+}
+
+export async function deleteQuestionApi(questionId: string): Promise<void> {
+  await apiClient.delete(`/api/v1/aptitude/questions/${questionId}/`);
+}
+
+export async function fetchAptitudeTestsApi(params?: {
+  job_id?: string;
+}): Promise<AptitudeTestRecord[]> {
+  const res = await apiClient.get<AptitudeTestRecord[]>("/api/v1/aptitude/tests/", { params });
+  return res.data;
+}
+
+export async function createAptitudeTestApi(payload: {
+  job_id: string;
+  title: string;
+  instructions?: string;
+  duration_minutes: number;
+  pass_mark_percent: number;
+  easy_count: number;
+  medium_count: number;
+  hard_count: number;
+  randomize_questions: boolean;
+  invite_validity_hours: number;
+}): Promise<AptitudeTestRecord> {
+  const res = await apiClient.post<AptitudeTestRecord>("/api/v1/aptitude/tests/", payload);
+  return res.data;
+}
+
+export async function inviteCandidateAptitudeApi(
+  testId: string,
+  payload: { application_id: string; validity_hours?: number }
+): Promise<TestAttemptStaffRecord> {
+  const res = await apiClient.post<TestAttemptStaffRecord>(
+    `/api/v1/aptitude/tests/${testId}/invite/`,
+    payload
+  );
+  return res.data;
+}
+
+export async function fetchProctoringAttemptsApi(params?: {
+  flagged_only?: boolean;
+  status?: string;
+}): Promise<TestAttemptStaffRecord[]> {
+  const res = await apiClient.get<TestAttemptStaffRecord[]>("/api/v1/proctoring/attempts/", {
+    params,
+  });
+  return res.data;
+}
+
+export async function fetchProctoringAttemptDetailApi(
+  attemptId: string
+): Promise<TestAttemptStaffRecord> {
+  const res = await apiClient.get<TestAttemptStaffRecord>(
+    `/api/v1/proctoring/attempts/${attemptId}/`
+  );
+  return res.data;
+}
+
+export async function reviewProctoringAttemptApi(
+  attemptId: string,
+  payload: { decision: "valid" | "malpractice"; reason: string }
+): Promise<TestAttemptStaffRecord> {
+  const res = await apiClient.post<TestAttemptStaffRecord>(
+    `/api/v1/proctoring/attempts/${attemptId}/review/`,
+    payload
+  );
+  return res.data;
+}
+
+export async function downloadProctoringEvidenceBlobApi(violationId: string): Promise<Blob> {
+  const res = await apiClient.get<Blob>(
+    `/api/v1/proctoring/violations/${violationId}/evidence/`,
+    { responseType: "blob" }
+  );
+  return res.data;
+}
+
+export async function fetchCandidateAptitudeAttemptsApi(): Promise<CandidateAttemptRecord[]> {
+  const res = await apiClient.get<CandidateAttemptRecord[]>(
+    "/api/v1/candidate/aptitude/attempts/"
+  );
+  return res.data;
+}
+
+export async function fetchCandidateAptitudeDetailApi(
+  attemptId: string
+): Promise<CandidateAttemptRecord> {
+  const res = await apiClient.get<CandidateAttemptRecord>(
+    `/api/v1/candidate/aptitude/attempts/${attemptId}/`
+  );
+  return res.data;
+}
+
+export async function startCandidateAptitudeApi(
+  attemptId: string,
+  payload:
+    | FormData
+    | {
+        camera_ready: boolean;
+        microphone_ready: boolean;
+        screen_share_ready: boolean;
+        id_photo_checked: boolean;
+        rules_accepted: boolean;
+        recording_consent_accepted: boolean;
+      }
+): Promise<CandidateAttemptRecord> {
+  const res = await apiClient.post<CandidateAttemptRecord>(
+    `/api/v1/candidate/aptitude/attempts/${attemptId}/start/`,
+    payload
+  );
+  return res.data;
+}
+
+export async function saveCandidateAptitudeAnswerApi(
+  attemptId: string,
+  payload: { question_id: string; selected_option_index: number | null; time_spent_seconds: number }
+): Promise<{ question_id: string; selected_option_index: number | null; time_spent_seconds: number }> {
+  const res = await apiClient.post(
+    `/api/v1/candidate/aptitude/attempts/${attemptId}/answers/`,
+    payload
+  );
+  return res.data;
+}
+
+export async function reportCandidateViolationApi(
+  attemptId: string,
+  payload:
+    | FormData
+    | {
+        violation_type: ViolationTypeValue;
+        evidence_type?: "screenshot" | "clip_10s";
+        details?: string;
+      }
+): Promise<{ warning_banner: string; attempt: CandidateAttemptRecord }> {
+  const res = await apiClient.post(
+    `/api/v1/candidate/aptitude/attempts/${attemptId}/violations/`,
+    payload
+  );
+  return res.data;
+}
+
+export async function submitCandidateAptitudeApi(
+  attemptId: string
+): Promise<CandidateAttemptRecord> {
+  const res = await apiClient.post<CandidateAttemptRecord>(
+    `/api/v1/candidate/aptitude/attempts/${attemptId}/submit/`
+  );
+  return res.data;
+}

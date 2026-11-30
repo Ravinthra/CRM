@@ -6,7 +6,9 @@ import { Button } from "@/components/ui/button";
 import { StaffLayout } from "@/layouts/StaffLayout";
 import { AuthProvider } from "@/lib/auth";
 import { ApplicationsPage } from "@/pages/ApplicationsPage";
+import { AptitudeBuilderPage } from "@/pages/AptitudeBuilderPage";
 import { AuditLogsPage } from "@/pages/AuditLogsPage";
+import { CandidateAptitudePage } from "@/pages/CandidateAptitudePage";
 import { CandidateLoginPage } from "@/pages/CandidateLoginPage";
 import { CandidatePortalPage } from "@/pages/CandidatePortalPage";
 import { CandidateProfilePage } from "@/pages/CandidateProfilePage";
@@ -19,6 +21,7 @@ import { ClientPortalPage } from "@/pages/ClientPortalPage";
 import { JobDetailPage } from "@/pages/JobDetailPage";
 import { JobsPage } from "@/pages/JobsPage";
 import { PortalHubPage } from "@/pages/PortalHubPage";
+import { ProctoringReviewPage } from "@/pages/ProctoringReviewPage";
 import { RolesPage } from "@/pages/RolesPage";
 import { ScreeningBoardPage } from "@/pages/ScreeningBoardPage";
 import { SettingsPage } from "@/pages/SettingsPage";
@@ -170,6 +173,30 @@ export function App() {
                 }
               />
               <Route
+                path="aptitude"
+                element={
+                  <ProtectedPortalRoute
+                    allowedPortals={["staff"]}
+                    loginPath="/login"
+                    requiredPermission="aptitude.read"
+                  >
+                    <AptitudeBuilderPage />
+                  </ProtectedPortalRoute>
+                }
+              />
+              <Route
+                path="proctoring"
+                element={
+                  <ProtectedPortalRoute
+                    allowedPortals={["staff"]}
+                    loginPath="/login"
+                    requiredPermission="proctoring.read"
+                  >
+                    <ProctoringReviewPage />
+                  </ProtectedPortalRoute>
+                }
+              />
+              <Route
                 path="users"
                 element={
                   <ProtectedPortalRoute
@@ -247,6 +274,14 @@ export function App() {
               element={
                 <ProtectedPortalRoute allowedPortals={["candidate"]} loginPath="/candidate/login">
                   <CandidatePortalPage />
+                </ProtectedPortalRoute>
+              }
+            />
+            <Route
+              path="/candidate/aptitude/:attemptId"
+              element={
+                <ProtectedPortalRoute allowedPortals={["candidate"]} loginPath="/candidate/login">
+                  <CandidateAptitudePage />
                 </ProtectedPortalRoute>
               }
             />

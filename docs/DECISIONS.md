@@ -1,6 +1,6 @@
 # Architecture Decisions & Open Questions (`DECISIONS.md`)
 
-**Last Updated:** 2026-11-28 (Phase 4)
+**Last Updated:** 2026-11-30 (Phase 5)
 
 ---
 
@@ -72,6 +72,16 @@
   4. Inbound WhatsApp Cloud API webhook verifies `hub.verify_token` on `GET`, validates `X-Hub-Signature-256` with `hmac.compare_digest` (`403` on tamper), and enforces `(company_id, external_message_id)` uniqueness in `WhatsAppWebhookEvent` so webhook retries return cached responses with `duplicate_replayed: true` and zero side effects.
   5. Open-ended FAQ questions route strictly through `AIServiceGateway.answer_chatbot_question` (`module="chatbot"` in `ai_evaluations`) with prompt-injection scrubbing.
 - **Consequences:** End-to-end EN/TA/HI intake succeeds across Web and WhatsApp channels while preventing PII enumeration, unconsented profile writes, unsigned webhook injection, or duplicate webhook processing.
+
+### ADR-011: Phase 5 Proctored Aptitude Gate, 3-Strike Integrity Review, and Private Evidence Storage
+- **Context:** Brief Section 6.2 & Section 10 mandate pre-test camera, microphone, full-screen share, ID photo match, rules acceptance, and DPDP consent gates; randomized difficulty-weighted question papers; >50% strict pass threshold; 9 tracked violation types with 10s clip/screenshot evidence; 3-strike freeze/terminate configuration; protection against eye-movement-only auto-rejection; and mandatory reasoned human review.
+- **Decision:**
+  1. Implemented `apps.aptitude` (`question_bank`, `aptitude_tests`, `test_attempts`, `aptitude_answers`, `proctoring_violations`) with server-frozen per-candidate randomized question papers (`correct_option_index` stripped from all candidate serializers).
+  2. `CandidateAttemptStartView` strictly enforces all 6 device/consent gates + invite expiry before issuing questions and persists `ConsentRecord` entries for `proctoring` and `recording`.
+  3. Proctoring evidence PNG/JPG/WEBM/MP4 assets validate magic bytes in `apps.aptitude.storage`, store privately under `local_storage/<company_id>/proctoring/<attempt_id>/...`, and serve strictly via RBAC + short-lived `TimestampSigner` links logging `AuditLog(action="proctoring.evidence_viewed")`.
+  4. Strike 3 reads `CompanySettings.proctoring_strike_action` (`freeze` vs `terminate`) while always transitioning flagged attempts to `ApplicationStatus.UNDER_INTEGRITY_REVIEW` without auto-rejecting candidates solely for eye gaze (`looking_away`) or unreviewed flags until a recruiter records `Valid` or `Malpractice` with a mandatory written reason.
+  5. Browser proctoring (`CandidateAptitudePage.tsx`) uses native WebRTC `getUserMedia` / `getDisplayMedia`, fullscreen tracking, clipboard prevention, visibility listeners, and `<canvas>` PNG evidence capture (with fake-media stream harness in Playwright E2E) without blocking offline environments on unbundled WASM CDNs.
+- **Consequences:** Candidate assessments remain tamper-resistant, auditable, fair (zero automated eye-gaze rejections), and fully isolated per `company_id`.
 
 ---
 

@@ -2,7 +2,7 @@
 
 **Source of Truth:** `Recruitment & Staffing CRM – Project Brief for Developers` (Version 1.0, Nov 27, 2026; Prepared by Soundarya, PM; Approved by Hari Ram Kishore, MD)  
 **Persistent Governance:** `AGENTS.md`  
-**Last Updated:** 2026-11-28 (Phase 4)
+**Last Updated:** 2026-11-30 (Phase 5)
 
 ---
 
@@ -152,3 +152,10 @@
   - `REQ-FEAT-06`, `REQ-WF-03`, `REQ-DONE-01` (WhatsApp channel), `REQ-DONE-02`: `backend/apps/chatbot` (`ChatbotSession`, `ChatbotMessage`, `WhatsAppWebhookEvent`), EN/TA/HI localization, 9-field conversational intake (`education`, `experience`, `role`, `skills`, `projects`, `expected_salary`, `notice_period`, `availability`, `cv`), mandatory DPDP consent check, Candidate + Application persistence + M3 screening score generation, privacy-safe `status_check`, `slot_booking` preference, `handoff` (`Notification` + `AuditLog`), and Shared AI Gateway FAQ deflection (`AIEvaluation` with `module="chatbot"`).
   - Signed Meta `GET`/`POST` WhatsApp webhook (`X-Hub-Signature-256` constant-time verification + `(company, external_message_id)` replay idempotency), staff Handoff & WhatsApp Dispatch console (`/app/chatbot`), redacted `MessageDispatchLog` UI, and `send_chatbot_followup_task` Celery cross-tenant `PermissionError` guard.
   - All Phase 0–4 pytest tests (`28 passed`), Vitest tests (`11 passed`), OpenAPI validation (`0` errors), and Playwright E2E tests (`10 passed` across Desktop `1440x900`, Tablet `768x1024`, Phone `390x844`) verified cleanly.
+
+## 10. Phase 5 Verification Summary (M4 Aptitude Tests & Browser Proctoring)
+
+- **Implemented & Verified (`Phase 5`):**
+  - `REQ-FEAT-03`, `REQ-WF-06` .. `REQ-WF-08`, `REQ-APT-01` .. `REQ-APT-08`, `REQ-DONE-03`, `REQ-DONE-04`, `REQ-DONE-13`: Added `backend/apps/aptitude` (`question_bank`, `aptitude_tests`, `test_attempts`, `aptitude_answers`, `proctoring_violations`), private proctoring evidence storage with magic-byte validation and short-lived `TimestampSigner` retrieval (`proctoring.evidence_viewed` audited), and Celery invite reminder/expiry tasks (`aptitude.send_invite_reminder`, `aptitude.expire_overdue_attempts`).
+  - Frontend deliverables: `/app/aptitude` (`AptitudeBuilderPage.tsx`), `/app/proctoring` (`ProctoringReviewPage.tsx`), `/candidate/aptitude/:attemptId` (`CandidateAptitudePage.tsx`), and Candidate Portal invite list (`CandidatePortalPage.tsx`).
+  - All Phase 0–5 checks verified cleanly on live Docker MySQL 8 (`crm-mysql-1`, port `3307`) and live Redis (`redis-server`, port `6379`) with a running Celery worker (`--pool=solo`): `ruff` 0 errors, `makemigrations --check --dry-run` clean (`aptitude.0001_initial` applied to MySQL 8), `spectacular --validate` 0 errors, `TEST_USE_MYSQL=true pytest` (`30 passed`), `eslint .` 0 errors, Vitest (`13 passed`), `vite build` clean, and Playwright E2E (`11 passed` across Desktop/Tablet/Phone) with `/api/v1/system/status/` reporting `"status": "ready"`.

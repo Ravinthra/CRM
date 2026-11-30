@@ -259,6 +259,31 @@ class CandidateTimelineView(APIView):
                 )
 
         app_ids = [str(a.id) for a in candidate.applications.all()]
+        from apps.aptitude.models import TestAttempt
+
+        apt_attempts = TestAttempt.objects.filter(
+            company=candidate.company,
+            candidate=candidate,
+        ).select_related("test")
+        for att in apt_attempts:
+            events.append(
+                {
+                    "timestamp": att.created_at.isoformat(),
+                    "event_type": "aptitude_invited",
+                    "title": f"Aptitude Test Invited: {att.test.title}",
+                    "details": f"Status: {att.status} · Score: {att.score_percentage}% · Integrity: {att.integrity_score}/100",  # noqa: E501
+                }
+            )
+            if att.reviewed_at:
+                events.append(
+                    {
+                        "timestamp": att.reviewed_at.isoformat(),
+                        "event_type": "proctoring_review",
+                        "title": f"Integrity Review: {att.integrity_review_status}",
+                        "details": att.review_decision_reason,
+                    }
+                )
+
         audit_rows = AuditLog.objects.filter(
             company=candidate.company,
             target_id__in=[str(candidate.id), *app_ids],

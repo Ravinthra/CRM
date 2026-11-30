@@ -46,6 +46,18 @@ const NAV_ITEMS: NavItem[] = [
     permission: "screening.read",
   },
   {
+    to: "/app/aptitude",
+    label: "Aptitude & Bank",
+    icon: "bi-ui-checks",
+    permission: "aptitude.read",
+  },
+  {
+    to: "/app/proctoring",
+    label: "Proctoring Review",
+    icon: "bi-camera-video",
+    permission: "proctoring.read",
+  },
+  {
     to: "/app/chatbot",
     label: "Chatbot & Messaging",
     icon: "bi-chat-dots",
