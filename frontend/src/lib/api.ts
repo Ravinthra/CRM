@@ -3192,5 +3192,282 @@ export async function uploadCandidateOnboardingDocApi(
   return res.data;
 }
 
+export interface AnalyticsFilterParams {
+  date_from?: string;
+  date_to?: string;
+  job_id?: string;
+  recruiter_id?: string;
+  client_id?: string;
+  source_code?: string;
+}
+
+export interface AnalyticsFunnelStage {
+  stage: string;
+  label: string;
+  count: number;
+}
+
+export interface AnalyticsTopSource {
+  source_code: string;
+  source_name: string;
+  applications: number;
+  shortlisted: number;
+  joined: number;
+  conversion_rate_pct: number;
+}
+
+export interface AnalyticsRecruiterPerf {
+  recruiter_id: string | null;
+  recruiter_name: string;
+  open_jobs: number;
+  applications_handled: number;
+  shortlisted: number;
+  offers_sent: number;
+  joined: number;
+}
+
+export interface AnalyticsDashboardResponse {
+  company_id: string;
+  company_name: string;
+  scope: string;
+  filters: Record<string, string | boolean | null>;
+  generated_at: string;
+  kpis: {
+    open_jobs: number;
+    applications_today: number;
+    applications_this_week: number;
+    total_applications: number;
+    shortlisted_count: number;
+    shortlist_rate_pct: number;
+    aptitude_completed_count: number;
+    aptitude_pass_rate_pct: number;
+    interviews_today: number;
+    integrity_flags_pending_review: number;
+  };
+  avg_scores_per_round: {
+    screening_avg: number | null;
+    aptitude_avg: number | null;
+    round1_avg: number | null;
+    round2_avg: number | null;
+    hire_confidence_avg: number | null;
+  };
+  offers: {
+    sent_total: number;
+    sent: number;
+    accepted: number;
+    declined: number;
+    expired: number;
+    pending_approval: number;
+  };
+  joinings: {
+    joined: number;
+    not_joined: number;
+    pending: number;
+  };
+  time_to_hire: {
+    avg_days: number | null;
+    min_days: number | null;
+    max_days: number | null;
+    forecast_days: number | null;
+    dropoff_risk_count: number;
+  };
+  cost_per_hire: {
+    ledger_cost_inr: number;
+    source_cost_inr: number;
+    total_direct_cost_inr: number;
+    total_ai_cost_inr: number;
+    combined_cost_inr: number;
+    joined_count: number;
+    cost_per_hire_inr: number | null;
+    formula: string;
+  };
+  funnel: AnalyticsFunnelStage[];
+  side_statuses: AnalyticsFunnelStage[];
+  top_sources: AnalyticsTopSource[];
+  recruiter_performance: AnalyticsRecruiterPerf[];
+}
+
+export interface AnalyticsReconcileCheck {
+  metric: string;
+  dashboard_value: number;
+  source_value: number;
+  matched: boolean;
+}
+
+export interface AnalyticsReconcileResponse {
+  company_id: string;
+  scope: string;
+  database_vendor: string;
+  is_reconciled: boolean;
+  checked_at: string;
+  checks: AnalyticsReconcileCheck[];
+}
+
+export type CostCategory =
+  | "job_board"
+  | "agency_fee"
+  | "interviewer_cost"
+  | "assessment_infra"
+  | "event"
+  | "other";
+
+export interface RecruitmentCostRecord {
+  id: string;
+  job_id: string | null;
+  job_title: string;
+  source_code: string;
+  category: CostCategory;
+  description: string;
+  amount_inr: number;
+  incurred_on: string;
+  recorded_by_name: string;
+  created_at: string;
+}
+
+export interface RecruitmentCostCreatePayload {
+  job_id?: string | null;
+  source_code?: string;
+  category: CostCategory;
+  description: string;
+  amount_inr: number;
+  incurred_on?: string;
+}
+
+export interface DailySummaryTriggerResponse {
+  company_id: string;
+  sent_count: number;
+  date: string;
+}
+
+export interface RetentionRunLogRecord {
+  id: string;
+  retention_days_used: number;
+  recordings_purged: number;
+  proctoring_clips_purged: number;
+  id_photos_purged: number;
+  bytes_freed: number;
+  notes: string;
+  triggered_by_name: string | null;
+  created_at: string;
+}
+
+export interface CandidateDeletionRequestRecord {
+  id: string;
+  candidate_id_ref: string;
+  candidate_email_hash: string;
+  reason: string;
+  status: string;
+  files_removed_count: number;
+  completed_at: string | null;
+}
+
+export interface PrivacyStatusResponse {
+  recording_retention_days: number;
+  retention_runs: RetentionRunLogRecord[];
+  deletion_requests: CandidateDeletionRequestRecord[];
+}
+
+export async function fetchAnalyticsDashboardApi(
+  filters: AnalyticsFilterParams = {}
+): Promise<AnalyticsDashboardResponse> {
+  const res = await apiClient.get<AnalyticsDashboardResponse>(
+    "/api/v1/analytics/dashboard/",
+    { params: filters }
+  );
+  return res.data;
+}
+
+export async function reconcileAnalyticsApi(
+  filters: AnalyticsFilterParams = {}
+): Promise<AnalyticsReconcileResponse> {
+  const res = await apiClient.get<AnalyticsReconcileResponse>(
+    "/api/v1/analytics/reconcile/",
+    { params: filters }
+  );
+  return res.data;
+}
+
+export async function exportAnalyticsReportApi(
+  exportFormat: "xlsx" | "pdf",
+  filters: AnalyticsFilterParams = {}
+): Promise<Blob> {
+  const res = await apiClient.get<Blob>("/api/v1/analytics/export/", {
+    params: { ...filters, export_format: exportFormat },
+    responseType: "blob",
+  });
+  return res.data;
+}
+
+export async function fetchRecruitmentCostsApi(): Promise<
+  RecruitmentCostRecord[]
+> {
+  const res = await apiClient.get<RecruitmentCostRecord[]>(
+    "/api/v1/analytics/costs/"
+  );
+  return res.data;
+}
+
+export async function createRecruitmentCostApi(
+  payload: RecruitmentCostCreatePayload
+): Promise<RecruitmentCostRecord> {
+  const res = await apiClient.post<RecruitmentCostRecord>(
+    "/api/v1/analytics/costs/",
+    payload
+  );
+  return res.data;
+}
+
+export async function triggerDailyManagementSummaryApi(): Promise<DailySummaryTriggerResponse> {
+  const res = await apiClient.post<DailySummaryTriggerResponse>(
+    "/api/v1/analytics/daily-summary/",
+    {}
+  );
+  return res.data;
+}
+
+export async function fetchClientAnalyticsApi(
+  filters: AnalyticsFilterParams = {}
+): Promise<AnalyticsDashboardResponse> {
+  const res = await apiClient.get<AnalyticsDashboardResponse>(
+    "/api/v1/client/analytics/",
+    { params: filters }
+  );
+  return res.data;
+}
+
+export async function fetchPrivacyStatusApi(): Promise<PrivacyStatusResponse> {
+  const res = await apiClient.get<PrivacyStatusResponse>(
+    "/api/v1/privacy/status/"
+  );
+  return res.data;
+}
+
+export async function triggerRetentionPurgeApi(): Promise<RetentionRunLogRecord> {
+  const res = await apiClient.post<RetentionRunLogRecord>(
+    "/api/v1/privacy/retention/purge/",
+    {}
+  );
+  return res.data;
+}
+
+export async function downloadCandidateDpdpExportApi(): Promise<Blob> {
+  const res = await apiClient.get<Blob>("/api/v1/candidate/privacy/export/", {
+    responseType: "blob",
+  });
+  return res.data;
+}
+
+export async function requestCandidateDpdpDeletionApi(payload: {
+  confirm: boolean;
+  reason: string;
+}): Promise<CandidateDeletionRequestRecord> {
+  const res = await apiClient.post<CandidateDeletionRequestRecord>(
+    "/api/v1/candidate/privacy/delete-request/",
+    payload
+  );
+  return res.data;
+}
+
+
 
 

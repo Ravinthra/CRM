@@ -11,6 +11,7 @@ import { Textarea } from "@/components/ui/textarea";
 import {
   approveClientPortalJobApi,
   createClientPortalJobRequestApi,
+  fetchClientAnalyticsApi,
   fetchClientPortalJobRequestsApi,
   fetchClientPortalJobsApi,
   fetchClientOffersApi,
@@ -19,6 +20,7 @@ import {
   fetchClientSharedCandidatesApi,
   fetchClientSharedRecordingApi,
   submitClientSharedCandidateDecisionApi,
+  type AnalyticsDashboardResponse,
   type ApplicationFullHistoryResponse,
   type ClientJobRequestRecord,
   type JobRecord,
@@ -38,6 +40,7 @@ export function ClientPortalPage() {
   const [jobRequests, setJobRequests] = useState<ClientJobRequestRecord[]>([]);
   const [sharedCandidates, setSharedCandidates] = useState<SharedCandidateRecordItem[]>([]);
   const [clientOffers, setClientOffers] = useState<OfferClientSummaryRecord[]>([]);
+  const [clientAnalytics, setClientAnalytics] = useState<AnalyticsDashboardResponse | null>(null);
   const [selectedShareId, setSelectedShareId] = useState<string>("");
   const [selectedDetail, setSelectedDetail] = useState<{
     share: SharedCandidateRecordItem;
@@ -68,19 +71,22 @@ export function ClientPortalPage() {
   const loadData = useCallback(async () => {
     const epoch = ++epochRef.current;
     try {
-      const [sumData, jobsData, reqData, sharesData, offersData] = await Promise.all([
-        fetchClientPortalSummaryApi(),
-        fetchClientPortalJobsApi(),
-        fetchClientPortalJobRequestsApi(),
-        fetchClientSharedCandidatesApi(),
-        fetchClientOffersApi().catch(() => [] as OfferClientSummaryRecord[]),
-      ]);
+      const [sumData, jobsData, reqData, sharesData, offersData, analyticsData] =
+        await Promise.all([
+          fetchClientPortalSummaryApi(),
+          fetchClientPortalJobsApi(),
+          fetchClientPortalJobRequestsApi(),
+          fetchClientSharedCandidatesApi(),
+          fetchClientOffersApi().catch(() => [] as OfferClientSummaryRecord[]),
+          fetchClientAnalyticsApi().catch(() => null),
+        ]);
       if (epoch !== epochRef.current) return;
       setSummary(sumData);
       setAgencyJobs(jobsData);
       setJobRequests(reqData);
       setSharedCandidates(sharesData);
       setClientOffers(offersData);
+      setClientAnalytics(analyticsData);
       if (sharesData.length > 0) {
         setSelectedShareId((prev) => prev || sharesData[0].id);
       }
@@ -675,6 +681,59 @@ export function ClientPortalPage() {
             </div>
           </CardContent>
         </Card>
+
+        {/* Agency Hiring Analytics (Scoped to Agency Jobs Only) */}
+        {clientAnalytics && (
+          <Card className="border-primary-border">
+            <CardHeader>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <CardTitle>Agency Hiring Analytics</CardTitle>
+                  <CardDescription>
+                    Real-time hiring funnel and conversion metrics scoped strictly to your agency
+                    jobs.
+                  </CardDescription>
+                </div>
+                <Badge variant="primary">Agency Scope Only</Badge>
+              </div>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                <div className="rounded-lg border border-border bg-primary-pale/30 p-3">
+                  <p className="text-[11px] font-medium text-ink-secondary">Open Agency Jobs</p>
+                  <p className="mt-1 text-xl font-bold text-primary">
+                    {clientAnalytics.kpis.open_jobs}
+                  </p>
+                </div>
+                <div className="rounded-lg border border-border bg-primary-pale/30 p-3">
+                  <p className="text-[11px] font-medium text-ink-secondary">Shortlist Rate</p>
+                  <p className="mt-1 text-xl font-bold text-primary">
+                    {clientAnalytics.kpis.shortlist_rate_pct}%
+                  </p>
+                </div>
+                <div className="rounded-lg border border-border bg-primary-pale/30 p-3">
+                  <p className="text-[11px] font-medium text-ink-secondary">Offers Accepted</p>
+                  <p className="mt-1 text-xl font-bold text-primary">
+                    {clientAnalytics.offers.accepted} / {clientAnalytics.offers.sent_total}
+                  </p>
+                </div>
+                <div className="rounded-lg border border-border bg-primary-pale/30 p-3">
+                  <p className="text-[11px] font-medium text-ink-secondary">Joined Candidates</p>
+                  <p className="mt-1 text-xl font-bold text-primary">
+                    {clientAnalytics.joinings.joined}
+                  </p>
+                </div>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {clientAnalytics.funnel.map((stage) => (
+                  <Badge key={stage.stage} variant="neutral">
+                    {stage.label}: {stage.count}
+                  </Badge>
+                ))}
+              </div>
+            </CardContent>
+          </Card>
+        )}
 
         {/* Section 3: Agency Offers & Joining Status (Read-Only) */}
         <Card>

@@ -2,6 +2,7 @@
 .env
 .env.*
 !.env.example
+infra/mysql/init-users.sql
 
 # Python / Django
 __pycache__/
@@ -22,6 +23,7 @@ htmlcov/
 backend/staticfiles/
 backend/media/
 backend/local_storage/
+*.local.sql
 
 # Node / Frontend / Playwright
 node_modules/

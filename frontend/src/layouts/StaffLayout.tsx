@@ -88,6 +88,18 @@ const NAV_ITEMS: NavItem[] = [
     permission: "onboarding.read",
   },
   {
+    to: "/app/analytics",
+    label: "Analytics & Reports",
+    icon: "bi-bar-chart-line",
+    permission: "dashboards.read",
+  },
+  {
+    to: "/app/privacy",
+    label: "Privacy & Retention",
+    icon: "bi-shield-lock",
+    permission: "users_roles_settings.read",
+  },
+  {
     to: "/app/chatbot",
     label: "Chatbot & Messaging",
     icon: "bi-chat-dots",

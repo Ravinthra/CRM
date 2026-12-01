@@ -219,3 +219,21 @@ def verify_scoped_download_token(
     except (BadSignature, SignatureExpired):
         return False
     return value == f"{company_id}:{record_id}:{user_id}"
+
+
+def delete_tenant_private_bytes(*, company_id: str, relative_path: str) -> bool:
+    """Safely remove a stored private asset inside local_storage verifying company_id prefix."""
+    if not relative_path:
+        return False
+    expected_prefix = f"{company_id}/"
+    if not relative_path.startswith(expected_prefix):
+        raise PermissionError("Cross-tenant storage deletion blocked.")
+    tenant_root = get_tenant_storage_root(company_id)
+    inner = relative_path[len(expected_prefix) :]
+    target = (tenant_root / inner).resolve()
+    if tenant_root not in target.parents:
+        raise ValidationError("Invalid tenant storage deletion path.")
+    if target.exists() and target.is_file():
+        target.unlink()
+        return True
+    return False

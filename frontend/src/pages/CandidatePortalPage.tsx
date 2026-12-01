@@ -5,7 +5,9 @@ import { ChatbotWidget } from "@/components/ChatbotWidget";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Textarea } from "@/components/ui/textarea";
 import {
+  downloadCandidateDpdpExportApi,
   fetchCandidateAptitudeAttemptsApi,
   fetchCandidateAssessmentsApi,
   fetchCandidateInterviewsApi,
@@ -13,6 +15,7 @@ import {
   fetchCandidateOnboardingApi,
   fetchCandidatePortalApplicationsApi,
   fetchCandidatePortalSummaryApi,
+  requestCandidateDpdpDeletionApi,
   submitCandidateConsentApi,
   type ApplicationRecord,
   type AssessmentAttemptCandidateRecord,
@@ -23,6 +26,7 @@ import {
   type PortalSummaryResponse,
 } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { triggerBlobDownload } from "@/lib/utils";
 
 export function CandidatePortalPage() {
   const { logout } = useAuth();
@@ -34,6 +38,11 @@ export function CandidatePortalPage() {
   const [round2Assessments, setRound2Assessments] = useState<AssessmentAttemptCandidateRecord[]>([]);
   const [offers, setOffers] = useState<OfferLetterCandidateRecord[]>([]);
   const [onboardingList, setOnboardingList] = useState<OnboardingRecordItem[]>([]);
+  const [dpdpBusy, setDpdpBusy] = useState(false);
+  const [showDeleteBox, setShowDeleteBox] = useState(false);
+  const [deleteConfirm, setDeleteConfirm] = useState(false);
+  const [deleteReason, setDeleteReason] = useState("");
+  const [privacyNotice, setPrivacyNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const loadData = useCallback(async () => {
@@ -74,6 +83,41 @@ export function CandidatePortalPage() {
       await loadData();
     } catch {
       setError("Failed to update consent record.");
+    }
+  };
+
+  const handleDownloadDpdpExport = async () => {
+    setDpdpBusy(true);
+    setError(null);
+    setPrivacyNotice(null);
+    try {
+      const blob = await downloadCandidateDpdpExportApi();
+      triggerBlobDownload(blob, "dpdp-personal-data.json");
+      setPrivacyNotice("Downloaded your personal DPDP data export (JSON).");
+    } catch {
+      setError("Failed to export your personal DPDP data.");
+    } finally {
+      setDpdpBusy(false);
+    }
+  };
+
+  const handleConfirmDeleteAccount = async () => {
+    if (!deleteConfirm || !deleteReason.trim()) {
+      setError("Confirm permanent deletion and provide a written reason.");
+      return;
+    }
+    setDpdpBusy(true);
+    setError(null);
+    try {
+      await requestCandidateDpdpDeletionApi({
+        confirm: deleteConfirm,
+        reason: deleteReason.trim(),
+      });
+      await logout();
+      navigate("/candidate/login");
+    } catch {
+      setError("Unable to process data deletion request.");
+      setDpdpBusy(false);
     }
   };
 
@@ -359,7 +403,73 @@ export function CandidatePortalPage() {
                   >
                     Withdraw Data Use Consent
                   </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={dpdpBusy}
+                    onClick={() => void handleDownloadDpdpExport()}
+                  >
+                    {dpdpBusy ? "Preparing Export..." : "Download My Personal Data (JSON)"}
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setShowDeleteBox((prev) => !prev)}
+                  >
+                    {showDeleteBox ? "Cancel Deletion Request" : "Request Account & Data Deletion"}
+                  </Button>
                 </div>
+                {privacyNotice && (
+                  <div
+                    role="status"
+                    className="rounded-lg border border-primary-border bg-primary-pale p-3 text-xs text-primary-deep"
+                  >
+                    {privacyNotice}
+                  </div>
+                )}
+                {showDeleteBox && (
+                  <div className="space-y-3 rounded-lg border border-red-200 bg-red-50/70 p-3 text-xs">
+                    <p className="font-semibold text-danger">
+                      Permanent DPDP Act 2023 Erasure &amp; Account Anonymization
+                    </p>
+                    <p className="text-ink-secondary">
+                      This will irreversibly anonymize your personal profile, revoke portal login,
+                      and purge uploaded CV, KYC documents, ID photos, and media files.
+                    </p>
+                    <label className="flex items-start gap-2 text-ink">
+                      <input
+                        type="checkbox"
+                        checked={deleteConfirm}
+                        onChange={(e) => setDeleteConfirm(e.target.checked)}
+                        className="mt-0.5 h-4 w-4 rounded border-border"
+                      />
+                      <span>
+                        I confirm permanent anonymization and deletion of my personal data and
+                        uploads.
+                      </span>
+                    </label>
+                    <div className="space-y-1">
+                      <label htmlFor="dpdp-delete-reason" className="font-medium text-ink">
+                        Written Reason
+                      </label>
+                      <Textarea
+                        id="dpdp-delete-reason"
+                        rows={2}
+                        placeholder="e.g. Withdrawing application and requesting full DPDP erasure."
+                        value={deleteReason}
+                        onChange={(e) => setDeleteReason(e.target.value)}
+                      />
+                    </div>
+                    <Button
+                      type="button"
+                      size="sm"
+                      disabled={dpdpBusy}
+                      onClick={() => void handleConfirmDeleteAccount()}
+                    >
+                      {dpdpBusy ? "Processing Deletion..." : "Confirm & Delete My Data"}
+                    </Button>
+                  </div>
+                )}
                 <ul className="space-y-2 text-xs">
                   {(summary.consents || []).map((c) => (
                     <li

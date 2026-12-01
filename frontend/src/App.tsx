@@ -5,6 +5,7 @@ import { ProtectedPortalRoute } from "@/components/PortalGuards";
 import { Button } from "@/components/ui/button";
 import { StaffLayout } from "@/layouts/StaffLayout";
 import { AuthProvider } from "@/lib/auth";
+import { AnalyticsPage } from "@/pages/AnalyticsPage";
 import { ApplicationsPage } from "@/pages/ApplicationsPage";
 import { AptitudeBuilderPage } from "@/pages/AptitudeBuilderPage";
 import { AuditLogsPage } from "@/pages/AuditLogsPage";
@@ -32,6 +33,7 @@ import { Round2ReportPage } from "@/pages/Round2ReportPage";
 import { JobDetailPage } from "@/pages/JobDetailPage";
 import { JobsPage } from "@/pages/JobsPage";
 import { PortalHubPage } from "@/pages/PortalHubPage";
+import { PrivacyGovernancePage } from "@/pages/PrivacyGovernancePage";
 import { ProctoringReviewPage } from "@/pages/ProctoringReviewPage";
 import { RolesPage } from "@/pages/RolesPage";
 import { ScreeningBoardPage } from "@/pages/ScreeningBoardPage";
@@ -300,6 +302,30 @@ export function App() {
                     requiredPermission="onboarding.read"
                   >
                     <OnboardingPage />
+                  </ProtectedPortalRoute>
+                }
+              />
+              <Route
+                path="analytics"
+                element={
+                  <ProtectedPortalRoute
+                    allowedPortals={["staff"]}
+                    loginPath="/login"
+                    requiredPermission="dashboards.read"
+                  >
+                    <AnalyticsPage />
+                  </ProtectedPortalRoute>
+                }
+              />
+              <Route
+                path="privacy"
+                element={
+                  <ProtectedPortalRoute
+                    allowedPortals={["staff"]}
+                    loginPath="/login"
+                    requiredPermission="users_roles_settings.read"
+                  >
+                    <PrivacyGovernancePage />
                   </ProtectedPortalRoute>
                 }
               />

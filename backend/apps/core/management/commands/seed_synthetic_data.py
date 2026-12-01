@@ -17,6 +17,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from apps.accounts.models import PortalType, User
+from apps.analytics.models import CostCategory, RecruitmentCost
 from apps.aptitude.models import AptitudeTest, Question, QuestionDifficulty
 from apps.assessments.models import (
     CodeLanguage,
@@ -522,6 +523,16 @@ class Command(BaseCommand):
                     .first()
                 )
                 ensure_default_offer_template(company, created_by=hr_or_admin)
+                RecruitmentCost.objects.get_or_create(
+                    company=company,
+                    description="Seeded Job Portal & Screening Platform Spend (Synthetic)",
+                    defaults={
+                        "source_code": "linkedin_feed",
+                        "category": CostCategory.JOB_BOARD,
+                        "amount_inr": 25000,
+                        "recorded_by": hr_or_admin,
+                    },
+                )
 
         self.stdout.write(
             self.style.SUCCESS(

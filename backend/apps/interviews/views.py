@@ -407,6 +407,11 @@ class InterviewRecordingDownloadView(APIView):
         )
         if target_rec is None:
             return Response({"detail": "Recording not found."}, status=status.HTTP_404_NOT_FOUND)
+        if not target_rec.file_path:
+            return Response(
+                {"detail": "Recording media has been purged per retention policy."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
 
         token = request.query_params.get("token")
         if request.query_params.get("download") == "1" and token:
