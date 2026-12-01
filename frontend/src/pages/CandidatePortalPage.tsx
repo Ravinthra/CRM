@@ -7,11 +7,13 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   fetchCandidateAptitudeAttemptsApi,
+  fetchCandidateAssessmentsApi,
   fetchCandidateInterviewsApi,
   fetchCandidatePortalApplicationsApi,
   fetchCandidatePortalSummaryApi,
   submitCandidateConsentApi,
   type ApplicationRecord,
+  type AssessmentAttemptCandidateRecord,
   type CandidateAttemptRecord,
   type InterviewCandidateRecord,
   type PortalSummaryResponse,
@@ -25,20 +27,23 @@ export function CandidatePortalPage() {
   const [applications, setApplications] = useState<ApplicationRecord[]>([]);
   const [attempts, setAttempts] = useState<CandidateAttemptRecord[]>([]);
   const [interviews, setInterviews] = useState<InterviewCandidateRecord[]>([]);
+  const [round2Assessments, setRound2Assessments] = useState<AssessmentAttemptCandidateRecord[]>([]);
   const [error, setError] = useState<string | null>(null);
 
   const loadData = useCallback(async () => {
     try {
-      const [sumData, appsData, attData, ivData] = await Promise.all([
+      const [sumData, appsData, attData, ivData, r2Data] = await Promise.all([
         fetchCandidatePortalSummaryApi(),
         fetchCandidatePortalApplicationsApi(),
         fetchCandidateAptitudeAttemptsApi(),
         fetchCandidateInterviewsApi().catch(() => ({ interviews: [], available_slots: [] })),
+        fetchCandidateAssessmentsApi().catch(() => []),
       ]);
       setSummary(sumData);
       setApplications(appsData);
       setAttempts(attData);
       setInterviews(ivData.interviews);
+      setRound2Assessments(r2Data);
     } catch {
       setError("Unable to load Candidate Portal.");
     }
@@ -233,6 +238,44 @@ export function CandidatePortalPage() {
                             : iv.status === "completed"
                               ? "View Scorecard"
                               : "Open Interview Room"}
+                        </Link>
+                      </Button>
+                    </div>
+                  ))
+                )}
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader>
+                <CardTitle>My Round 2 Coding &amp; Practical Tests ({round2Assessments.length})</CardTitle>
+                <CardDescription>
+                  Complete role-specific coding, debugging, real-time &amp; project tasks in Monaco
+                  backed by isolated Judge0 scoring.
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                {round2Assessments.length === 0 ? (
+                  <p className="text-xs text-ink-muted">
+                    No Round 2 coding or practical assessments assigned yet.
+                  </p>
+                ) : (
+                  round2Assessments.map((r2) => (
+                    <div
+                      key={r2.id}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-canvas p-3 text-xs"
+                    >
+                      <div>
+                        <p className="font-semibold text-ink">{r2.assessment_title}</p>
+                        <p className="text-ink-secondary">
+                          {r2.job_title} · Track: {r2.role_track_label} · Status:{" "}
+                          <code>{r2.status}</code>
+                          {r2.submitted_at ? ` · Score: ${r2.total_score}%` : ""}
+                        </p>
+                      </div>
+                      <Button size="sm" asChild>
+                        <Link to={`/candidate/assessments/${r2.id}`}>
+                          {r2.submitted_at ? "View Round 2 Result" : "Open Coding Workspace"}
                         </Link>
                       </Button>
                     </div>

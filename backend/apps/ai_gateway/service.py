@@ -197,6 +197,17 @@ class Round1ScorecardOutput:
     ai_evaluation: AIEvaluation
 
 
+@dataclass
+class Round2EvaluationOutput:
+    total_score: float
+    passed: bool
+    project_scores_by_problem_id: dict[str, float]
+    summary_reason: str
+    evidence: dict[str, Any]
+    model_version: str
+    ai_evaluation: AIEvaluation
+
+
 class AIServiceGateway:
     """Centralized AI Gateway handling embeddings, CV match scoring, fairness & cost tracking."""
 
@@ -1021,6 +1032,156 @@ class AIServiceGateway:
             weak_areas=weak_areas[:5],
             evidence_items=evidence_items,
             reason_summary=reason_summary,
+            model_version=self.MOCK_CHAT_MODEL,
+            ai_evaluation=ai_eval,
+        )
+
+    def evaluate_round2_assessment(
+        self,
+        *,
+        company,
+        attempt_id: str,
+        role_track: str,
+        job_title: str,
+        pass_mark_percent: float,
+        problem_results: list[dict[str, Any]],
+        copy_paste_count: int = 0,
+        tab_switch_count: int = 0,
+        plagiarism_flagged: bool = False,
+        max_plagiarism_percent: float = 0.0,
+    ) -> Round2EvaluationOutput:
+        """Evaluate Round 2 coding/debugging/realtime/project outcomes via the shared AI gateway."""
+        project_scores: dict[str, float] = {}
+        earned_marks = 0.0
+        total_marks = 0.0
+        task_evidence: list[dict[str, Any]] = []
+        strengths: list[str] = []
+        gaps: list[str] = []
+
+        for item in problem_results:
+            pid = str(item["problem_id"])
+            title = str(item.get("title", "Task"))
+            task_type = str(item.get("task_type", "coding"))
+            max_marks = float(item.get("max_marks", 25) or 25)
+            total_marks += max_marks
+
+            if task_type == "project":
+                raw_summary = f"{item.get('project_summary', '')}\n{item.get('source_code', '')}"
+                scrubbed = scrub_untrusted_cv_text(raw_summary).lower()
+                expected_kws = [
+                    str(k).strip().lower()
+                    for k in (item.get("expected_project_keywords") or [])
+                    if str(k).strip()
+                ]
+                if expected_kws:
+                    matched = [kw for kw in expected_kws if kw in scrubbed]
+                    kw_ratio = len(matched) / len(expected_kws)
+                else:
+                    matched = []
+                    kw_ratio = 0.75 if len(scrubbed.split()) >= 12 else 0.0
+                depth_bonus = 20.0 if len(scrubbed.split()) >= 18 else (10.0 if len(scrubbed.split()) >= 8 else 0.0)  # noqa: E501
+                score_pct = round(min(100.0, (kw_ratio * 80.0) + depth_bonus), 2) if len(scrubbed.strip()) >= 15 else 0.0  # noqa: E501
+                project_scores[pid] = score_pct
+                note = (
+                    f"Project deliverable '{title}' scored {score_pct}% "
+                    f"(matched concepts: {', '.join(matched) if matched else 'structured rationale'})."  # noqa: E501
+                )
+                if score_pct >= 60.0:
+                    strengths.append(note)
+                else:
+                    gaps.append(f"Project task '{title}' lacks expected architecture/implementation details.")  # noqa: E501
+            else:
+                score_pct = round(float(item.get("score_percent", 0.0) or 0.0), 2)
+                passed_cases = int(item.get("passed_cases", 0) or 0)
+                total_cases = int(item.get("total_cases", 0) or 0)
+                note = (
+                    f"{task_type.title()} task '{title}' passed {passed_cases}/{total_cases} "
+                    f"test cases ({score_pct}%)."
+                )
+                if score_pct >= 60.0:
+                    strengths.append(note)
+                else:
+                    gaps.append(note)
+
+            earned_marks += max_marks * (score_pct / 100.0)
+            task_evidence.append(
+                {
+                    "problem_id": pid,
+                    "title": title,
+                    "task_type": task_type,
+                    "score_percent": score_pct,
+                    "max_marks": max_marks,
+                    "summary": note,
+                }
+            )
+
+        total_score = round((earned_marks / total_marks) * 100.0, 2) if total_marks > 0 else 0.0
+        passed = total_score >= float(pass_mark_percent)
+
+        integrity_notes: list[str] = []
+        if copy_paste_count > 0 or tab_switch_count > 0:
+            integrity_notes.append(
+                f"Editor logged {copy_paste_count} copy/paste event(s) and "
+                f"{tab_switch_count} tab/window switch(es)."
+            )
+        if plagiarism_flagged:
+            integrity_notes.append(
+                f"Plagiarism check flagged high similarity ({max_plagiarism_percent:.2f}%) "
+                "against another candidate submission; human review advised."
+            )
+
+        summary_reason = (
+            f"Round 2 ({role_track}) for '{job_title}' scored {total_score}% "
+            f"({'PASS >= ' + str(int(pass_mark_percent)) + '%' if passed else 'BELOW PASS MARK'}). "
+            + (" ".join(integrity_notes) if integrity_notes else "No code integrity alerts raised.")
+        )
+
+        evidence_payload = {
+            "role_track": role_track,
+            "pass_mark_percent": float(pass_mark_percent),
+            "tasks": task_evidence,
+            "strengths": strengths,
+            "gaps": gaps,
+            "copy_paste_count": copy_paste_count,
+            "tab_switch_count": tab_switch_count,
+            "plagiarism_flagged": plagiarism_flagged,
+            "max_plagiarism_percent": float(max_plagiarism_percent),
+            "protected_attributes_stripped": True,
+        }
+
+        adapter_status = self._adapter.get_status()
+        prompt_tokens = 220 + sum(
+            _estimate_tokens(str(item.get("project_summary", "") or item.get("source_code", ""))[:400])  # noqa: E501
+            for item in problem_results
+        )
+        completion_tokens = 110
+        cost_inr = (
+            Decimal(prompt_tokens) * Decimal("0.0005")
+            + Decimal(completion_tokens) * Decimal("0.0015")
+        )
+        ai_eval = AIEvaluation.objects.create(
+            company=company,
+            module="assessments",
+            operation="round2_evaluation",
+            target_type="AssessmentAttempt",
+            target_id=str(attempt_id),
+            adapter_mode=adapter_status.effective_mode,
+            model_version=self.MOCK_CHAT_MODEL,
+            prompt_version="round2-eval-v1",
+            score=total_score,
+            reason=summary_reason,
+            evidence_json=evidence_payload,
+            prompt_tokens=prompt_tokens,
+            completion_tokens=completion_tokens,
+            estimated_cost_inr=cost_inr,
+            status="completed",
+        )
+        return Round2EvaluationOutput(
+            total_score=total_score,
+            passed=passed,
+            project_scores_by_problem_id=project_scores,
+            summary_reason=summary_reason,
+            evidence=evidence_payload,
             model_version=self.MOCK_CHAT_MODEL,
             ai_evaluation=ai_eval,
         )

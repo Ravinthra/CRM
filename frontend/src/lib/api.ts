@@ -1992,3 +1992,404 @@ export async function completeCandidateInterviewApi(interviewId: string): Promis
   return res.data;
 }
 
+// ============================================================================
+// Phase 7 — M6 Round 2 Coding, Debugging, Real-Time & Practical Assessments
+// ============================================================================
+
+export type RoleTrackValue =
+  | "frontend"
+  | "backend"
+  | "full_stack"
+  | "python"
+  | "java"
+  | "data_analytics"
+  | "ai_ml"
+  | "cloud"
+  | "testing"
+  | "other";
+
+export type TaskTypeValue = "coding" | "debugging" | "realtime" | "project";
+
+export type CodeLanguageValue = "python" | "javascript" | "java" | "sql";
+
+export const ROLE_TRACK_OPTIONS: Array<{ value: RoleTrackValue; label: string }> = [
+  { value: "frontend", label: "Frontend" },
+  { value: "backend", label: "Backend" },
+  { value: "full_stack", label: "Full Stack" },
+  { value: "python", label: "Python" },
+  { value: "java", label: "Java" },
+  { value: "data_analytics", label: "Data Analytics" },
+  { value: "ai_ml", label: "AI/ML" },
+  { value: "cloud", label: "Cloud" },
+  { value: "testing", label: "Testing" },
+  { value: "other", label: "Others" },
+];
+
+export interface ProblemTestCaseRecord {
+  id: string;
+  label: string;
+  input_data: string;
+  expected_output: string;
+  is_hidden?: boolean;
+  weight?: number;
+  order_index: number;
+}
+
+export interface CodingProblemStaffRecord {
+  id: string;
+  assessment_id: string | null;
+  role_track: RoleTrackValue;
+  role_track_label: string;
+  task_type: TaskTypeValue;
+  task_type_label: string;
+  title: string;
+  prompt: string;
+  language: CodeLanguageValue;
+  judge0_language_id: number;
+  starter_code: string;
+  reference_solution: string;
+  expected_project_keywords: string[];
+  max_marks: number;
+  order_index: number;
+  test_cases: ProblemTestCaseRecord[];
+  created_at: string;
+}
+
+export interface CodingProblemCandidateRecord {
+  id: string;
+  role_track: RoleTrackValue;
+  role_track_label: string;
+  task_type: TaskTypeValue;
+  task_type_label: string;
+  title: string;
+  prompt: string;
+  language: CodeLanguageValue;
+  judge0_language_id: number;
+  starter_code: string;
+  max_marks: number;
+  order_index: number;
+  sample_test_cases: ProblemTestCaseRecord[];
+}
+
+export interface RoleAssessmentRecord {
+  id: string;
+  title: string;
+  role_track: RoleTrackValue;
+  role_track_label: string;
+  job_id: string | null;
+  job_title: string;
+  instructions: string;
+  duration_minutes: number;
+  pass_mark_percent: string;
+  is_active: boolean;
+  problem_count: number;
+  problems: CodingProblemStaffRecord[];
+  created_at: string;
+}
+
+export interface ExecutionResultRecord {
+  id: string;
+  test_case_id: string | null;
+  case_label: string;
+  is_hidden: boolean;
+  judge0_token: string;
+  status_id: number;
+  status_description: string;
+  stdout: string;
+  stderr: string;
+  compile_output: string;
+  execution_time_ms: number;
+  memory_kb: number;
+  passed: boolean;
+}
+
+export interface PlagiarismFindingRecord {
+  id: string;
+  submission_id: string;
+  matched_submission_id: string;
+  matched_candidate_name: string;
+  matched_candidate_email: string;
+  similarity_percent: string;
+  flagged: boolean;
+  summary: string;
+  created_at: string;
+}
+
+export interface CodeSubmissionRecord {
+  id: string;
+  problem_id: string;
+  problem_title: string;
+  task_type?: TaskTypeValue;
+  language: CodeLanguageValue;
+  source_code: string;
+  project_summary: string;
+  submission_type: "run_sample" | "final_submit";
+  score_percent: string;
+  passed_cases: number;
+  total_cases: number;
+  execution_mode: string;
+  sandbox_isolated: boolean;
+  execution_results: ExecutionResultRecord[];
+  plagiarism_findings?: PlagiarismFindingRecord[];
+  created_at: string;
+}
+
+export interface Round2EvidencePayload {
+  role_track?: string;
+  pass_mark_percent?: number;
+  tasks?: Array<{
+    problem_id: string;
+    title: string;
+    task_type: string;
+    score_percent: number;
+    max_marks: number;
+    summary: string;
+  }>;
+  strengths?: string[];
+  gaps?: string[];
+  copy_paste_count?: number;
+  tab_switch_count?: number;
+  plagiarism_flagged?: boolean;
+  max_plagiarism_percent?: number;
+}
+
+export interface AssessmentAttemptStaffRecord {
+  id: string;
+  application_id: string;
+  candidate_id: string;
+  candidate_name: string;
+  candidate_email: string;
+  job_id: string;
+  job_title: string;
+  assessment_id: string;
+  assessment_title: string;
+  role_track: RoleTrackValue;
+  role_track_label: string;
+  pass_mark_percent: string;
+  assigned_reviewer_id: string | null;
+  assigned_reviewer_name: string;
+  status: "invited" | "in_progress" | "submitted" | "passed" | "failed";
+  instructions_accepted: boolean;
+  started_at: string | null;
+  submitted_at: string | null;
+  expires_at: string | null;
+  total_score: string;
+  passed: boolean;
+  copy_paste_count: number;
+  tab_switch_count: number;
+  integrity_events_json: Array<{
+    event_type: string;
+    problem_id?: string;
+    details?: string;
+    timestamp: string;
+  }>;
+  plagiarism_flagged: boolean;
+  max_plagiarism_percent: string;
+  ai_evaluation_summary: string;
+  ai_evidence_json: Round2EvidencePayload;
+  ai_model_version: string;
+  reviewer_notes: string;
+  reviewed_by_id: string | null;
+  reviewed_at: string | null;
+  problems: CodingProblemStaffRecord[];
+  submissions: CodeSubmissionRecord[];
+  created_at: string;
+}
+
+export interface AssessmentAttemptCandidateRecord {
+  id: string;
+  application_id: string;
+  job_title: string;
+  assessment_id: string;
+  assessment_title: string;
+  role_track: RoleTrackValue;
+  role_track_label: string;
+  instructions: string;
+  duration_minutes: number;
+  pass_mark_percent: string;
+  status: "invited" | "in_progress" | "submitted" | "passed" | "failed";
+  instructions_accepted: boolean;
+  started_at: string | null;
+  submitted_at: string | null;
+  expires_at: string | null;
+  total_score: string;
+  passed: boolean;
+  copy_paste_count: number;
+  tab_switch_count: number;
+  ai_evaluation_summary: string;
+  ai_evidence_json: Round2EvidencePayload;
+  problems: CodingProblemCandidateRecord[];
+  submissions: CodeSubmissionRecord[];
+  created_at: string;
+}
+
+export async function fetchRound2ProblemsApi(params?: {
+  role_track?: string;
+  task_type?: string;
+}): Promise<CodingProblemStaffRecord[]> {
+  const res = await apiClient.get<CodingProblemStaffRecord[]>("/api/v1/assessments/problems/", {
+    params,
+  });
+  return res.data;
+}
+
+export async function createRound2ProblemApi(payload: {
+  assessment_id?: string | null;
+  role_track: RoleTrackValue;
+  task_type: TaskTypeValue;
+  title: string;
+  prompt: string;
+  language: CodeLanguageValue;
+  starter_code?: string;
+  reference_solution?: string;
+  expected_project_keywords?: string[];
+  max_marks?: number;
+  test_cases?: Array<{
+    label?: string;
+    input_data?: string;
+    expected_output: string;
+    is_hidden?: boolean;
+    weight?: number;
+  }>;
+}): Promise<CodingProblemStaffRecord> {
+  const res = await apiClient.post<CodingProblemStaffRecord>(
+    "/api/v1/assessments/problems/",
+    payload
+  );
+  return res.data;
+}
+
+export async function fetchRoleAssessmentsApi(
+  role_track?: string
+): Promise<RoleAssessmentRecord[]> {
+  const res = await apiClient.get<RoleAssessmentRecord[]>("/api/v1/assessments/", {
+    params: role_track ? { role_track } : undefined,
+  });
+  return res.data;
+}
+
+export async function createRoleAssessmentApi(payload: {
+  title: string;
+  role_track: RoleTrackValue;
+  job_id?: string | null;
+  instructions?: string;
+  duration_minutes?: number;
+  pass_mark_percent?: number;
+  problem_ids?: string[];
+}): Promise<RoleAssessmentRecord> {
+  const res = await apiClient.post<RoleAssessmentRecord>("/api/v1/assessments/", payload);
+  return res.data;
+}
+
+export async function fetchRound2AssignmentsApi(params?: {
+  plagiarism_flagged?: boolean;
+}): Promise<AssessmentAttemptStaffRecord[]> {
+  const res = await apiClient.get<AssessmentAttemptStaffRecord[]>(
+    "/api/v1/assessments/assignments/",
+    { params: params?.plagiarism_flagged ? { plagiarism_flagged: "true" } : undefined }
+  );
+  return res.data;
+}
+
+export async function assignRound2AssessmentApi(payload: {
+  application_id: string;
+  assessment_id: string;
+  assigned_reviewer_id?: string | null;
+}): Promise<AssessmentAttemptStaffRecord> {
+  const res = await apiClient.post<AssessmentAttemptStaffRecord>(
+    "/api/v1/assessments/assignments/",
+    payload
+  );
+  return res.data;
+}
+
+export async function fetchRound2AssignmentDetailApi(
+  attemptId: string
+): Promise<AssessmentAttemptStaffRecord> {
+  const res = await apiClient.get<AssessmentAttemptStaffRecord>(
+    `/api/v1/assessments/assignments/${attemptId}/`
+  );
+  return res.data;
+}
+
+export async function saveRound2ReviewerNotesApi(
+  attemptId: string,
+  payload: { reviewer_notes: string; clear_plagiarism_flag?: boolean }
+): Promise<AssessmentAttemptStaffRecord> {
+  const res = await apiClient.patch<AssessmentAttemptStaffRecord>(
+    `/api/v1/assessments/assignments/${attemptId}/`,
+    payload
+  );
+  return res.data;
+}
+
+export async function fetchCandidateAssessmentsApi(): Promise<AssessmentAttemptCandidateRecord[]> {
+  const res = await apiClient.get<AssessmentAttemptCandidateRecord[]>(
+    "/api/v1/candidate/assessments/"
+  );
+  return res.data;
+}
+
+export async function fetchCandidateAssessmentDetailApi(
+  attemptId: string
+): Promise<AssessmentAttemptCandidateRecord> {
+  const res = await apiClient.get<AssessmentAttemptCandidateRecord>(
+    `/api/v1/candidate/assessments/${attemptId}/`
+  );
+  return res.data;
+}
+
+export async function startCandidateAssessmentApi(
+  attemptId: string,
+  instructions_accepted = true
+): Promise<AssessmentAttemptCandidateRecord> {
+  const res = await apiClient.post<AssessmentAttemptCandidateRecord>(
+    `/api/v1/candidate/assessments/${attemptId}/start/`,
+    { instructions_accepted }
+  );
+  return res.data;
+}
+
+export async function runCandidateSampleTestsApi(
+  attemptId: string,
+  payload: { problem_id: string; language?: CodeLanguageValue; source_code: string }
+): Promise<CodeSubmissionRecord> {
+  const res = await apiClient.post<CodeSubmissionRecord>(
+    `/api/v1/candidate/assessments/${attemptId}/run/`,
+    payload
+  );
+  return res.data;
+}
+
+export async function recordCandidateIntegrityEventApi(
+  attemptId: string,
+  payload: {
+    event_type: "copy_paste" | "tab_switch" | "window_blur";
+    problem_id?: string;
+    details?: string;
+  }
+): Promise<AssessmentAttemptCandidateRecord> {
+  const res = await apiClient.post<AssessmentAttemptCandidateRecord>(
+    `/api/v1/candidate/assessments/${attemptId}/integrity-event/`,
+    payload
+  );
+  return res.data;
+}
+
+export async function submitCandidateAssessmentApi(
+  attemptId: string,
+  solutions: Array<{
+    problem_id: string;
+    language?: CodeLanguageValue;
+    source_code?: string;
+    project_summary?: string;
+  }>
+): Promise<AssessmentAttemptCandidateRecord> {
+  const res = await apiClient.post<AssessmentAttemptCandidateRecord>(
+    `/api/v1/candidate/assessments/${attemptId}/submit/`,
+    { solutions }
+  );
+  return res.data;
+}
+
+

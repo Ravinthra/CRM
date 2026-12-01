@@ -318,6 +318,54 @@ class CandidateTimelineView(APIView):
                     }
                 )
 
+        from apps.assessments.models import AssessmentAttempt
+
+        round2_attempts = AssessmentAttempt.objects.filter(
+            company=candidate.company,
+            candidate=candidate,
+        ).select_related("assessment", "job")
+        for r2 in round2_attempts:
+            events.append(
+                {
+                    "timestamp": r2.created_at.isoformat(),
+                    "event_type": "round2_invited",
+                    "title": f"Round 2 Invited: {r2.assessment.title}",
+                    "details": f"Track: {r2.assessment.get_role_track_display()} · Job: {r2.job.title}",  # noqa: E501
+                }
+            )
+            if r2.submitted_at:
+                events.append(
+                    {
+                        "timestamp": r2.submitted_at.isoformat(),
+                        "event_type": "round2_submitted",
+                        "title": (
+                            f"Round 2 Score: {r2.total_score}% "
+                            f"({'Passed' if r2.passed else 'Below Pass Mark'})"
+                        ),
+                        "details": r2.ai_evaluation_summary,
+                    }
+                )
+            if r2.plagiarism_flagged and r2.submitted_at:
+                events.append(
+                    {
+                        "timestamp": r2.submitted_at.isoformat(),
+                        "event_type": "round2_plagiarism_flagged",
+                        "title": f"Round 2 Plagiarism Flag ({r2.max_plagiarism_percent}% match)",  # noqa: E501
+                        "details": (
+                            f"Copy/paste: {r2.copy_paste_count}, Tab switches: {r2.tab_switch_count}"  # noqa: E501
+                        ),
+                    }
+                )
+            if r2.reviewed_at:
+                events.append(
+                    {
+                        "timestamp": r2.reviewed_at.isoformat(),
+                        "event_type": "round2_reviewed",
+                        "title": "Round 2 Reviewer Feedback",
+                        "details": r2.reviewer_notes,
+                    }
+                )
+
         audit_rows = AuditLog.objects.filter(
             company=candidate.company,
             target_id__in=[str(candidate.id), *app_ids],

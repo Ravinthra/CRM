@@ -92,6 +92,15 @@
   4. Recording uploads strictly fail (`403`) unless `"I agree"` `ConsentRecord(consent_type="recording")` is active and unwithdrawn; withdrawing consent immediately halts client `MediaRecorder` capture. Private recording downloads require `recordings.read` (`Management` excluded `403`, `Interviewer` restricted to `assigned` interviews) and log `AuditLog(action="interview.recording_viewed")`.
 - **Consequences:** End-to-end Round 1 scheduling, consented voice/video capture, adaptive follow-ups, and exact `35/25/20/10/10` scoring enforce strict tenant/RBAC isolation and MySQL 8 schema integrity.
 
+### ADR-013: Phase 7 Round 2 Coding & Practical Assessments, Isolated Judge0 Adapter & Local Monaco Bundle
+- **Context:** Brief Section 5 Step 11, Section 6.3, Section 10 Test 6, and `AGENTS.md` §2/§10 require role-based Round 2 coding, debugging, real-time, and project tasks across 10 engineering tracks (`Frontend`, `Backend`, `Full Stack`, `Python`, `Java`, `Data Analytics`, `AI/ML`, `Cloud`, `Testing`, `Others`), browser Monaco Editor, self-hosted Judge0 sandbox execution (zero candidate code executed inside Django or host shell), `>= 60%` pass rule, copy/paste + tab-switch tracking, and intra-tenant code plagiarism flagging.
+- **Decision:**
+  1. Implemented `apps.assessments` (`assessments`, `coding_problems`, `test_cases`, `assessment_attempts`, `submissions`, `execution_results`, `plagiarism_findings`) with staff vs candidate serializer isolation (reference solutions and hidden test cases stripped from all candidate endpoints).
+  2. Built `apps.assessments.judge0` enforcing SSRF validation on `JUDGE0_API_URL`, base64-encoded REST submissions with `enable_network=False`, `cpu_time_limit=2.0`, `memory_limit=128000` in `sandbox`/`live` modes, and a static `ast.parse`/safety-pattern `mock` evaluator when no external Judge0 instance is provisioned—prohibited from ever calling `exec`, `eval`, or `subprocess`.
+  3. Built `apps.assessments.plagiarism` comparing comment-stripped structural and token 3-gram similarity strictly within one `company_id` against other candidates (skipping unmodified `starter_code`), flagging matches `>= 75%` and recording human review feedback via `assessment.attempt_reviewed` audit logs.
+  4. Configured `@monaco-editor/react` + `monaco-editor` using local Vite worker bundling (`CodeEditorPane.tsx`, plus Accessible Text Mode toggle) so the workspace loads offline with zero external CDN reliance.
+- **Consequences:** Candidates run sample cases safely and submit all 4 task formats cleanly with zero host execution risk, automated `ROUND_2_PASSED` progression at `>= 60%`, and full copy/paste + plagiarism traceability.
+
 ---
 
 ## Unresolved Questions & Ambiguities in Brief (Requiring PM / User Confirmation)

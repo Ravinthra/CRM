@@ -64,6 +64,12 @@ const NAV_ITEMS: NavItem[] = [
     permission: "interviews.read",
   },
   {
+    to: "/app/round2",
+    label: "Coding & Practical (R2)",
+    icon: "bi-code-slash",
+    permission: "interviews.read",
+  },
+  {
     to: "/app/chatbot",
     label: "Chatbot & Messaging",
     icon: "bi-chat-dots",

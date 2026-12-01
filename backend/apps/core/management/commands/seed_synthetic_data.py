@@ -18,6 +18,14 @@ from django.utils import timezone
 
 from apps.accounts.models import PortalType, User
 from apps.aptitude.models import AptitudeTest, Question, QuestionDifficulty
+from apps.assessments.models import (
+    CodeLanguage,
+    CodingProblem,
+    ProblemTestCase,
+    RoleAssessment,
+    RoleTrack,
+    TaskType,
+)
 from apps.interviews.models import CalendarProvider, InterviewerAvailability
 from apps.jobs.models import Job, JobStatus
 from apps.jobs.services import create_job_with_rounds, ensure_default_sources, transition_job_status
@@ -324,6 +332,161 @@ class Command(BaseCommand):
                             end_at=base_day + timedelta(hours=3, minutes=30),
                             calendar_provider=CalendarProvider.GOOGLE_CALENDAR,
                         )
+
+                    if (
+                        recruiter is not None
+                        and not RoleAssessment.objects.filter(company=company).exists()
+                    ):
+                        py_asmt = RoleAssessment.objects.create(
+                            company=company,
+                            created_by=recruiter,
+                            job=sample_job,
+                            title=f"{sample_job.title if sample_job else 'Python Backend'} — Round 2 Coding & Practical",  # noqa: E501
+                            role_track=RoleTrack.PYTHON,
+                            duration_minutes=60,
+                            pass_mark_percent=60.0,
+                        )
+                        p_code = CodingProblem.objects.create(
+                            company=company,
+                            assessment=py_asmt,
+                            created_by=recruiter,
+                            role_track=RoleTrack.PYTHON,
+                            task_type=TaskType.CODING,
+                            title="Tenant Rate-Limiter Key Deduplication",
+                            prompt=(
+                                "Write Python `dedupe_tenant_keys(keys)` returning sorted "
+                                "unique trimmed tenant keys."
+                            ),
+                            language=CodeLanguage.PYTHON,
+                            starter_code="def dedupe_tenant_keys(keys):\n    # TODO: return sorted unique trimmed keys\n    return []\n",  # noqa: E501
+                            reference_solution="def dedupe_tenant_keys(keys):\n    return sorted({k.strip() for k in keys if k.strip()})\n",  # noqa: E501
+                            max_marks=30,
+                            order_index=1,
+                        )
+                        ProblemTestCase.objects.create(
+                            company=company,
+                            problem=p_code,
+                            label="Sample Case",
+                            input_data='["acme ", "acme", "horizon"]',
+                            expected_output='["acme", "horizon"]',
+                            is_hidden=False,
+                            order_index=1,
+                        )
+                        ProblemTestCase.objects.create(
+                            company=company,
+                            problem=p_code,
+                            label="Hidden Edge Case",
+                            input_data='["", "  alpha  ", "alpha"]',
+                            expected_output='["alpha"]',
+                            is_hidden=True,
+                            order_index=2,
+                        )
+
+                        p_debug = CodingProblem.objects.create(
+                            company=company,
+                            assessment=py_asmt,
+                            created_by=recruiter,
+                            role_track=RoleTrack.PYTHON,
+                            task_type=TaskType.DEBUGGING,
+                            title="Fix Off-By-One Cutoff Score Bug",
+                            prompt=(
+                                "Fix `is_round2_pass(score)` so 60.0 passes (>= 60.0) rather than "
+                                "failing strict > 60."
+                            ),
+                            language=CodeLanguage.PYTHON,
+                            starter_code="# BUG: strict > rejects exact 60.0\ndef is_round2_pass(score):\n    return score > 60.0\n",  # noqa: E501
+                            reference_solution="def is_round2_pass(score):\n    return float(score) >= 60.0\n",  # noqa: E501
+                            max_marks=25,
+                            order_index=2,
+                        )
+                        ProblemTestCase.objects.create(
+                            company=company,
+                            problem=p_debug,
+                            label="Boundary 60.0",
+                            input_data="60.0",
+                            expected_output="True",
+                            is_hidden=False,
+                            order_index=1,
+                        )
+
+                        p_rt = CodingProblem.objects.create(
+                            company=company,
+                            assessment=py_asmt,
+                            created_by=recruiter,
+                            role_track=RoleTrack.PYTHON,
+                            task_type=TaskType.REALTIME,
+                            title="Webhook Replay Guard Check",
+                            prompt=(
+                                "Implement `accept_webhook_once(seen_ids, msg_id)` returning True "
+                                "only for unseen message IDs."
+                            ),
+                            language=CodeLanguage.PYTHON,
+                            starter_code="def accept_webhook_once(seen_ids, msg_id):\n    return False\n",  # noqa: E501
+                            reference_solution="def accept_webhook_once(seen_ids, msg_id):\n    if msg_id in seen_ids:\n        return False\n    seen_ids.add(msg_id)\n    return True\n",  # noqa: E501
+                            max_marks=25,
+                            order_index=3,
+                        )
+                        ProblemTestCase.objects.create(
+                            company=company,
+                            problem=p_rt,
+                            label="First Delivery",
+                            input_data="set(), 'wamid.101'",
+                            expected_output="True",
+                            is_hidden=False,
+                            order_index=1,
+                        )
+
+                        CodingProblem.objects.create(
+                            company=company,
+                            assessment=py_asmt,
+                            created_by=recruiter,
+                            role_track=RoleTrack.PYTHON,
+                            task_type=TaskType.PROJECT,
+                            title="Mini Project: Multi-Tenant MySQL Audit Logger Design",
+                            prompt=(
+                                "Outline or stub a tenant-isolated audit endpoint ensuring "
+                                "company_id enforcement, RBAC scope checks, and index coverage."
+                            ),
+                            language=CodeLanguage.PYTHON,
+                            starter_code="# Write service design notes & handler stub\n",
+                            expected_project_keywords=["company_id", "rbac", "audit", "mysql"],
+                            max_marks=20,
+                            order_index=4,
+                        )
+
+                        # Seed reusable problem library entries across remaining brief roles
+                        library_samples = [
+                            (RoleTrack.FRONTEND, CodeLanguage.JAVASCRIPT, "React Accessible Table Filter"),  # noqa: E501
+                            (RoleTrack.BACKEND, CodeLanguage.PYTHON, "DRF Pagination & Throttling Handler"),  # noqa: E501
+                            (RoleTrack.FULL_STACK, CodeLanguage.JAVASCRIPT, "End-to-End Application Status Card"),  # noqa: E501
+                            (RoleTrack.JAVA, CodeLanguage.JAVA, "Thread-Safe Candidate Score Aggregator"),  # noqa: E501
+                            (RoleTrack.DATA_ANALYTICS, CodeLanguage.SQL, "Stage Conversion Funnel SQL Query"),  # noqa: E501
+                            (RoleTrack.AI_ML, CodeLanguage.PYTHON, "Cosine Similarity Skill Matcher"),  # noqa: E501
+                            (RoleTrack.CLOUD, CodeLanguage.PYTHON, "Signed Blob Expiry Policy Validator"),  # noqa: E501
+                            (RoleTrack.TESTING, CodeLanguage.PYTHON, "Cross-Tenant IDOR Pytest Fixture"),  # noqa: E501
+                            (RoleTrack.OTHER, CodeLanguage.PYTHON, "Structured CSV Intake Sanitizer"),  # noqa: E501
+                        ]
+                        for r_track, r_lang, r_title in library_samples:
+                            lib_p = CodingProblem.objects.create(
+                                company=company,
+                                assessment=None,
+                                created_by=recruiter,
+                                role_track=r_track,
+                                task_type=TaskType.CODING,
+                                title=r_title,
+                                prompt=f"Implement {r_title} following multi-tenant security and clean error handling.",  # noqa: E501
+                                language=r_lang,
+                                starter_code="// Implement solution\n" if r_lang in {CodeLanguage.JAVASCRIPT, CodeLanguage.JAVA} else "-- Write SQL or code\n",  # noqa: E501
+                                max_marks=25,
+                            )
+                            ProblemTestCase.objects.create(
+                                company=company,
+                                problem=lib_p,
+                                label="Sample Check",
+                                input_data="sample",
+                                expected_output="ok",
+                                is_hidden=False,
+                            )
 
         self.stdout.write(
             self.style.SUCCESS(
