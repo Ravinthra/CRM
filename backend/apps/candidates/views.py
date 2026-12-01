@@ -366,6 +366,78 @@ class CandidateTimelineView(APIView):
                     }
                 )
 
+        from apps.hiring.models import (
+            ClientFeedback,
+            HireConfidenceReport,
+            HRFeedback,
+            HRInterview,
+            SharedCandidateRecord,
+        )
+
+        for sh in SharedCandidateRecord.objects.filter(
+            company=candidate.company,
+            candidate=candidate,
+        ).select_related("client", "job"):
+            events.append(
+                {
+                    "timestamp": sh.created_at.isoformat(),
+                    "event_type": "client_shared",
+                    "title": f"Shared with Client ({sh.client.name if sh.client else 'Client'})",
+                    "details": f"Job: {sh.job.title} · Status: {sh.status}",
+                }
+            )
+            for cf in ClientFeedback.objects.filter(
+                company=candidate.company,
+                shared_candidate=sh,
+            ).select_related("author"):
+                events.append(
+                    {
+                        "timestamp": cf.created_at.isoformat(),
+                        "event_type": "client_feedback",
+                        "title": f"Client Review ({cf.action}): {cf.author.full_name}",
+                        "details": cf.comment,
+                    }
+                )
+
+        for hcr in HireConfidenceReport.objects.filter(
+            company=candidate.company,
+            candidate=candidate,
+        ):
+            events.append(
+                {
+                    "timestamp": hcr.created_at.isoformat(),
+                    "event_type": "hire_confidence_generated",
+                    "title": f"AI Hire Confidence: {hcr.confidence_score}% ({hcr.recommendation})",
+                    "details": hcr.summary,
+                }
+            )
+
+        for hiv in HRInterview.objects.filter(
+            company=candidate.company,
+            candidate=candidate,
+        ).select_related("job"):
+            events.append(
+                {
+                    "timestamp": (hiv.scheduled_start_at or hiv.created_at).isoformat(),
+                    "event_type": "hr_interview_scheduled",
+                    "title": f"HR Interview Scheduled ({hiv.get_meeting_provider_display()})",
+                    "details": f"Job: {hiv.job.title} · Decision: {hiv.final_decision}",
+                }
+            )
+
+        for hf in HRFeedback.objects.filter(
+            company=candidate.company,
+            application__candidate=candidate,
+        ).select_related("author"):
+            events.append(
+                {
+                    "timestamp": hf.created_at.isoformat(),
+                    "event_type": "hr_decision_saved",
+                    "title": f"HR Decision ({hf.decision}): {hf.author.full_name}",
+                    "details": f"{hf.decision_reason} — {hf.feedback_notes}",
+                }
+            )
+
         audit_rows = AuditLog.objects.filter(
             company=candidate.company,
             target_id__in=[str(candidate.id), *app_ids],

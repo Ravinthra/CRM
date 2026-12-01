@@ -71,7 +71,10 @@ def _send_interview_notifications(
         idempotency_key=f"int-e:{interview.id}:{digest}",
         metadata={"interview_id": str(interview.id), "application_id": str(interview.application_id)},  # noqa: E501
     )
-    phone = interview.candidate.get_phone_decrypted()
+    try:
+        phone = interview.candidate.get_phone_decrypted()
+    except RuntimeError:
+        phone = ""
     if phone:
         dispatch_message(
             company=interview.company,

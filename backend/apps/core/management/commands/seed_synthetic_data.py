@@ -26,6 +26,7 @@ from apps.assessments.models import (
     RoleTrack,
     TaskType,
 )
+from apps.hiring.models import ClientOrganization, ClientUser
 from apps.interviews.models import CalendarProvider, InterviewerAvailability
 from apps.jobs.models import Job, JobStatus
 from apps.jobs.services import create_job_with_rounds, ensure_default_sources, transition_job_status
@@ -487,6 +488,28 @@ class Command(BaseCommand):
                                 expected_output="ok",
                                 is_hidden=False,
                             )
+
+                client_user = User.objects.filter(
+                    company=company,
+                    portal_type=PortalType.CLIENT,
+                    is_active=True,
+                ).order_by("created_at").first()
+                client_org, _ = ClientOrganization.objects.get_or_create(
+                    company=company,
+                    name=f"{company.name.split(' ')[0]} Key Client (Synthetic)",
+                    defaults={
+                        "contact_email": client_user.email if client_user else "",
+                        "industry": "Enterprise Staffing",
+                        "allow_recording_access": False,
+                    },
+                )
+                if client_user is not None:
+                    ClientUser.objects.get_or_create(
+                        company=company,
+                        client=client_org,
+                        user=client_user,
+                        defaults={"title": "Client Hiring Sponsor"},
+                    )
 
         self.stdout.write(
             self.style.SUCCESS(

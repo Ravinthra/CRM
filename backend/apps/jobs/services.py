@@ -323,7 +323,16 @@ def submit_application(
         candidate.full_clean()
         candidate.save()
     else:
-        if not candidate.phone_encrypted and normalized_phone:
+        should_refresh_phone = False
+        if normalized_phone:
+            if not candidate.phone_encrypted:
+                should_refresh_phone = True
+            else:
+                try:
+                    candidate.get_phone_decrypted()
+                except RuntimeError:
+                    should_refresh_phone = True
+        if should_refresh_phone:
             candidate.set_phone(normalized_phone)
             candidate.save(
                 update_fields=["phone_encrypted", "phone_hmac", "phone_last4", "updated_at"]

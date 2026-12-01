@@ -70,6 +70,12 @@ const NAV_ITEMS: NavItem[] = [
     permission: "interviews.read",
   },
   {
+    to: "/app/hr-interviews",
+    label: "HR & Client Decisions",
+    icon: "bi-person-check",
+    permission: "interviews.read",
+  },
+  {
     to: "/app/chatbot",
     label: "Chatbot & Messaging",
     icon: "bi-chat-dots",

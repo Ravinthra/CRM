@@ -2392,4 +2392,468 @@ export async function submitCandidateAssessmentApi(
   return res.data;
 }
 
+// =========================================================================
+// Phase 8 — M7 Client Portal, Sharing, Hire Confidence & HR Decision APIs
+// =========================================================================
+
+export interface ClientOrganizationRecord {
+  id: string;
+  name: string;
+  contact_email: string;
+  industry: string;
+  allow_recording_access: boolean;
+  is_active: boolean;
+  created_at: string;
+}
+
+export interface ClientJobRequestRecord {
+  id: string;
+  client_id: string | null;
+  client_name: string;
+  requested_by_name: string;
+  title: string;
+  department: string;
+  description: string;
+  skills_json: string[];
+  min_experience_years: number;
+  max_experience_years: number;
+  salary_min_inr: number;
+  salary_max_inr: number;
+  location: string;
+  openings_count: number;
+  status: "submitted" | "converted" | "declined";
+  converted_job_id: string | null;
+  converted_job_title: string;
+  converted_job_status: string;
+  converted_at: string | null;
+  created_at: string;
+}
+
+export interface ClientFeedbackEntry {
+  id: string;
+  author_name: string;
+  action: "comment" | "shortlisted" | "approved" | "rejected";
+  comment: string;
+  created_at: string;
+}
+
+export interface SharedCandidateRecordItem {
+  id: string;
+  client_id: string | null;
+  client_name: string;
+  application_id: string;
+  application_status: string;
+  candidate_id: string;
+  candidate_name: string;
+  candidate_role: string;
+  job_id: string;
+  job_title: string;
+  shared_by_name: string;
+  share_note: string;
+  allow_recording_access: boolean;
+  status: "shared" | "shortlisted" | "approved" | "rejected";
+  decision_comment: string;
+  decided_at: string | null;
+  stage_summary: {
+    screening_score: number | null;
+    aptitude_score: number | null;
+    integrity_score: number | null;
+    round1_score: number | null;
+    round2_score: number | null;
+  };
+  feedback_entries: ClientFeedbackEntry[];
+  created_at: string;
+}
+
+export interface HireConfidenceReportRecord {
+  id: string;
+  application_id: string;
+  candidate_id: string;
+  generated_by_name: string;
+  confidence_score: number;
+  recommendation: string;
+  summary: string;
+  stage_scores_json: Record<string, unknown>;
+  evidence_json: {
+    candidate_experience_years?: number;
+    candidate_skills?: string[];
+    stage_scores?: Record<string, unknown>;
+    strengths?: string[];
+    risks_and_gaps?: string[];
+    evidence_items?: Array<{ stage: string; score: number | null; details: string }>;
+    client_comments?: string[];
+    protected_attributes_stripped?: boolean;
+  };
+  model_version: string;
+  created_at: string;
+}
+
+export interface HRInterviewRecord {
+  id: string;
+  application_id: string;
+  application_status: string;
+  candidate_id: string;
+  candidate_name: string;
+  job_id: string;
+  job_title: string;
+  hr_reviewer_id: string | null;
+  hr_reviewer_name: string;
+  scheduled_by_name: string;
+  scheduled_start_at: string;
+  duration_minutes: number;
+  meeting_provider: "microsoft_teams" | "google_meet";
+  meeting_link: string;
+  calendar_event_id: string;
+  calendar_sync_mode: string;
+  status: "scheduled" | "completed" | "cancelled";
+  final_decision: "pending" | "selected" | "rejected" | "on_hold";
+  decision_reason: string;
+  decided_by_name: string;
+  decided_at: string | null;
+  created_at: string;
+}
+
+export interface HRFeedbackRecord {
+  id: string;
+  application_id: string;
+  hr_interview_id: string | null;
+  author_name: string;
+  decision: "selected" | "rejected" | "on_hold";
+  communication_rating: number;
+  culture_fit_rating: number;
+  compensation_alignment: string;
+  feedback_notes: string;
+  decision_reason: string;
+  created_at: string;
+}
+
+export interface HRApplicationQueueItem {
+  application_id: string;
+  candidate_id: string;
+  candidate_name: string;
+  candidate_role: string;
+  job_id: string;
+  job_title: string;
+  is_agency_job: boolean;
+  status: string;
+  screening_score: number | null;
+  round1_score: number | null;
+  round2_score: number | null;
+  client_share_status: string | null;
+  confidence_score: number | null;
+  recommendation: string | null;
+  latest_hr_decision: string | null;
+  updated_at: string;
+}
+
+export interface ApplicationFullHistoryResponse {
+  application: {
+    id: string;
+    status: string;
+    applied_at: string;
+    job_id: string;
+    job_title: string;
+    job_department: string;
+    is_agency_job: boolean;
+  };
+  candidate: {
+    id: string;
+    full_name: string;
+    current_role: string;
+    total_experience_years: number;
+    highest_education: string;
+    current_location: string;
+    notice_period_days: number | null;
+    expected_salary_inr: number | null;
+    skills: string[];
+  };
+  screening: {
+    id: string;
+    match_score: number;
+    final_outcome: string;
+    recommended_outcome: string;
+    matched_skills: string[];
+    missing_skills: string[];
+    experience_gap_years: number;
+    evidence_lines: Array<{ skill?: string; line?: string }>;
+    reason_summary: string;
+    fake_cv_flagged: boolean;
+    override_reason: string;
+  } | null;
+  aptitude: {
+    id: string;
+    test_title: string;
+    status: string;
+    score_percentage: number;
+    integrity_score: number;
+    integrity_review_status: string;
+    violation_count: number;
+    passed: boolean;
+    review_decision_reason: string;
+  } | null;
+  round1: {
+    id: string;
+    title: string;
+    status: string;
+    passed: boolean;
+    scorecard: {
+      technical_score: number;
+      problem_solving_score: number;
+      practical_score: number;
+      communication_score: number;
+      confidence_score: number;
+      weighted_total_score: number;
+      passed: boolean;
+      strengths: string[];
+      weak_areas: string[];
+      summary_reason: string;
+    } | null;
+    recording_available: boolean;
+    transcript_excerpt?: string;
+    recordings?: Array<{
+      id: string;
+      content_type: string;
+      duration_seconds: number;
+      storage_mode: string;
+      consent_verified: boolean;
+    }>;
+  } | null;
+  round2: {
+    id: string;
+    assessment_title: string;
+    role_track: string;
+    status: string;
+    total_score: number;
+    passed: boolean;
+    copy_paste_count: number;
+    tab_switch_count: number;
+    plagiarism_flagged: boolean;
+    max_plagiarism_percent: number;
+    ai_evaluation_summary: string;
+    reviewer_notes: string;
+  } | null;
+  client_reviews: Array<{
+    share_id: string;
+    client_name: string;
+    status: string;
+    allow_recording_access: boolean;
+    share_note: string;
+    decision_comment: string;
+    decided_at: string | null;
+    feedback_entries: ClientFeedbackEntry[];
+  }>;
+  latest_hire_confidence_report: {
+    id: string;
+    confidence_score: number;
+    recommendation: string;
+    summary: string;
+    stage_scores: Record<string, unknown>;
+    evidence: HireConfidenceReportRecord["evidence_json"];
+    model_version: string;
+    created_at: string;
+  } | null;
+  hr_interviews: HRInterviewRecord[];
+  hr_feedback: Array<{
+    id: string;
+    author_name: string;
+    decision: string;
+    communication_rating: number;
+    culture_fit_rating: number;
+    compensation_alignment: string;
+    feedback_notes: string;
+    decision_reason: string;
+    created_at: string;
+  }>;
+  status_history: Array<{
+    id: string;
+    from_status: string;
+    to_status: string;
+    reason: string;
+    changed_by_name: string;
+    created_at: string;
+  }>;
+}
+
+export async function fetchClientPortalJobRequestsApi(): Promise<ClientJobRequestRecord[]> {
+  const res = await apiClient.get<ClientJobRequestRecord[]>("/api/v1/client/job-requests/");
+  return res.data;
+}
+
+export async function createClientPortalJobRequestApi(payload: {
+  title: string;
+  department?: string;
+  description: string;
+  skills_json?: string[];
+  min_experience_years?: number;
+  max_experience_years?: number;
+  salary_min_inr?: number;
+  salary_max_inr?: number;
+  location?: string;
+  openings_count?: number;
+}): Promise<ClientJobRequestRecord> {
+  const res = await apiClient.post<ClientJobRequestRecord>("/api/v1/client/job-requests/", payload);
+  return res.data;
+}
+
+export async function fetchClientSharedCandidatesApi(): Promise<SharedCandidateRecordItem[]> {
+  const res = await apiClient.get<SharedCandidateRecordItem[]>(
+    "/api/v1/client/shared-candidates/"
+  );
+  return res.data;
+}
+
+export async function fetchClientSharedCandidateDetailApi(shareId: string): Promise<{
+  share: SharedCandidateRecordItem;
+  history: ApplicationFullHistoryResponse;
+}> {
+  const res = await apiClient.get<{
+    share: SharedCandidateRecordItem;
+    history: ApplicationFullHistoryResponse;
+  }>(`/api/v1/client/shared-candidates/${shareId}/`);
+  return res.data;
+}
+
+export async function fetchClientSharedRecordingApi(shareId: string): Promise<{
+  share_id: string;
+  recordings: Array<{
+    recording_id: string;
+    interview_title: string;
+    content_type: string;
+    duration_seconds: number;
+    storage_mode: string;
+    consent_verified: boolean;
+    transcript_excerpt: string;
+  }>;
+}> {
+  const res = await apiClient.get(`/api/v1/client/shared-candidates/${shareId}/recording/`);
+  return res.data;
+}
+
+export async function submitClientSharedCandidateDecisionApi(
+  shareId: string,
+  payload: {
+    action: "comment" | "shortlisted" | "approved" | "rejected";
+    comment?: string;
+  }
+): Promise<{
+  share: SharedCandidateRecordItem;
+  feedback: ClientFeedbackEntry;
+}> {
+  const res = await apiClient.post(`/api/v1/client/shared-candidates/${shareId}/decision/`, payload);
+  return res.data;
+}
+
+export async function fetchHiringClientsApi(): Promise<ClientOrganizationRecord[]> {
+  const res = await apiClient.get<ClientOrganizationRecord[]>("/api/v1/hiring/clients/");
+  return res.data;
+}
+
+export async function fetchStaffClientJobRequestsApi(): Promise<ClientJobRequestRecord[]> {
+  const res = await apiClient.get<ClientJobRequestRecord[]>("/api/v1/hiring/job-requests/");
+  return res.data;
+}
+
+export async function convertClientJobRequestApi(
+  requestId: string,
+  payload: { blind_screening_enabled?: boolean } = {}
+): Promise<{ job_request: ClientJobRequestRecord; job: JobRecord }> {
+  const res = await apiClient.post(
+    `/api/v1/hiring/job-requests/${requestId}/convert/`,
+    payload
+  );
+  return res.data;
+}
+
+export async function fetchStaffSharedCandidatesApi(): Promise<SharedCandidateRecordItem[]> {
+  const res = await apiClient.get<SharedCandidateRecordItem[]>(
+    "/api/v1/hiring/shared-candidates/"
+  );
+  return res.data;
+}
+
+export async function shareCandidateWithClientApi(payload: {
+  application_id: string;
+  client_id?: string | null;
+  share_note?: string;
+  allow_recording_access?: boolean;
+}): Promise<SharedCandidateRecordItem> {
+  const res = await apiClient.post<SharedCandidateRecordItem>(
+    "/api/v1/hiring/shared-candidates/",
+    payload
+  );
+  return res.data;
+}
+
+export async function updateSharedCandidateAccessApi(
+  shareId: string,
+  payload: { allow_recording_access?: boolean; share_note?: string }
+): Promise<SharedCandidateRecordItem> {
+  const res = await apiClient.patch<SharedCandidateRecordItem>(
+    `/api/v1/hiring/shared-candidates/${shareId}/`,
+    payload
+  );
+  return res.data;
+}
+
+export async function fetchHrApplicationsQueueApi(): Promise<HRApplicationQueueItem[]> {
+  const res = await apiClient.get<HRApplicationQueueItem[]>("/api/v1/hiring/applications/");
+  return res.data;
+}
+
+export async function fetchApplicationFullHistoryApi(
+  applicationId: string
+): Promise<ApplicationFullHistoryResponse> {
+  const res = await apiClient.get<ApplicationFullHistoryResponse>(
+    `/api/v1/hiring/applications/${applicationId}/history/`
+  );
+  return res.data;
+}
+
+export async function generateHireConfidenceReportApi(
+  applicationId: string
+): Promise<HireConfidenceReportRecord> {
+  const res = await apiClient.post<HireConfidenceReportRecord>(
+    `/api/v1/hiring/applications/${applicationId}/hire-confidence/`,
+    {}
+  );
+  return res.data;
+}
+
+export async function fetchHrInterviewsApi(): Promise<HRInterviewRecord[]> {
+  const res = await apiClient.get<HRInterviewRecord[]>("/api/v1/hiring/hr-interviews/");
+  return res.data;
+}
+
+export async function scheduleHrInterviewApi(payload: {
+  application_id: string;
+  scheduled_start_at: string;
+  duration_minutes?: number;
+  meeting_provider?: "microsoft_teams" | "google_meet";
+  hr_reviewer_id?: string | null;
+}): Promise<HRInterviewRecord> {
+  const res = await apiClient.post<HRInterviewRecord>("/api/v1/hiring/hr-interviews/", payload);
+  return res.data;
+}
+
+export async function submitHrFinalDecisionApi(
+  applicationId: string,
+  payload: {
+    decision: "selected" | "rejected" | "on_hold";
+    feedback_notes: string;
+    decision_reason: string;
+    communication_rating?: number;
+    culture_fit_rating?: number;
+    compensation_alignment?: string;
+    hr_interview_id?: string | null;
+  }
+): Promise<{
+  application_status: string;
+  feedback: HRFeedbackRecord;
+  hr_interview: HRInterviewRecord | null;
+}> {
+  const res = await apiClient.post(`/api/v1/hiring/applications/${applicationId}/decision/`, payload);
+  return res.data;
+}
+
+
 

@@ -20,6 +20,8 @@ import { ClientLoginPage } from "@/pages/ClientLoginPage";
 import { ClientPortalPage } from "@/pages/ClientPortalPage";
 import { CandidateAssessmentPage } from "@/pages/CandidateAssessmentPage";
 import { CandidateInterviewPage } from "@/pages/CandidateInterviewPage";
+import { HireConfidenceDecisionPage } from "@/pages/HireConfidenceDecisionPage";
+import { HrInterviewsPage } from "@/pages/HrInterviewsPage";
 import { InterviewDetailPage } from "@/pages/InterviewDetailPage";
 import { InterviewsPage } from "@/pages/InterviewsPage";
 import { Round2LibraryPage } from "@/pages/Round2LibraryPage";
@@ -247,6 +249,30 @@ export function App() {
                     requiredPermission="interviews.read"
                   >
                     <Round2ReportPage />
+                  </ProtectedPortalRoute>
+                }
+              />
+              <Route
+                path="hr-interviews"
+                element={
+                  <ProtectedPortalRoute
+                    allowedPortals={["staff"]}
+                    loginPath="/login"
+                    requiredPermission="interviews.read"
+                  >
+                    <HrInterviewsPage />
+                  </ProtectedPortalRoute>
+                }
+              />
+              <Route
+                path="hr-interviews/:applicationId"
+                element={
+                  <ProtectedPortalRoute
+                    allowedPortals={["staff"]}
+                    loginPath="/login"
+                    requiredPermission="interviews.read"
+                  >
+                    <HireConfidenceDecisionPage />
                   </ProtectedPortalRoute>
                 }
               />
