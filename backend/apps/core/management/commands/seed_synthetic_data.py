@@ -30,6 +30,7 @@ from apps.hiring.models import ClientOrganization, ClientUser
 from apps.interviews.models import CalendarProvider, InterviewerAvailability
 from apps.jobs.models import Job, JobStatus
 from apps.jobs.services import create_job_with_rounds, ensure_default_sources, transition_job_status
+from apps.offers.services import ensure_default_offer_template
 from apps.rbac.models import UserRole
 from apps.rbac.services import seed_permissions_catalog
 from apps.tenants.models import Company, Notification
@@ -510,6 +511,17 @@ class Command(BaseCommand):
                         user=client_user,
                         defaults={"title": "Client Hiring Sponsor"},
                     )
+
+                hr_or_admin = (
+                    User.objects.filter(
+                        company=company,
+                        portal_type=PortalType.STAFF,
+                        is_active=True,
+                    )
+                    .order_by("created_at")
+                    .first()
+                )
+                ensure_default_offer_template(company, created_by=hr_or_admin)
 
         self.stdout.write(
             self.style.SUCCESS(

@@ -438,6 +438,122 @@ class CandidateTimelineView(APIView):
                 }
             )
 
+        from apps.offers.models import (
+            OfferLetter,
+            OfferStatus,
+            OnboardingDocStatus,
+            OnboardingDocument,
+            OnboardingRecord,
+        )
+
+        for off in OfferLetter.objects.filter(
+            company=candidate.company,
+            candidate=candidate,
+        ).select_related("approved_by", "job"):
+            events.append(
+                {
+                    "timestamp": off.created_at.isoformat(),
+                    "event_type": "offer_created",
+                    "title": f"Offer Drafted: {off.designation}",
+                    "details": f"Job: {off.job.title} · CTC: INR {off.annual_ctc_inr:,}",
+                }
+            )
+            if off.approved_at:
+                events.append(
+                    {
+                        "timestamp": off.approved_at.isoformat(),
+                        "event_type": "offer_approved",
+                        "title": (
+                            f"Offer Approved by "
+                            f"{off.approved_by.full_name if off.approved_by else 'HR Manager'}"
+                        ),
+                        "details": f"Designation: {off.designation}",
+                    }
+                )
+            if off.sent_at:
+                events.append(
+                    {
+                        "timestamp": off.sent_at.isoformat(),
+                        "event_type": "offer_sent",
+                        "title": f"Offer Sent ({off.validity_days}d validity)",
+                        "details": f"Location: {off.work_location} · Joining: {off.joining_date}",
+                    }
+                )
+            if off.accepted_at:
+                events.append(
+                    {
+                        "timestamp": off.accepted_at.isoformat(),
+                        "event_type": "offer_accepted",
+                        "title": "Offer Accepted via Email OTP",
+                        "details": f"IP: {off.accepted_ip or 'recorded'}",
+                    }
+                )
+            elif off.status == OfferStatus.DECLINED and off.responded_at:
+                events.append(
+                    {
+                        "timestamp": off.responded_at.isoformat(),
+                        "event_type": "offer_declined",
+                        "title": "Offer Declined by Candidate",
+                        "details": off.decline_reason or "Declined via OTP",
+                    }
+                )
+            elif off.status == OfferStatus.EXPIRED and off.expires_at:
+                events.append(
+                    {
+                        "timestamp": off.expires_at.isoformat(),
+                        "event_type": "offer_expired",
+                        "title": "Offer Expired",
+                        "details": f"Expired on {off.expires_at.date().isoformat()}",
+                    }
+                )
+
+        for doc in OnboardingDocument.objects.filter(
+            company=candidate.company,
+            candidate=candidate,
+        ):
+            if doc.uploaded_at:
+                events.append(
+                    {
+                        "timestamp": doc.uploaded_at.isoformat(),
+                        "event_type": "onboarding_doc_uploaded",
+                        "title": f"Onboarding Upload: {doc.get_doc_type_display()}",
+                        "details": doc.original_filename or "Document uploaded",
+                    }
+                )
+            if doc.verified_at:
+                events.append(
+                    {
+                        "timestamp": doc.verified_at.isoformat(),
+                        "event_type": (
+                            "onboarding_doc_verified"
+                            if doc.status == OnboardingDocStatus.VERIFIED
+                            else "onboarding_doc_rejected"
+                        ),
+                        "title": (
+                            f"Onboarding {doc.get_status_display()}: "
+                            f"{doc.get_doc_type_display()}"
+                        ),
+                        "details": doc.verification_reason or doc.original_filename or "",
+                    }
+                )
+
+        for rec in OnboardingRecord.objects.filter(
+            company=candidate.company,
+            candidate=candidate,
+        ):
+            if rec.joining_status in {
+                OnboardingRecord.JoiningStatus.JOINED,
+                OnboardingRecord.JoiningStatus.NOT_JOINED,
+            }:
+                events.append(
+                    {
+                        "timestamp": (rec.joined_at or rec.updated_at).isoformat(),
+                        "event_type": f"joining_{rec.joining_status}",
+                        "title": f"Joining Status: {rec.get_joining_status_display()}",
+                        "details": rec.notes or f"Expected joining: {rec.expected_joining_date}",
+                    }
+                )
+
         audit_rows = AuditLog.objects.filter(
             company=candidate.company,
             target_id__in=[str(candidate.id), *app_ids],

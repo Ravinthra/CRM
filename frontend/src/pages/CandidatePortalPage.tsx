@@ -9,6 +9,8 @@ import {
   fetchCandidateAptitudeAttemptsApi,
   fetchCandidateAssessmentsApi,
   fetchCandidateInterviewsApi,
+  fetchCandidateOffersApi,
+  fetchCandidateOnboardingApi,
   fetchCandidatePortalApplicationsApi,
   fetchCandidatePortalSummaryApi,
   submitCandidateConsentApi,
@@ -16,6 +18,8 @@ import {
   type AssessmentAttemptCandidateRecord,
   type CandidateAttemptRecord,
   type InterviewCandidateRecord,
+  type OfferLetterCandidateRecord,
+  type OnboardingRecordItem,
   type PortalSummaryResponse,
 } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
@@ -28,22 +32,28 @@ export function CandidatePortalPage() {
   const [attempts, setAttempts] = useState<CandidateAttemptRecord[]>([]);
   const [interviews, setInterviews] = useState<InterviewCandidateRecord[]>([]);
   const [round2Assessments, setRound2Assessments] = useState<AssessmentAttemptCandidateRecord[]>([]);
+  const [offers, setOffers] = useState<OfferLetterCandidateRecord[]>([]);
+  const [onboardingList, setOnboardingList] = useState<OnboardingRecordItem[]>([]);
   const [error, setError] = useState<string | null>(null);
 
   const loadData = useCallback(async () => {
     try {
-      const [sumData, appsData, attData, ivData, r2Data] = await Promise.all([
+      const [sumData, appsData, attData, ivData, r2Data, offData, onbData] = await Promise.all([
         fetchCandidatePortalSummaryApi(),
         fetchCandidatePortalApplicationsApi(),
         fetchCandidateAptitudeAttemptsApi(),
         fetchCandidateInterviewsApi().catch(() => ({ interviews: [], available_slots: [] })),
         fetchCandidateAssessmentsApi().catch(() => []),
+        fetchCandidateOffersApi().catch(() => []),
+        fetchCandidateOnboardingApi().catch(() => []),
       ]);
       setSummary(sumData);
       setApplications(appsData);
       setAttempts(attData);
       setInterviews(ivData.interviews);
       setRound2Assessments(r2Data);
+      setOffers(offData);
+      setOnboardingList(onbData);
     } catch {
       setError("Unable to load Candidate Portal.");
     }
@@ -280,6 +290,52 @@ export function CandidatePortalPage() {
                       </Button>
                     </div>
                   ))
+                )}
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <CardTitle>
+                      My Offers &amp; Onboarding ({offers.length})
+                    </CardTitle>
+                    <CardDescription>
+                      Review official offer letters, accept/decline via Email OTP, and upload 7
+                      onboarding documents.
+                    </CardDescription>
+                  </div>
+                  <Button size="sm" asChild>
+                    <Link to="/candidate/offers">Open Offers &amp; Onboarding</Link>
+                  </Button>
+                </div>
+              </CardHeader>
+              <CardContent className="space-y-2 text-xs">
+                {offers.length === 0 ? (
+                  <p className="text-ink-muted">No offer letters released yet.</p>
+                ) : (
+                  offers.map((off) => (
+                    <div
+                      key={off.id}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-canvas p-3"
+                    >
+                      <div>
+                        <p className="font-semibold text-ink">{off.designation}</p>
+                        <p className="text-ink-secondary">
+                          {off.job_title} · Joining {off.joining_date} · Valid {off.validity_days}d
+                        </p>
+                      </div>
+                      <Badge variant={off.status === "accepted" ? "success" : "primary"}>
+                        {off.status}
+                      </Badge>
+                    </div>
+                  ))
+                )}
+                {onboardingList.length > 0 && (
+                  <p className="text-ink-secondary">
+                    Onboarding Trackers: {onboardingList.length} active checklist(s)
+                  </p>
                 )}
               </CardContent>
             </Card>

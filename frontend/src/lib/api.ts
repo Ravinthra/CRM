@@ -2855,5 +2855,342 @@ export async function submitHrFinalDecisionApi(
   return res.data;
 }
 
+// ---------------- Phase 9: M7 Offers, Email OTP Acceptance & 7-Doc Onboarding ----------------
+
+export type OfferStatusValue =
+  | "draft"
+  | "pending_approval"
+  | "approved"
+  | "sent"
+  | "accepted"
+  | "declined"
+  | "expired";
+
+export type OnboardingDocStatusValue = "pending_upload" | "uploaded" | "verified" | "rejected";
+export type JoiningStatusValue = "pending" | "reminder_sent" | "joined" | "not_joined";
+
+export interface OfferTemplateRecord {
+  id: string;
+  name: string;
+  designation: string;
+  html_body: string;
+  terms_and_conditions: string;
+  default_probation_months: number;
+  is_default: boolean;
+  is_active: boolean;
+  created_by_name: string;
+  created_at: string;
+}
+
+export interface OfferLetterStaffRecord {
+  id: string;
+  application_id: string;
+  application_status: string;
+  candidate_id: string;
+  candidate_name: string;
+  candidate_email: string;
+  job_id: string;
+  job_title: string;
+  template_id: string | null;
+  status: OfferStatusValue;
+  designation: string;
+  work_location: string;
+  joining_date: string;
+  probation_months: number;
+  validity_days: number;
+  expires_at: string | null;
+  annual_ctc_inr: number;
+  ctc_breakup: Record<string, number>;
+  terms_and_conditions: string;
+  rendered_html: string;
+  pdf_render_mode: string;
+  has_pdf: boolean;
+  created_by_name: string;
+  approved_by_name: string;
+  approved_at: string | null;
+  sent_at: string | null;
+  day5_reminder_sent_at: string | null;
+  responded_at: string | null;
+  accepted_at: string | null;
+  accepted_ip: string | null;
+  decline_reason: string;
+  created_at: string;
+}
+
+export interface OfferLetterCandidateRecord {
+  id: string;
+  company_name: string;
+  application_id: string;
+  job_title: string;
+  status: OfferStatusValue;
+  designation: string;
+  work_location: string;
+  joining_date: string;
+  probation_months: number;
+  validity_days: number;
+  expires_at: string | null;
+  annual_ctc_inr: number;
+  ctc_breakup: Record<string, number>;
+  terms_and_conditions: string;
+  rendered_html: string;
+  has_pdf: boolean;
+  sent_at: string | null;
+  responded_at: string | null;
+  accepted_at: string | null;
+  decline_reason: string;
+  created_at: string;
+}
+
+export interface OfferClientSummaryRecord {
+  id: string;
+  application_id: string;
+  candidate_name: string;
+  job_title: string;
+  designation: string;
+  joining_date: string;
+  status: OfferStatusValue;
+  joining_status: JoiningStatusValue | null;
+  sent_at: string | null;
+  responded_at: string | null;
+  created_at: string;
+}
+
+export interface NextBestCandidateRecord {
+  application_id: string;
+  candidate_id: string;
+  candidate_name: string;
+  status: string;
+  score: number;
+  reason: string;
+}
+
+export interface OnboardingDocumentRecord {
+  id: string;
+  offer_id: string;
+  application_id: string;
+  doc_type: string;
+  doc_type_label: string;
+  original_filename: string;
+  content_type: string;
+  size_bytes: number;
+  storage_mode: string;
+  masked_reference: string;
+  status: OnboardingDocStatusValue;
+  verification_reason: string;
+  verified_by_name: string;
+  verified_at: string | null;
+  uploaded_at: string | null;
+  reupload_count: number;
+  has_file: boolean;
+}
+
+export interface OnboardingRecordItem {
+  id: string;
+  application_id: string;
+  application_status: string;
+  candidate_id: string;
+  candidate_name: string;
+  candidate_email: string;
+  job_id: string;
+  job_title: string;
+  offer_id: string;
+  designation: string;
+  expected_joining_date: string;
+  joining_status: JoiningStatusValue;
+  reminder_count: number;
+  last_reminder_at: string | null;
+  joined_at: string | null;
+  notes: string;
+  confirmed_by_name: string;
+  next_best_candidate_id: string | null;
+  documents: OnboardingDocumentRecord[];
+  created_at: string;
+}
+
+export async function fetchOfferTemplatesApi(): Promise<OfferTemplateRecord[]> {
+  const res = await apiClient.get<OfferTemplateRecord[]>("/api/v1/offers/templates/");
+  return res.data;
+}
+
+export async function createOfferTemplateApi(payload: {
+  name: string;
+  designation?: string;
+  html_body: string;
+  terms_and_conditions: string;
+  default_probation_months?: number;
+  is_default?: boolean;
+}): Promise<OfferTemplateRecord> {
+  const res = await apiClient.post<OfferTemplateRecord>("/api/v1/offers/templates/", payload);
+  return res.data;
+}
+
+export async function fetchOffersApi(): Promise<OfferLetterStaffRecord[]> {
+  const res = await apiClient.get<OfferLetterStaffRecord[]>("/api/v1/offers/");
+  return res.data;
+}
+
+export async function createOfferDraftApi(payload: {
+  application_id: string;
+  template_id?: string | null;
+  designation: string;
+  work_location: string;
+  joining_date: string;
+  annual_ctc_inr: number;
+  ctc_breakup?: Record<string, number>;
+  probation_months?: number;
+  validity_days?: number;
+  terms_and_conditions?: string;
+}): Promise<OfferLetterStaffRecord> {
+  const res = await apiClient.post<OfferLetterStaffRecord>("/api/v1/offers/", payload);
+  return res.data;
+}
+
+export async function updateOfferDraftApi(
+  offerId: string,
+  payload: Partial<{
+    designation: string;
+    work_location: string;
+    joining_date: string;
+    annual_ctc_inr: number;
+    ctc_breakup: Record<string, number>;
+    probation_months: number;
+    validity_days: number;
+    terms_and_conditions: string;
+  }>
+): Promise<OfferLetterStaffRecord> {
+  const res = await apiClient.patch<OfferLetterStaffRecord>(`/api/v1/offers/${offerId}/`, payload);
+  return res.data;
+}
+
+export async function submitOfferForApprovalApi(offerId: string): Promise<OfferLetterStaffRecord> {
+  const res = await apiClient.post<OfferLetterStaffRecord>(`/api/v1/offers/${offerId}/submit/`, {});
+  return res.data;
+}
+
+export async function approveOfferApi(
+  offerId: string,
+  sendImmediately = true
+): Promise<OfferLetterStaffRecord> {
+  const res = await apiClient.post<OfferLetterStaffRecord>(`/api/v1/offers/${offerId}/approve/`, {
+    send_immediately: sendImmediately,
+  });
+  return res.data;
+}
+
+export async function sendApprovedOfferApi(offerId: string): Promise<OfferLetterStaffRecord> {
+  const res = await apiClient.post<OfferLetterStaffRecord>(`/api/v1/offers/${offerId}/send/`, {});
+  return res.data;
+}
+
+export async function downloadOfferPdfApi(offerId: string): Promise<Blob> {
+  const res = await apiClient.get(`/api/v1/offers/${offerId}/pdf/`, { responseType: "blob" });
+  return res.data as Blob;
+}
+
+export async function runOfferExpirySweepApi(): Promise<{
+  reminded_count: number;
+  expired_count: number;
+}> {
+  const res = await apiClient.post("/api/v1/offers/run-expiry-sweep/", {});
+  return res.data;
+}
+
+export async function fetchNextBestCandidatesApi(
+  jobId: string,
+  excludeCandidateId?: string
+): Promise<{ job_id: string; suggestions: NextBestCandidateRecord[] }> {
+  const res = await apiClient.get(`/api/v1/offers/next-candidates/${jobId}/`, {
+    params: excludeCandidateId ? { exclude_candidate_id: excludeCandidateId } : undefined,
+  });
+  return res.data;
+}
+
+export async function fetchOnboardingQueueApi(): Promise<OnboardingRecordItem[]> {
+  const res = await apiClient.get<OnboardingRecordItem[]>("/api/v1/onboarding/");
+  return res.data;
+}
+
+export async function sendJoiningRemindersApi(): Promise<{ reminded_count: number }> {
+  const res = await apiClient.post("/api/v1/onboarding/send-reminders/", {});
+  return res.data;
+}
+
+export async function downloadOnboardingDocApi(docId: string): Promise<Blob> {
+  const res = await apiClient.get(`/api/v1/onboarding/documents/${docId}/download/`, {
+    responseType: "blob",
+  });
+  return res.data as Blob;
+}
+
+export async function reviewOnboardingDocApi(
+  docId: string,
+  payload: { decision: "verified" | "rejected"; reason?: string }
+): Promise<OnboardingDocumentRecord> {
+  const res = await apiClient.post<OnboardingDocumentRecord>(
+    `/api/v1/onboarding/documents/${docId}/review/`,
+    payload
+  );
+  return res.data;
+}
+
+export async function confirmJoiningApi(
+  onboardingId: string,
+  payload: { joining_status: "joined" | "not_joined"; notes?: string }
+): Promise<{ onboarding: OnboardingRecordItem; next_candidates: NextBestCandidateRecord[] }> {
+  const res = await apiClient.post(`/api/v1/onboarding/${onboardingId}/joining/`, payload);
+  return res.data;
+}
+
+export async function fetchClientOffersApi(): Promise<OfferClientSummaryRecord[]> {
+  const res = await apiClient.get<OfferClientSummaryRecord[]>("/api/v1/client/offers/");
+  return res.data;
+}
+
+export async function fetchCandidateOffersApi(): Promise<OfferLetterCandidateRecord[]> {
+  const res = await apiClient.get<OfferLetterCandidateRecord[]>("/api/v1/candidate/offers/");
+  return res.data;
+}
+
+export async function downloadCandidateOfferPdfApi(offerId: string): Promise<Blob> {
+  const res = await apiClient.get(`/api/v1/candidate/offers/${offerId}/pdf/`, {
+    responseType: "blob",
+  });
+  return res.data as Blob;
+}
+
+export async function requestCandidateOfferOtpApi(
+  offerId: string,
+  actionIntended: "accept" | "decline"
+): Promise<{ detail: string; expires_at: string }> {
+  const res = await apiClient.post(`/api/v1/candidate/offers/${offerId}/otp/request/`, {
+    action_intended: actionIntended,
+  });
+  return res.data;
+}
+
+export async function respondCandidateOfferApi(
+  offerId: string,
+  payload: { action: "accept" | "decline"; otp: string; decline_reason?: string }
+): Promise<{ offer: OfferLetterCandidateRecord; next_candidates_count: number }> {
+  const res = await apiClient.post(`/api/v1/candidate/offers/${offerId}/respond/`, payload);
+  return res.data;
+}
+
+export async function fetchCandidateOnboardingApi(): Promise<OnboardingRecordItem[]> {
+  const res = await apiClient.get<OnboardingRecordItem[]>("/api/v1/candidate/onboarding/");
+  return res.data;
+}
+
+export async function uploadCandidateOnboardingDocApi(
+  docId: string,
+  formData: FormData
+): Promise<OnboardingDocumentRecord> {
+  const res = await apiClient.post<OnboardingDocumentRecord>(
+    `/api/v1/candidate/onboarding/documents/${docId}/upload/`,
+    formData
+  );
+  return res.data;
+}
+
 
 

@@ -24,6 +24,9 @@ import { HireConfidenceDecisionPage } from "@/pages/HireConfidenceDecisionPage";
 import { HrInterviewsPage } from "@/pages/HrInterviewsPage";
 import { InterviewDetailPage } from "@/pages/InterviewDetailPage";
 import { InterviewsPage } from "@/pages/InterviewsPage";
+import { CandidateOfferPage } from "@/pages/CandidateOfferPage";
+import { OffersPage } from "@/pages/OffersPage";
+import { OnboardingPage } from "@/pages/OnboardingPage";
 import { Round2LibraryPage } from "@/pages/Round2LibraryPage";
 import { Round2ReportPage } from "@/pages/Round2ReportPage";
 import { JobDetailPage } from "@/pages/JobDetailPage";
@@ -277,6 +280,30 @@ export function App() {
                 }
               />
               <Route
+                path="offers"
+                element={
+                  <ProtectedPortalRoute
+                    allowedPortals={["staff"]}
+                    loginPath="/login"
+                    requiredPermission={["offers.read", "offers.create"]}
+                  >
+                    <OffersPage />
+                  </ProtectedPortalRoute>
+                }
+              />
+              <Route
+                path="onboarding"
+                element={
+                  <ProtectedPortalRoute
+                    allowedPortals={["staff"]}
+                    loginPath="/login"
+                    requiredPermission="onboarding.read"
+                  >
+                    <OnboardingPage />
+                  </ProtectedPortalRoute>
+                }
+              />
+              <Route
                 path="users"
                 element={
                   <ProtectedPortalRoute
@@ -378,6 +405,14 @@ export function App() {
               element={
                 <ProtectedPortalRoute allowedPortals={["candidate"]} loginPath="/candidate/login">
                   <CandidateAssessmentPage />
+                </ProtectedPortalRoute>
+              }
+            />
+            <Route
+              path="/candidate/offers"
+              element={
+                <ProtectedPortalRoute allowedPortals={["candidate"]} loginPath="/candidate/login">
+                  <CandidateOfferPage />
                 </ProtectedPortalRoute>
               }
             />

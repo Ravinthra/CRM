@@ -13,6 +13,7 @@ import {
   createClientPortalJobRequestApi,
   fetchClientPortalJobRequestsApi,
   fetchClientPortalJobsApi,
+  fetchClientOffersApi,
   fetchClientPortalSummaryApi,
   fetchClientSharedCandidateDetailApi,
   fetchClientSharedCandidatesApi,
@@ -21,6 +22,7 @@ import {
   type ApplicationFullHistoryResponse,
   type ClientJobRequestRecord,
   type JobRecord,
+  type OfferClientSummaryRecord,
   type PortalSummaryResponse,
   type SharedCandidateRecordItem,
 } from "@/lib/api";
@@ -35,6 +37,7 @@ export function ClientPortalPage() {
   const [agencyJobs, setAgencyJobs] = useState<JobRecord[]>([]);
   const [jobRequests, setJobRequests] = useState<ClientJobRequestRecord[]>([]);
   const [sharedCandidates, setSharedCandidates] = useState<SharedCandidateRecordItem[]>([]);
+  const [clientOffers, setClientOffers] = useState<OfferClientSummaryRecord[]>([]);
   const [selectedShareId, setSelectedShareId] = useState<string>("");
   const [selectedDetail, setSelectedDetail] = useState<{
     share: SharedCandidateRecordItem;
@@ -65,17 +68,19 @@ export function ClientPortalPage() {
   const loadData = useCallback(async () => {
     const epoch = ++epochRef.current;
     try {
-      const [sumData, jobsData, reqData, sharesData] = await Promise.all([
+      const [sumData, jobsData, reqData, sharesData, offersData] = await Promise.all([
         fetchClientPortalSummaryApi(),
         fetchClientPortalJobsApi(),
         fetchClientPortalJobRequestsApi(),
         fetchClientSharedCandidatesApi(),
+        fetchClientOffersApi().catch(() => [] as OfferClientSummaryRecord[]),
       ]);
       if (epoch !== epochRef.current) return;
       setSummary(sumData);
       setAgencyJobs(jobsData);
       setJobRequests(reqData);
       setSharedCandidates(sharesData);
+      setClientOffers(offersData);
       if (sharesData.length > 0) {
         setSelectedShareId((prev) => prev || sharesData[0].id);
       }
@@ -668,6 +673,47 @@ export function ClientPortalPage() {
                 </div>
               )}
             </div>
+          </CardContent>
+        </Card>
+
+        {/* Section 3: Agency Offers & Joining Status (Read-Only) */}
+        <Card>
+          <CardHeader>
+            <CardTitle>Agency Offers &amp; Joining Updates ({clientOffers.length})</CardTitle>
+            <CardDescription>
+              Read-only offer acceptance and joining progress for your agency job requisitions.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-2 text-xs">
+            {clientOffers.length === 0 ? (
+              <p className="text-ink-muted">No agency offers released yet.</p>
+            ) : (
+              clientOffers.map((off) => (
+                <div
+                  key={off.id}
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-canvas px-3 py-2"
+                >
+                  <div>
+                    <p className="font-semibold text-ink">
+                      {off.candidate_name} — {off.designation}
+                    </p>
+                    <p className="text-ink-secondary">
+                      {off.job_title} · Expected Joining: {off.joining_date}
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Badge variant={off.status === "accepted" ? "success" : "primary"}>
+                      Offer: {off.status}
+                    </Badge>
+                    {off.joining_status && (
+                      <Badge variant={off.joining_status === "joined" ? "success" : "neutral"}>
+                        Joining: {off.joining_status}
+                      </Badge>
+                    )}
+                  </div>
+                </div>
+              ))
+            )}
           </CardContent>
         </Card>
       </main>

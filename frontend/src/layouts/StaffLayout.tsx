@@ -15,7 +15,7 @@ interface NavItem {
   to: string;
   label: string;
   icon: string;
-  permission?: string;
+  permission?: string | string[];
   end?: boolean;
 }
 
@@ -74,6 +74,18 @@ const NAV_ITEMS: NavItem[] = [
     label: "HR & Client Decisions",
     icon: "bi-person-check",
     permission: "interviews.read",
+  },
+  {
+    to: "/app/offers",
+    label: "Offers",
+    icon: "bi-file-earmark-check",
+    permission: ["offers.read", "offers.create"],
+  },
+  {
+    to: "/app/onboarding",
+    label: "Onboarding",
+    icon: "bi-clipboard2-check",
+    permission: "onboarding.read",
   },
   {
     to: "/app/chatbot",
@@ -149,9 +161,12 @@ export function StaffLayout() {
     navigate("/login");
   };
 
-  const visibleNav = NAV_ITEMS.filter(
-    (item) => !item.permission || hasPermission(item.permission)
-  );
+  const visibleNav = NAV_ITEMS.filter((item) => {
+    if (!item.permission) return true;
+    return Array.isArray(item.permission)
+      ? item.permission.some((code) => hasPermission(code))
+      : hasPermission(item.permission);
+  });
 
   return (
     <div className="min-h-screen bg-canvas text-ink">

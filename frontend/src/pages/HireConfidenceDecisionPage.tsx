@@ -460,9 +460,18 @@ export function HireConfidenceDecisionPage() {
                     placeholder="Clear justification for Selected / Rejected / On hold recorded in audit trail..."
                   />
                 </div>
-                <Button type="submit" disabled={savingDecision}>
-                  {savingDecision ? "Saving HR Decision..." : "Save HR Decision"}
-                </Button>
+                <div className="flex flex-wrap gap-2">
+                  <Button type="submit" disabled={savingDecision}>
+                    {savingDecision ? "Saving HR Decision..." : "Save HR Decision"}
+                  </Button>
+                  {history.application.status === "selected" && (
+                    <Button size="sm" variant="outline" asChild>
+                      <Link to={`/app/offers?application_id=${applicationId}`}>
+                        Draft Offer Letter
+                      </Link>
+                    </Button>
+                  )}
+                </div>
               </form>
             )}
           </CardContent>
