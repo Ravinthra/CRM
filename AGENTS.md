@@ -5,7 +5,7 @@
 ## 1. Sources of truth and conflict resolution
 
 Read these sources before changing code:
-1. The latest user-supplied `Recruitment_Staffing_CRM_Requirements(3).docx` (15 pages, Version 1.0, 27 Nov 2026). Treat it as the current approved requirements.
+1. The latest user-supplied `Recruitment_Staffing_CRM_Requirements.docx` (15 pages, Version 1.0, 27 Nov 2026). Treat it as the current approved requirements.
 2. Current repository code, migrations, tests, CI workflows, infrastructure, docs and Git history.
 3. Previous `AGENTS.md`, `ANTIGRAVITY_MASTER_PROMPT.md`, and prior brief only to understand implementation history—not as authoritative wherever they conflict with the updated brief.
 4. Latest audit report(s), including GitHub PR reviews and security/code review comments.

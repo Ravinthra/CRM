@@ -3,7 +3,7 @@
 **Agent:** Gemini 4 Hydrogen in Antigravity  
 **Repository:** `Ravinthra/CRM`  
 **Mode:** Existing-system migration, audit remediation, gap-driven implementation  
-**Authoritative requirements:** Latest uploaded `Recruitment_Staffing_CRM_Requirements(3).docx` (15 pages, Version 1.0, 27 Nov 2026)  
+**Authoritative requirements:** Latest uploaded `Recruitment_Staffing_CRM_Requirements.docx` (15 pages, Version 1.0, 27 Nov 2026)  
 **Persistent policy:** Read and obey repository-root `AGENTS.md`.
 
 ---
