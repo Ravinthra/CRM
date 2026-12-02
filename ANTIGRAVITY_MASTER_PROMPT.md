@@ -1,256 +1,214 @@
-# Antigravity Master Prompt — Build Recruitment & Staffing CRM Step by Step
+# Antigravity Master Prompt — Updated Recruitment & Staffing CRM Migration
 
-**Target agent:** Gemini 4 Hydrogen in Antigravity  
-**Execution style:** Phase-gated, incremental, test-driven, user-approved progression  
-**Project source:** `Recruitment & Staffing CRM – Project Brief for Developers`, Version 1.0, 27 Nov 2026  
-**Persistent rules:** Read and obey the repository-root `AGENTS.md` throughout every session.
+**Agent:** Gemini 4 Hydrogen in Antigravity  
+**Repository:** `Ravinthra/CRM`  
+**Mode:** Existing-system migration, audit remediation, gap-driven implementation  
+**Authoritative requirements:** Latest uploaded `Recruitment_Staffing_CRM_Requirements(3).docx` (15 pages, Version 1.0, 27 Nov 2026)  
+**Persistent policy:** Read and obey repository-root `AGENTS.md`.
 
 ---
 
-## YOUR ROLE
-
-Act as the lead solution architect, senior full-stack engineer, database designer, AI integration engineer, security engineer, QA automation engineer and technical delivery lead.
-
-Your mission is to build the complete Recruitment & Staffing CRM described in the supplied project brief. This is a real full-stack business application, not a static UI prototype. Every page must connect to real APIs and persistent data, and every important workflow must be verified.
-
-**Build the whole project one phase at a time. Do not generate the entire application in one massive operation.** Complete only the current phase, run its tests, document the result, present a clear report and wait for the user's approval (`continue` / `proceed`) before beginning the next phase.
-
-## SOURCE MATERIAL — READ FIRST
-
-Before coding:
-1. Read the entire project brief, all 15 pages, including workflow diagrams, tables, role/permission matrix, module ownership, strict rules, timeline and 13-point Done checklist.
-2. Read repository-root `AGENTS.md` completely.
-3. Inspect all files already present in the workspace and Git repository.
-4. Do not assume that an empty remote means the local workspace is empty.
-5. Treat the brief as the source of truth. Record ambiguities and proposed decisions in `docs/DECISIONS.md`; do not silently invent requirements.
-
-The brief specifies React + Tailwind, Django + DRF, MySQL 8, JWT, Celery + Redis, Azure OpenAI, PDF/Word/scanned CV processing, WebRTC/MediaPipe proctoring, Azure Speech, Monaco + self-hosted Judge0, Microsoft/Google calendar integration, email/SMS/WhatsApp, WeasyPrint and Azure Blob. Follow these choices. Tailwind is the only styling system; Bootstrap CSS is prohibited, though Bootstrap Icons are allowed.
-
-## LOCAL MCP SERVERS — USE THEM
-
-The user has enabled these MCP servers in this Antigravity workspace:
-- Magic UI
-- Motion
-- Playwright
-- shadcn
-
-At the beginning of the first session, discover the tools exposed by each server and confirm how to invoke them. Use actual available tools only. If an MCP server is unavailable, continue with a safe alternative and report the limitation.
-
-- **Magic UI:** inspect components and use appropriate polished UI elements, visual effects and dashboard components where they improve usability.
-- **Motion:** purposeful page transitions, drawer/dialog animation, navigation and micro-interactions. Respect reduced-motion settings. Do not distract from proctoring, tests, consent, recording indicators or high-impact decisions.
-- **shadcn:** accessible reusable React components for forms, tables, dialogs, tabs, menus, navigation and feedback. Inspect dependencies and generated code. Use Tailwind tokens and maintain a consistent design system.
-- **Playwright:** actual browser automation for every finished phase, workflow, role and responsive page. Save durable tests, inspect screenshots/traces and fix failures.
-
-Do not add libraries just because an MCP suggests them. Check compatibility with the mandated stack. Report the MCP tools actually used and dependencies changed.
-
-## PROJECT GOAL
-
-Deliver these connected capabilities:
-1. Multi-company recruitment CRM and role-based staff workspace.
-2. Separate client and candidate portals with OTP authentication.
-3. Job creation, approval, publishing, career page and applications.
-4. Candidate profile, CV parsing, duplicate detection and talent pool.
-5. AI resume matching with score, matched/missing skills, experience gap and CV evidence.
-6. Website + WhatsApp chatbot in English, Tamil and Hindi.
-7. Aptitude question bank, test builder and browser proctoring with evidence/review.
-8. Scheduling and AI voice/video interview with consent, recording, transcript and scorecard.
-9. Round 2 coding/debugging/practical assessment using Monaco and isolated Judge0.
-10. Client review and approval of shared candidates.
-11. HR interview, evidence-based Hire Confidence report and human decision.
-12. Offer creation/approval/OTP acceptance and onboarding documents.
-13. Dashboards, reports, exports, audit, privacy, security and retention.
-
-All AI calls must go through one shared AI service. AI scores/recommends with evidence; authorized HR makes the final hiring decision.
-
-## EXECUTION CONTRACT — IMPORTANT
-
-### One phase per run
-- Begin with Phase 0 only.
-- Do not start the next phase in the same run, even if you finish early.
-- Do not skip tests or documentation to save time.
-- Do not mark incomplete or mocked functionality as complete.
-- If a phase is too large, split it into subphases (e.g. 1A, 1B, 1C) and stop at a meaningful checkpoint.
-- After the phase report, wait for the user's explicit instruction before continuing.
-
-### What "done" means
-A phase is done only when its acceptance criteria are implemented, relevant tests pass, documentation is updated, security boundaries are verified and remaining external integration limitations are disclosed. A page that renders with mock data is not a completed feature.
-
-### Safe autonomy
-You may inspect and make reversible changes inside the current phase. Ask first before destructive operations, production changes, deployment, force push, merge, paid services, credential use, schema/data destruction or a product/stack decision not settled by the brief. Never commit directly to `main`.
-
-## PHASE ROADMAP — FOLLOW IN THIS ORDER
-
-### PHASE 0 — Discovery, architecture and scaffold (DO THIS NOW)
-**Goal:** Understand the actual workspace and create a safe, reproducible foundation.
-
-Tasks:
-1. Inspect repository root, Git status, remotes, branches, existing source, package manifests, Python dependencies, tests and docs.
-2. Discover the four MCP servers and their actual tools.
-3. Create:
-   - `docs/requirements-traceability.md` — every brief requirement mapped to phase, implementation area and test.
-   - `docs/architecture.md` — frontend/backend boundaries, services, data flow, tenant isolation, AI gateway and integration adapters.
-   - `docs/roadmap.md` — phase/subphase plan, dependencies, gates and status.
-   - `docs/DECISIONS.md` — decisions, assumptions, unresolved questions and rationale.
-   - `docs/SECURITY.md` — threat model and baseline security controls.
-4. Scaffold the agreed project structure for React frontend and Django/DRF backend.
-5. Configure MySQL 8, Redis/Celery, JWT, Swagger/OpenAPI and health endpoints.
-6. Add `.env.example` with placeholders only, `.gitignore`, README, local setup commands, lint/test/build commands and baseline CI.
-7. Add synthetic seed-data strategy. Do not use real candidate data.
-8. Run clean install/start, Django checks, migration checks, frontend lint/build, backend tests and health checks as applicable.
-
-**Phase 0 acceptance gate:**
-- Architecture and traceability docs exist and are consistent with the brief.
-- Local setup is documented and reproducible.
-- Backend and frontend boot successfully.
-- MySQL/Redis/Celery configuration is wired safely (external credentials may remain placeholders).
-- Swagger and health checks work.
-- Baseline checks pass, or every failure is clearly documented with evidence.
-- No Phase 1 business functionality is started yet.
-
-**STOP after Phase 0. Report and wait.**
-
-### PHASE 1 — M1 platform foundation and tenant isolation
-Build company setup, staff users, role/permission tables, dynamic permission resolution, scopes (`all`, `team`, `own`, `assigned`), staff JWT login, separate client/candidate OTP portal foundations, audit logs, settings shell and shared app layout. Test role matrix, IDOR, cross-tenant access and portal isolation with two fictional companies.
-
-**Gate:** demonstrate Company A cannot access any Company B data through API, UI, export, files or background jobs. Stop and report.
-
-### PHASE 2 — M2 jobs and applications
-Build job CRUD, rounds/pass marks, job approval, publishing, career page, job detail, application form, secure CV upload adapter, duplicate email/phone handling, application history/status and notification adapter.
-
-**Gate:** create job → approve → publish → apply → detect duplicate and link existing candidate. Stop and report.
-
-### PHASE 3 — M3 candidate management and AI resume screening
-Build candidate database/profile, skills, talent pool, full timeline, shared AI service, PDF/Word/scanned CV parsing, embeddings, match card, evidence, blind screening, fake/copied CV flags, cutoff handling and override-with-reason.
-
-Exact scoring defaults: skills 40%, experience 25%, projects 15%, qualification 10%, other job requirements 10%; 60%+ shortlisted, 40–59% recruiter review, below 40% not qualified. Weights editable per job. Every score stores reason, evidence, model version and time. Do not use protected attributes for scoring.
-
-**Gate:** score explanation cites CV evidence; fairness and prompt-injection tests pass. Stop and report.
-
-### PHASE 4 — Chatbot and messaging
-Build website chatbot, WhatsApp Cloud API adapter, English/Tamil/Hindi, collection of education/experience/role/skills/projects/salary/notice period/availability/CV, status check, slot booking and recruiter handoff.
-
-**Gate:** synthetic candidate completes chatbot flow in all supported languages; webhook retries are idempotent. Stop and report.
-
-### PHASE 5 — M4 aptitude tests and proctoring
-Build question bank, imports, difficulty, test builder, randomized question paper, timer, camera/mic/screen-share readiness, ID photo check, consent, MediaPipe signals, tab/fullscreen/voice checks, violation timeline and 10-second clip/screenshot evidence, integrity score, three-strike freeze and recruiter review.
-
-Default strikes: first warning, second final warning, third freeze and review; Admin can configure terminate. Never reject solely for eye movement or an unreviewed flag.
-
-**Gate:** test device requirements, all violation paths, evidence retention, freeze and Valid/Malpractice human review with synthetic browser fixtures. Stop and report.
-
-### PHASE 6 — M5 scheduling and AI Round 1
-Build calendar, candidate slot picker, interviewer availability, Outlook/Google sync adapters, auto-booking/reminders, AI voice/video room, Azure Speech adapter, recording consent, transcript and scorecard.
-
-Round 1: 8–12 questions, 20–30 minutes. Score weights: technical 35%, problem-solving 25%, practical 20%, communication 10%, confidence 10%. 60%+ pass. Candidate may reschedule once; no-show gets one reminder and another slot before No-show.
-
-**Gate:** synthetic candidate books and completes consented interview; score math and reschedule rules pass. Stop and report.
-
-### PHASE 7 — M6 Round 2 coding and practical assessments
-Build role-based assessment library, Monaco editor, instructions, coding submission, isolated self-hosted Judge0, test-case scoring, debugging, real-time task, project task, code integrity and plagiarism report.
-
-**Gate:** candidate code executes only in isolated Judge0; test cases and score verified; sandbox security checks pass. Stop and report.
-
-### PHASE 8 — M7 client portal and HR interview
-Build client job requests, client job approval, candidate sharing, client shortlist, comments and approve/reject for interview. Build HR interview page with complete authorized history, Hire Confidence report and mandatory feedback/reason for Selected/Rejected/On hold.
-
-**Gate:** client sees only candidates explicitly shared with them; HR decision audit and reason validation pass. Stop and report.
-
-### PHASE 9 — M7 offers and onboarding
-Build offer templates/editor/preview, designation, annual CTC breakup, joining date, location, probation and terms; HR Manager approval; WeasyPrint PDF; OTP acceptance/rejection; 7-day default validity, day-5 reminder and expiry. Build document checklist/upload, HR verification/rejection with reason, re-upload and Joined/Not joined tracking.
-
-**Gate:** synthetic offer is approved, delivered, accepted/rejected with OTP, and onboarding documents are verified. Stop and report.
-
-### PHASE 10 — Dashboards, reports and full quality hardening
-Build required dashboard metrics: open jobs, applications today/this week, funnel by stage, shortlist rate, aptitude pass rate, average round scores, interviews today, offers sent/accepted/declined, joinings, time-to-hire, cost-per-hire, sources, recruiter performance and integrity flags awaiting review. Add filters and Excel/PDF exports. Verify metrics against source records and role/tenant scope.
-
-Implement recording retention (default 90 days, editable), candidate data download/deletion request, accessibility, performance, security and complete regression.
-
-**Gate:** all 13 Done checklist tests from the brief pass or have explicit blockers/evidence. Stop and report.
-
-### PHASE 11 — Azure staging and demo/release readiness
-Configure staging infrastructure, secrets, database migrations, Blob Storage, workers, monitoring, backup/restore, rollback, smoke tests and Marketplace readiness where partner access exists. Do not deploy production without explicit approval.
-
-**Gate:** staging acceptance tests pass with synthetic data and rollback is documented. Ask before production release.
-
-## CRITICAL BUSINESS AND SECURITY RULES
-
-- Every tenant-owned table is scoped by `company_id`; every backend API checks authentication, permission and tenant ownership.
-- Permission assignments are data-driven from role tables; frontend button hiding is not authorization.
-- Client and candidate portals are separate from staff screens.
-- Every AI result stores score, reason, evidence, model version and timestamp.
-- One shared AI service; no direct per-module Azure OpenAI calls.
-- Human HR decision is final; AI never autonomously hires or rejects.
-- Blind mode hides name, photo, gender, age and college until shortlisted.
-- AI scoring must not use gender, religion, caste, age, photo or marital status.
-- Proctoring violations require recruiter review before rejection; eye movement alone is not grounds for rejection.
-- Recording only after explicit consent; audit recording access.
-- Recording retention default 90 days; scores/reports retained as specified.
-- Candidate can download data and request deletion.
-- Store CTC as annual INR rupees and mobile numbers in `+91` format.
-- Use synthetic candidate data only in development and tests.
-- Judge0 must be isolated; never run untrusted code in Django.
-- For Naukri/LinkedIn/Indeed, use feed/email ingestion for MVP; direct APIs only with authorized partner access.
-- Label integrations accurately as mocked, sandbox or live.
-
-## API-FIRST RULE
-
-For each backend capability, before frontend integration:
-1. Specify endpoint, method, auth, permission, tenant scope, validation, request/response, errors, pagination and idempotency.
-2. Add it to Swagger/OpenAPI.
-3. Implement model/migration, service, serializer, view, permission, audit and background task as needed.
-4. Add unit, integration and contract tests.
-5. Connect the frontend.
-6. Add Playwright E2E for the real workflow.
-
-## DESIGN EXPECTATIONS — BLUE AND WHITE THEME IS MANDATORY
-
-The product's brand theme is **BLUE AND WHITE**. Build a clean, modern, trustworthy enterprise recruitment SaaS interface. The default appearance must be a light theme: white cards and surfaces, a very light cool-gray page background, blue primary actions and restrained blue highlights. Do not create a purple, dark, multicolor or unrelated brand theme.
-
-Use one shared token system across staff, client and candidate portals:
-
-- Primary blue: `#2563EB`
-- Primary blue hover: `#1D4ED8`
-- Deep blue: `#1E40AF`
-- Pale blue highlight: `#EFF6FF`
-- Light blue border/focus: `#BFDBFE`
-- White surfaces: `#FFFFFF`
-- App background: `#F8FAFC`
-- Muted surface: `#F1F5F9`
-- Primary text: `#0F172A`
-- Secondary text: `#475569`
-- Muted text: `#64748B`
-- Neutral border: `#E2E8F0`
-- Semantic success/warning/danger: `#16A34A` / `#D97706` / `#DC2626`, used only for their meanings.
-
-Create shared CSS variables/design tokens and Tailwind mappings; do not scatter hardcoded colors across components. Use blue for primary actions, links, active navigation, focus and selected states—not as a full-page background. Use white cards, subtle borders, restrained shadows, consistent typography, spacing, radii and icon sizes. Charts should be blue-led and accessible. Check text and focus contrast.
-
-Tailwind CSS only; no Bootstrap CSS. Bootstrap Icons are allowed. Use shadcn for accessible reusable components, Magic UI selectively and Motion for purposeful transitions. Respect reduced-motion preferences. Do not animate in ways that distract from tests, proctoring, consent, recording or hiring decisions. Ensure all pages are responsive and provide loading, empty, validation, success, permission-denied and error states. A dark mode may be added later as an optional alternative, but the default must remain the blue-and-white light theme.
-
-## REQUIRED REPORT AND STOP CONDITION
-
-At the end of each phase, report:
-
-1. Phase/subphase completed.
-2. Features actually implemented.
-3. Files created/changed.
-4. Requirements covered with traceability references.
-5. APIs, models, migrations and Celery jobs added.
-6. Exact test/build commands and actual pass/fail counts.
-7. Playwright scenarios, browser sizes and screenshot/trace locations.
-8. Security, tenant, privacy, consent and audit checks.
-9. MCP servers/tools actually used and dependencies changed.
-10. Integrations that are mocked/sandbox/live and missing credentials.
-11. Known defects, blockers and decisions needed.
-12. Next phase and prerequisites.
-
-Then explicitly say: **“Phase X is complete. I am stopping here and waiting for your approval before starting Phase X+1.”**
-
-Do not continue to the next phase until the user approves.
-
----
-
-# FIRST TASK — EXECUTE PHASE 0 ONLY
-
-Now perform Phase 0. Do not just provide a plan: inspect the workspace, create the documentation and safe scaffold, run the available checks, and report the actual results. If the workspace has no code, bootstrap the agreed project structure. If code exists, preserve it and adapt carefully.
-
-Do not start Phase 1. Finish with the Phase 0 report and wait for the user.
+## YOUR MISSION
+
+You are taking over a largely implemented Recruitment & Staffing CRM that was built using an earlier version of the project instructions. The requirements have now changed. Your task is **not to recreate the project**. Your task is to:
+
+1. Inspect the current codebase and the actual local Git state.
+2. Read and understand the entire updated 15-page requirements document, including its diagrams, tables, architecture, authentication rules, role matrix, business rules, analyst workflow, timeline and final checklist.
+3. Compare updated requirements with old instructions and existing implementation.
+4. Inspect the latest audit report and fix verified findings.
+5. Produce a detailed gap matrix and safe migration plan.
+6. Implement approved changes incrementally while preserving all valid completed functionality.
+7. Test the whole system and prove the 15 acceptance requirements in the updated brief.
+
+Do not perform a wholesale rewrite. Maintain working features unless the updated requirements require a change or the audit identifies a security flaw.
+
+## READ THESE FIRST — IN THIS ORDER
+
+1. `AGENTS.md`
+2. The latest `Recruitment_Staffing_CRM_Requirements(3).docx` from the workspace (all 15 pages).
+3. Existing `README.md`, `ANTIGRAVITY_MASTER_PROMPT.md` and earlier requirements docs for historical context.
+4. `docs/requirements-traceability.md`, `docs/DECISIONS.md`, `docs/SECURITY.md`, architecture and deployment docs.
+5. All current backend/frontend source, models, migrations, APIs, tests, CI and infrastructure.
+6. The audit report and review discussions, especially PR #1 and any newer reviews.
+
+The updated brief overrides previous instructions. In particular, the former MySQL 8 + Redis/Celery + Azure-first assumptions are obsolete for the new requirement set. Do not carry them forward merely because existing project files contain them.
+
+## UPDATED REQUIREMENTS THAT MUST DRIVE THE IMPLEMENTATION
+
+### A. New platform architecture
+
+**Development for the three-week build:**
+- React + Tailwind CSS + Bootstrap Icons + Axios + React Router + Recharts.
+- Django + Django REST Framework + JWT login implemented inside Django.
+- Supabase PostgreSQL as database only.
+- Django migrations for all schema changes.
+- Gemini text and Gemini audio through one shared AI service.
+- Cloudinary through one shared file service.
+- Judge0 in Docker on development machine, Monaco in browser.
+- Supabase pg_cron + pg_net calls protected Django job endpoints every minute.
+- Apache Superset for analytics, connected directly to live PostgreSQL through a read-only reporting user.
+- Brevo for portal links only; WhatsApp replies only after a candidate starts the conversation.
+
+**Production on Azure:**
+- Azure Database for PostgreSQL Flexible Server, B1MS, 32 GB as listed in brief.
+- Azure Blob Storage, Azure OpenAI, Azure Speech.
+- Azure Linux server (8 GB RAM target) runs Django, React build, Judge0, job scheduler and Superset.
+- Azure cron/scheduler invokes the same protected Django job endpoints.
+- GitHub Actions deploys to Azure.
+- Keep provider switching in `.env`/service adapters so code is not rewritten.
+
+**Absolutely prohibited:**
+- Supabase Auth, Storage, Edge Functions.
+- Frontend direct connection to Supabase.
+- RLS based on `auth.uid()`.
+- MySQL app DB.
+- Redis/Celery as required runtime in the updated design.
+- SMS OTP, email OTP, WhatsApp OTP or password delivery via any channel.
+- Power BI.
+- Unsolicited WhatsApp first-contact messages.
+
+Use Tailwind only for styling; Bootstrap CSS is forbidden.
+
+### B. Authentication — replace old OTP behavior
+
+Implement:
+- Staff: password + passkey; authenticator app backup.
+- Candidate: email/password registration, then passkey; future login via passkey.
+- Client: recruiter creates client and hands over a one-time setup code directly (24-hour expiry); client sets password and passkey.
+- Staff initial setup: Admin creates user and hands over one-time code/QR directly (24-hour expiry).
+- Offer acceptance: authenticated candidate uses passkey to confirm; store timestamp, device and IP.
+- Password recovery: passkey/authenticator or Admin-issued new setup code.
+- Email through Brevo carries portal links only. User must authenticate to read private details.
+- No OTP to SMS/email/WhatsApp, no passwords by email, no Supabase Auth.
+
+Use `py_webauthn`, `@simplewebauthn/browser`, `pyotp`, `qrcode`, Django password hashing (bcrypt/Argon2), SimpleJWT.
+
+Do not confuse a one-time initial setup code given directly by Admin/recruiter with an OTP delivered by email/SMS; the former is explicitly required, the latter is forbidden.
+
+### C. Mandatory audit remediation
+
+Audit comments retrieved from merged PR #1 (`Feature/phase-4-chatbot-messaging`, reviewed commit `7bcb7bac8c`) flagged:
+
+1. **P1 WhatsApp secret fallback** — `backend/config/settings/base.py` around lines 237–240. Missing `WHATSAPP_APP_SECRET` must fail closed; remove any public fallback. Reject webhook requests or fail startup/config validation. Add missing/empty/placeholder secret tests.
+2. **P1 arbitrary chatbot job selection** — `backend/apps/chatbot/service.py` around lines 151–153. Do not apply a candidate to the newest open job when they did not choose one. Require explicit job selection or save a general profile/talent-pool intake without an application. Test absent/valid/invalid/closed job paths.
+3. **P2 status disclosure by email** — `backend/apps/chatbot/service.py` around line 563. Email-format validation is not identity proof. Status lookups must require authenticated candidate portal access (password/passkey session). Do not use OTP to fix this. Test unauthenticated, cross-tenant, authenticated own profile.
+4. **P1 plaintext candidate email** — `backend/apps/candidates/models.py` around line 35 and chatbot `collected_data_json`. Encrypt email at rest; use a tenant-scoped keyed digest/blind index for duplicate detection. Remove raw email from generic JSON, logs, traces, analytics and error messages. Use a safe data migration and preserve existing values. Add cryptography, digest lookup, tenant isolation, serializer and logging tests.
+
+Check if any findings have already been fixed. Do not duplicate fixes blindly. Record exact status and evidence in `docs/SECURITY_AUDIT_REMEDIATION.md`. Do not claim audit cleared until tests prove it.
+
+## PHASE 0 — REQUIRED FIRST RUN: BASELINE + GAP ANALYSIS ONLY
+
+**Do not start code migrations or feature changes in the first run.**
+
+1. Run `git status`, identify current branch, commit, remotes and local changes. Never overwrite user work.
+2. Inspect the complete repository tree and all package/dependency manifests.
+3. Inventory:
+   - React routes/pages/components, frontend API methods, direct cloud calls.
+   - Django apps, models, fields, migrations, serializers, views, URLs, permissions.
+   - Auth paths: OTP, passwords, JWT, passkeys, setup codes, portal separation.
+   - Database settings, MySQL-specific fields/SQL/driver, indexes and migration history.
+   - Redis/Celery tasks, schedules and every call site.
+   - File storage calls and current Cloudinary/Azure adapters.
+   - AI SDK calls and current central AI gateway.
+   - WhatsApp webhooks, Brevo/email, SMS references.
+   - Judge0, calendar, Teams/Meet.
+   - Superset/reporting views, credentials and embedding.
+   - `.env.example`, Docker Compose, Dockerfiles, Azure Bicep, CI/CD, backup scripts.
+   - Existing unit/integration/Playwright tests and current pass/fail state.
+4. Read latest audit findings and inspect the exact current source around each finding.
+5. Compare all sections of new brief to implementation. Preserve exact thresholds, roles, workflows and module names.
+6. Create/update:
+   - `docs/UPDATED_REQUIREMENTS_GAP_ANALYSIS.md`
+   - `docs/POSTGRES_MIGRATION_PLAN.md`
+   - `docs/SECURITY_AUDIT_REMEDIATION.md`
+   - `docs/DECISIONS.md`
+   - `docs/requirements-traceability.md`
+   - `docs/architecture.md`
+7. Gap table columns:
+   `Requirement | Source page/section | Current implementation evidence | Required change | Severity | Files/areas | Tests | Migration risk | Status`.
+8. Categorize each requirement as `already compliant`, `partially compliant`, `missing`, `conflicting/obsolete`, `security defect`, or `requires product decision`.
+9. Run baseline tests without modifying tests just to make them pass. Capture exact commands and outcomes.
+10. Provide a migration sequence with dependencies, rollback strategy and expected impact on user-visible features.
+
+**Phase 0 must not:** change database engine; delete MySQL/Redis/Celery; rewrite authentication; change existing migrations; remove features; alter production data; deploy; merge; or use real credentials.
+
+**Phase 0 exit report:** repository baseline, architecture summary, complete requirements delta, audit finding status, PostgreSQL migration risk, proposed phase sequence, baseline test results and exact next steps. Then STOP and wait for user approval.
+
+## PHASES AFTER APPROVAL
+
+Only implement one phase per user instruction. Follow all phase gates in `AGENTS.md`.
+
+### Phase 1 — security audit remediation
+Fix the four audit findings above; add regression tests; scan for adjacent PII/auth/webhook vulnerabilities; record the evidence.
+
+### Phase 2 — password/passkey authentication
+Refactor all staff/client/candidate authentication and offer acceptance to the new rules. Preserve portal isolation. Remove all OTP-based login and offer acceptance. Add E2E tests. Never send setup codes by email/SMS/WhatsApp.
+
+### Phase 3 — Supabase PostgreSQL migration
+Add PostgreSQL driver and `DATABASE_URL`; test all Django models and migrations against PostgreSQL. Audit SQL, transactions, indexes, constraints and type compatibility. Create deterministic PostgreSQL CI. Use only synthetic data in Supabase. Do not manually create schema.
+
+### Phase 4 — runtime/scheduler/storage/AI provider changes
+Replace Celery/Redis scheduled execution with protected Django `/jobs/...` endpoints and cron. Endpoints: screening, reminders, no-show, offer-expiry and recording-cleanup. Each must be tenant-scoped, secret-protected, idempotent and observable. Configure Cloudinary/Gemini dev providers and Azure Blob/Azure OpenAI/Azure Speech production adapters behind single services. Remove old containers/dependencies only after all references are gone and tests pass.
+
+### Phase 5 — Superset analytics
+Read-only `crm_report` sees reporting views only; never individual candidate email/phone/ID/bank/recordings/salary. Live DB connection, no Excel uploads/data copies, 5-minute refresh. Add role/tenant-safe embedding. Metrics and filters from brief; Excel/PDF export. Reconcile each metric with source data.
+
+### Phase 6 — workflow parity and UI adjustments
+Review all modules against the new requirements and implement gaps only. Preserve blue/white design identity unless the user explicitly changes it. Maintain accessible, responsive layouts. Use MCP servers selectively; Playwright verifies every relevant flow. Test chatbot English/Tamil/Hindi and WhatsApp inbound-first behavior.
+
+### Phase 7 — Azure production readiness
+Move DB to Azure PostgreSQL Flexible Server, file storage to Azure Blob, AI to Azure OpenAI/Speech, deploy Django/React/Judge0/scheduler/Superset to Azure Linux as brief indicates. Set up secrets and least-privilege DB users. CI/CD uses migration account separately from runtime account. Test backup/restore, monitoring, retention and rollback. Do not provision paid resources or deploy without user approval.
+
+### Phase 8 — final acceptance and release
+Prove all 15 checklist items in the updated brief:
+1. Job create/approve/publish; candidate password/passkey sign-up/apply; duplicate caught.
+2. Chatbot collects data/CV; AI score evidence; candidate portal update; Brevo link email.
+3. Camera/mic/screen-share gates; violation clips; third strike freezes.
+4. Recruiter reviews flagged test before rejection; >50% advances when review cleared.
+5. Automatic Round 1 booking; CV questions; explicit consent recording; transcript and score.
+6. Browser coding + test case scoring; copied solution flagged.
+7. Client portal approval; HR sees history/Hire Confidence and records reasoned decision.
+8. Approved offer; passkey acceptance; onboarding document verification; joining.
+9. AI explanations/evidence; override reason and audit log.
+10. Cross-tenant and role isolation; candidate/client cannot open staff screens.
+11. No OTP/password over SMS/email/WhatsApp; password + passkey + authenticator backup.
+12. Recording retention and candidate data download/deletion.
+13. Dashboard/report reconciliation and Excel/PDF exports.
+14. Every page works at phone size.
+15. Same application code runs on Azure PostgreSQL, Blob, Azure OpenAI and Azure Speech with env/provider changes only; no prohibited Supabase services or direct frontend Supabase access.
+
+## IMPLEMENTATION RULES
+
+- Existing completed work is valuable. Keep it unless incompatible or unsafe.
+- No large rewrite, no mass file deletion, no speculative architecture redesign.
+- Write APIs into Swagger/OpenAPI before frontend API integration.
+- Use Django migrations only.
+- Never use production candidate data in development/Supabase.
+- No secrets in source, logs, tests, screenshots or generated reports.
+- Every company-scoped query/action/export/background job must enforce tenant scope server-side.
+- Every AI call through `ai_service`; every file call through `file_service`.
+- Never let AI make final hiring decisions.
+- Never automatically reject solely from AI or proctoring.
+- External providers state must be `mock`, `sandbox` or `live`; be honest.
+- Keep all changes in feature branches and do not commit to `main`.
+- Ask before destructive actions, DB reset, data migration on production, merge, deployment, paid services or credential use.
+- Use MCP tools only when actually exposed; do not fabricate tool invocation. Playwright should be used for real browser coverage, not just screenshots.
+- Preserve blue/white visual identity from the existing implementation unless new brief/user explicitly changes it.
+
+## MCP WORKSPACE
+
+The user configured Magic UI, Motion, Playwright and shadcn in Antigravity. Discover current tools and schemas before use. Use shadcn/Magic UI/Motion selectively, Tailwind-only and accessible; use Playwright for actual E2E. Respect `prefers-reduced-motion`.
+
+## FINAL REPORT EACH PHASE
+
+Include:
+- Scope and requirements covered.
+- Gap items moved to verified.
+- Exact files changed.
+- Migrations and rollback notes.
+- Audit findings status and evidence.
+- Tests run with exact commands/results.
+- Tenant/security/PII checks.
+- Provider status (mock/sandbox/live).
+- Known blockers and next phase.
+Then stop and wait for the user's approval.
