@@ -36,11 +36,26 @@ def send_aptitude_invite_reminder_task(*, company_id: str, attempt_id: str) -> d
 
 
 @shared_task(name="aptitude.expire_overdue_attempts")
-def expire_overdue_attempts_task(*, company_id: str) -> dict:
+def expire_overdue_attempts_task(*, company_id: str | None = None) -> dict:
+    from apps.tenants.models import Company
+
     now = timezone.now()
-    updated = TestAttempt.objects.filter(
-        company_id=company_id,
-        status=AttemptStatus.INVITED,
-        invite_expires_at__lt=now,
-    ).update(status=AttemptStatus.EXPIRED, updated_at=now)
-    return {"company_id": str(company_id), "expired_count": updated}
+    if company_id:
+        updated = TestAttempt.objects.filter(
+            company_id=company_id,
+            status=AttemptStatus.INVITED,
+            invite_expires_at__lt=now,
+        ).update(status=AttemptStatus.EXPIRED, updated_at=now)
+        return {"company_id": str(company_id), "expired_count": updated}
+
+    companies = Company.objects.filter(is_active=True).values_list("id", flat=True)
+    total_expired = 0
+    processed = 0
+    for cid in companies:
+        total_expired += TestAttempt.objects.filter(
+            company_id=cid,
+            status=AttemptStatus.INVITED,
+            invite_expires_at__lt=now,
+        ).update(status=AttemptStatus.EXPIRED, updated_at=now)
+        processed += 1
+    return {"companies_processed": processed, "expired_count": total_expired}

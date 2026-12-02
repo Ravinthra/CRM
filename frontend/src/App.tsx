@@ -35,6 +35,7 @@ import { JobsPage } from "@/pages/JobsPage";
 import { PortalHubPage } from "@/pages/PortalHubPage";
 import { PrivacyGovernancePage } from "@/pages/PrivacyGovernancePage";
 import { ProctoringReviewPage } from "@/pages/ProctoringReviewPage";
+import { ReleaseReadinessPage } from "@/pages/ReleaseReadinessPage";
 import { RolesPage } from "@/pages/RolesPage";
 import { ScreeningBoardPage } from "@/pages/ScreeningBoardPage";
 import { SettingsPage } from "@/pages/SettingsPage";
@@ -326,6 +327,18 @@ export function App() {
                     requiredPermission="users_roles_settings.read"
                   >
                     <PrivacyGovernancePage />
+                  </ProtectedPortalRoute>
+                }
+              />
+              <Route
+                path="release-readiness"
+                element={
+                  <ProtectedPortalRoute
+                    allowedPortals={["staff"]}
+                    loginPath="/login"
+                    requiredPermission="users_roles_settings.read"
+                  >
+                    <ReleaseReadinessPage />
                   </ProtectedPortalRoute>
                 }
               />

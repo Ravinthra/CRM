@@ -3468,6 +3468,75 @@ export async function requestCandidateDpdpDeletionApi(payload: {
   return res.data;
 }
 
+export interface DeploymentReadinessCheck {
+  key: string;
+  label: string;
+  passed: boolean;
+  details: string;
+}
+
+export interface DeploymentReadinessResponse {
+  generated_at: string;
+  company_id: string | null;
+  portal_scope: string;
+  settings_module: string;
+  debug_mode: boolean;
+  database_vendor: string;
+  pending_migrations_count: number;
+  mysql_reporting_views_present: string[];
+  celery_beat_tasks: string[];
+  marketplace_status: IntegrationStatus;
+  integrations_summary: {
+    total: number;
+    live_count: number;
+    mock_or_sandbox_count: number;
+  };
+  integrations: IntegrationStatus[];
+  security_controls: {
+    field_encryption_configured: boolean;
+    secret_key_strong: boolean;
+    https_ssl_redirect: boolean;
+    cors_origins_count: number;
+    azure_key_vault_configured: boolean;
+    app_insights_configured: boolean;
+    retention_default_days: number;
+  };
+  artifacts: Record<string, boolean>;
+  checks: DeploymentReadinessCheck[];
+}
+
+export interface MarketplaceWebhookEventRecord {
+  id: string;
+  company_id: string | null;
+  company_slug: string | null;
+  delivery_id: string;
+  event_type: string;
+  signature_verified: boolean;
+  status: string;
+  subscription_id: string;
+  plan_id: string;
+  created_at: string;
+}
+
+export interface SuperAdminMarketplaceEventsResponse {
+  adapter_status: IntegrationStatus;
+  events: MarketplaceWebhookEventRecord[];
+}
+
+export async function fetchDeploymentReadinessApi(): Promise<DeploymentReadinessResponse> {
+  const res = await apiClient.get<DeploymentReadinessResponse>(
+    "/api/v1/system/deployment-readiness/"
+  );
+  return res.data;
+}
+
+export async function fetchSuperAdminMarketplaceEventsApi(): Promise<SuperAdminMarketplaceEventsResponse> {
+  const res = await apiClient.get<SuperAdminMarketplaceEventsResponse>(
+    "/api/v1/superadmin/marketplace-events/"
+  );
+  return res.data;
+}
+
 
 
 

@@ -21,8 +21,22 @@ def _digest_key(company_id: str, recipient_id: str, day_iso: str) -> str:
 
 
 @shared_task(name="analytics.send_daily_management_summary")
-def send_daily_management_summary_task(*, company_id: str) -> dict:
-    """Send daily KPI summary email & notification strictly within one company_id."""
+def send_daily_management_summary_task(*, company_id: str | None = None) -> dict:
+    """Send daily KPI summary email & notification strictly within each company_id."""
+    if not company_id:
+        active_ids = Company.objects.filter(is_active=True).values_list("id", flat=True)
+        total_sent = 0
+        processed = 0
+        for cid in active_ids:
+            res = send_daily_management_summary_task(company_id=str(cid))
+            total_sent += int(res.get("sent_count", 0))
+            processed += 1
+        return {
+            "companies_processed": processed,
+            "sent_count": total_sent,
+            "date": timezone.localdate().isoformat(),
+        }
+
     company = Company.objects.get(id=company_id)
     dashboard = compute_analytics_dashboard(company=company, scope="all")
     kpis = dashboard["kpis"]

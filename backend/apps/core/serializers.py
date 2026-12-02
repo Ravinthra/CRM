@@ -53,3 +53,28 @@ class HealthReadySerializer(serializers.Serializer):
     celery = CeleryStatusSerializer()
     ai_gateway = AIGatewayStatusSerializer()
     integrations = IntegrationStatusSerializer(many=True)
+
+
+class ReadinessCheckItemSerializer(serializers.Serializer):
+    key = serializers.CharField()
+    label = serializers.CharField()
+    passed = serializers.BooleanField()
+    details = serializers.CharField()
+
+
+class DeploymentReadinessSerializer(serializers.Serializer):
+    generated_at = serializers.DateTimeField()
+    company_id = serializers.CharField(allow_null=True)
+    portal_scope = serializers.CharField()
+    settings_module = serializers.CharField()
+    debug_mode = serializers.BooleanField()
+    database_vendor = serializers.CharField()
+    pending_migrations_count = serializers.IntegerField()
+    mysql_reporting_views_present = serializers.ListField(child=serializers.CharField())
+    celery_beat_tasks = serializers.ListField(child=serializers.CharField())
+    marketplace_status = IntegrationStatusSerializer()
+    integrations_summary = serializers.DictField()
+    integrations = IntegrationStatusSerializer(many=True)
+    security_controls = serializers.DictField()
+    artifacts = serializers.DictField()
+    checks = ReadinessCheckItemSerializer(many=True)

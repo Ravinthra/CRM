@@ -100,6 +100,12 @@ const NAV_ITEMS: NavItem[] = [
     permission: "users_roles_settings.read",
   },
   {
+    to: "/app/release-readiness",
+    label: "Release Readiness",
+    icon: "bi-rocket-takeoff",
+    permission: "users_roles_settings.read",
+  },
+  {
     to: "/app/chatbot",
     label: "Chatbot & Messaging",
     icon: "bi-chat-dots",

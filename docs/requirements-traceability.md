@@ -2,7 +2,7 @@
 
 **Source of Truth:** `Recruitment & Staffing CRM – Project Brief for Developers` (Version 1.0, Nov 27, 2026; Prepared by Soundarya, PM; Approved by Hari Ram Kishore, MD)  
 **Persistent Governance:** `AGENTS.md`  
-**Last Updated:** 2026-12-02 (Phase 10)
+**Last Updated:** 2026-12-02 (Phase 11)
 
 ---
 
@@ -203,3 +203,16 @@
     - Frontend (`task-4430` & `task-4434`, post-final edit): `eslint .` (`0` errors), `tsc -b` (`0` errors), Vitest **`11` files / `26 passed`** in `63.65s` (incl. `4` Phase 10 tests in `Phase10AnalyticsPrivacy.test.tsx`), `vite build` (`✓ 2247 modules transformed`, built in `2m 13s`).
     - Playwright E2E (`task-4395`, live Django + Celery `--pool=solo` + Vite): **`16 passed`** in `7.5m` (Phases 0–10 incl. `phase10-analytics-privacy.spec.ts` across Desktop `1440x900`, Tablet `768x1024`, Phone `390x844` with zero horizontal overflow, zero `pageerror`s, and zero unexpected console errors).
   - Release Readiness Note (`REQ-DONE-01` .. `REQ-DONE-13`): All 13 core platform acceptance journeys are implemented and verified end-to-end against real MySQL 8, Redis, Celery, and Chromium; external paid/cloud services (`Azure OpenAI`, `Document Intelligence`, `Speech`, `Blob Storage`, `Graph/Google Calendar`, `MSG91`, `WhatsApp Cloud API`, `Judge0` standalone cluster, native Linux `WeasyPrint` libs) remain in explicitly labelled `mock` adapter mode until Phase 11 staging provisioning & credentials.
+
+## 15. Phase 11 Verification Summary (Azure Staging & Demo/Release Readiness)
+
+- **Implemented & Verified (`Phase 11`):**
+  - **Staging/Prod Settings & Beat Automation:** Hardened `backend/config/settings/staging.py`, added `backend/config/settings/prod.py`, and configured `CELERY_BEAT_SCHEDULE` (`base.py`) with 6 registered tenant-safe periodic tasks (`aptitude.expire_overdue_attempts`, `interviews.check_no_shows`, `offers.process_reminders_and_expiry`, `offers.send_joining_reminders`, `analytics.send_daily_management_summary`, `privacy.purge_expired_recordings`).
+  - **Containers, Azure IaC, CI & Runbook:** Added `backend/Dockerfile` (WeasyPrint Pango/GTK runtime + `gunicorn` + healthcheck), `frontend/Dockerfile` + `frontend/nginx/default.conf`, `infra/azure/staging.bicep` + `staging.parameters.example.json` (Azure Container Apps, internal-only `judge0`, Key Vault RBAC, Private Blob, MySQL 8, Redis, App Insights), manual `workflow_dispatch` CI gate `.github/workflows/deploy-staging.yml` (`environment: staging`), `infra/scripts/backup-restore-drill.ps1` / `.sh`, and `docs/RUNBOOK-STAGING-ROLLBACK.md`.
+  - **Readiness & Marketplace Inspection:** Added `backend/apps/core/readiness.py`, `verify_staging_readiness` management command, `GET /api/v1/system/deployment-readiness/` (`Admin` / `Super Admin`), `GET /api/v1/superadmin/marketplace-events/` (`Super Admin` only, honest `mock` status until partner credentials arrive), and Frontend `/app/release-readiness` (`ReleaseReadinessPage.tsx`) wired in `StaffLayout.tsx` & `App.tsx`.
+  - **Verification Results:**
+    - **Backup & Restore Drill (`backup-restore-drill.ps1` vs live Docker MySQL 8 `crm-mysql-1`):** Created `192,854`-byte SQL dump (`SHA256=D16C2E1D47CD6C0B9E8BAD571D29518CF01F441E87D1E31A2BDBC95875A31108`), restored into isolated `crm_backup_drill_tmp`, verified `79/79` table parity, and dropped scratch schema cleanly.
+    - **Backend (`task-4646`):** `verify_staging_readiness` (`PendingMigrations=0`, `BeatTasks=6`, `Artifacts=8/8`), `ruff check .` (`All checks passed!`), `makemigrations --check --dry-run` (`No changes detected`), `manage.py check` (`0` issues), `spectacular --validate` (`0` errors), and `pytest --reuse-db -v` on MySQL `3307` **`54 passed` in `699.98s`** (Phases 0–11 incl. `4` Phase 11 tests in `test_phase11_staging_readiness.py`).
+    - **Frontend (`task-4595` & `task-4599`):** `eslint .` (`0` errors), `tsc -b` (`0` errors), Vitest **`12` files / `28 passed` in `118.22s`** (incl. `2` Phase 11 tests in `Phase11Readiness.test.tsx`), `vite build` (`✓ 2248 modules transformed`, `2m 10s`).
+    - **Playwright E2E (`task-4629`, live Django + Celery `--pool=solo` + Vite):** **`17 passed` in `13.1m`** (Phases 0–11 incl. `phase11-staging-readiness.spec.ts` across Desktop `1440x900`, Tablet `768x1024`, Phone `390x844` with zero horizontal overflow and zero unexpected console/page errors).
+  - **Cloud Deployment Gate:** Live Azure resource provisioning, container registry pushes, and Microsoft Marketplace activation (`MARKETPLACE_MODE=live`) remain explicitly gated on user deployment authorization and partner credentials (`AGENTS.md §4.3`).

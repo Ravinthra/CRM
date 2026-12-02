@@ -1,0 +1,74 @@
+name: Staging Readiness & Gated Deploy
+
+on:
+  workflow_dispatch:
+    inputs:
+      target_environment:
+        description: Target staging deployment ring
+        required: true
+        default: staging
+      run_e2e_smoke:
+        description: Run Playwright smoke verification after staging rollout
+        required: true
+        type: boolean
+        default: true
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  verify_release_candidate:
+    name: Pre-Deploy Staging Validation & Docker Build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build Backend Docker image
+        run: docker build -t crm-backend:staging-rc -f backend/Dockerfile backend
+      - name: Build Frontend Docker image
+        run: docker build -t crm-frontend:staging-rc -f frontend/Dockerfile frontend
+      - name: Verify Backup Drill Script Syntax
+        run: bash -n infra/scripts/backup-restore-drill.sh
+
+  deploy_azure_staging:
+    name: Deploy to Azure Staging (Manual Approval Required)
+    needs: verify_release_candidate
+    runs-on: ubuntu-latest
+    environment: staging
+    steps:
+      - uses: actions/checkout@v4
+      - name: Require explicit Azure OIDC and staging secrets before deployment
+        run: |
+          if [ -z "${{ secrets.AZURE_CLIENT_ID }}" ] || [ -z "${{ vars.AZURE_RESOURCE_GROUP }}" ]; then
+            echo "Azure OIDC credentials or AZURE_RESOURCE_GROUP variable not configured; stopping cleanly before cloud provisioning."
+            exit 1
+          fi
+      - name: Azure Login via OIDC
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - name: Validate & Deploy Azure Bicep Staging Stack
+        run: |
+          az deployment group validate \
+            --resource-group "${{ vars.AZURE_RESOURCE_GROUP }}" \
+            --template-file infra/azure/staging.bicep \
+            --parameters @infra/azure/staging.parameters.example.json \
+            containerRegistryServer="${{ vars.AZURE_CONTAINER_REGISTRY }}" \
+            stagingWebOrigin="${{ vars.STAGING_WEB_ORIGIN }}" \
+            mysqlAdminPassword="${{ secrets.MYSQL_ADMIN_PASSWORD }}" \
+            djangoSecretKey="${{ secrets.DJANGO_SECRET_KEY }}" \
+            fieldEncryptionKey="${{ secrets.FIELD_ENCRYPTION_KEY }}" \
+            otpHashSecret="${{ secrets.OTP_HASH_SECRET }}" \
+            judge0AuthToken="${{ secrets.JUDGE0_AUTH_TOKEN }}"
+      - name: Verify Staging Health & Synthetic Smoke (E2E)
+        if: ${{ inputs.run_e2e_smoke }}
+        working-directory: frontend
+        env:
+          PLAYWRIGHT_BASE_URL: ${{ vars.STAGING_WEB_ORIGIN }}
+          PLAYWRIGHT_API_URL: ${{ vars.STAGING_API_ORIGIN }}
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+          npx playwright test e2e/phase0-smoke.spec.ts e2e/phase10-analytics-privacy.spec.ts e2e/phase11-staging-readiness.spec.ts --reporter=list

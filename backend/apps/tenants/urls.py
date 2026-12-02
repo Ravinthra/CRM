@@ -14,6 +14,7 @@ from apps.tenants.views import (
     NotificationListView,
     NotificationMarkReadView,
     SuperAdminCompanyListCreateView,
+    SuperAdminMarketplaceEventListView,
     TemplateDetailView,
     TemplateListCreateView,
 )
@@ -47,5 +48,10 @@ urlpatterns = [
         "superadmin/companies/",
         SuperAdminCompanyListCreateView.as_view(),
         name="superadmin-companies",
+    ),
+    path(
+        "superadmin/marketplace-events/",
+        SuperAdminMarketplaceEventListView.as_view(),
+        name="superadmin-marketplace-events",
     ),
 ]

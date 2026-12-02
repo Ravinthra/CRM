@@ -6,6 +6,7 @@ import os
 from datetime import timedelta
 from pathlib import Path
 
+from celery.schedules import crontab
 from dotenv import load_dotenv
 
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
@@ -252,3 +253,52 @@ WHATSAPP_VERIFY_TOKEN = os.getenv(
 
 # Retention & Privacy Defaults
 DEFAULT_RECORDING_RETENTION_DAYS = int(os.getenv("DEFAULT_RECORDING_RETENTION_DAYS", "90"))
+
+# Celery Beat Periodic Automation Schedule (Phases 5-10)
+CELERY_BEAT_SCHEDULE = {
+    "aptitude-expire-overdue-attempts": {
+        "task": "aptitude.expire_overdue_attempts",
+        "schedule": crontab(minute="*/15"),
+    },
+    "interviews-check-no-shows": {
+        "task": "interviews.check_no_shows",
+        "schedule": crontab(minute="*/15"),
+    },
+    "offers-process-reminders-and-expiry": {
+        "task": "offers.process_reminders_and_expiry",
+        "schedule": crontab(minute=5),
+    },
+    "offers-send-joining-reminders": {
+        "task": "offers.send_joining_reminders",
+        "schedule": crontab(hour=8, minute=30),
+    },
+    "analytics-daily-management-summary": {
+        "task": "analytics.send_daily_management_summary",
+        "schedule": crontab(hour=19, minute=0),
+    },
+    "privacy-purge-expired-recordings": {
+        "task": "privacy.purge_expired_recordings",
+        "schedule": crontab(hour=2, minute=15),
+    },
+}
+
+# Structured Logging Baseline (never emits OTPs, raw secrets, or auth tokens)
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "formatters": {
+        "structured": {
+            "format": "%(asctime)s %(levelname)s %(name)s %(message)s",
+        },
+    },
+    "handlers": {
+        "console": {
+            "class": "logging.StreamHandler",
+            "formatter": "structured",
+        },
+    },
+    "root": {
+        "handlers": ["console"],
+        "level": os.getenv("DJANGO_LOG_LEVEL", "INFO"),
+    },
+}
