@@ -1,0 +1,39 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentParameters.json#",
+  "contentVersion": "1.0.0.0",
+  "parameters": {
+    "location": {
+      "value": "centralindia"
+    },
+    "environmentPrefix": {
+      "value": "crmstg"
+    },
+    "containerRegistryServer": {
+      "value": "replace-with-acr-name.azurecr.io"
+    },
+    "backendImageTag": {
+      "value": "phase11-staging"
+    },
+    "frontendImageTag": {
+      "value": "phase11-staging"
+    },
+    "stagingWebOrigin": {
+      "value": "https://crm-staging.example.invalid"
+    },
+    "mysqlAdminPassword": {
+      "value": "replace-with-keyvault-secret-at-deploy"
+    },
+    "djangoSecretKey": {
+      "value": "replace-with-keyvault-secret-at-deploy"
+    },
+    "fieldEncryptionKey": {
+      "value": "replace-with-keyvault-secret-at-deploy"
+    },
+    "otpHashSecret": {
+      "value": "replace-with-keyvault-secret-at-deploy"
+    },
+    "judge0AuthToken": {
+      "value": "replace-with-keyvault-secret-at-deploy"
+    }
+  }
+}

@@ -15,7 +15,7 @@ interface NavItem {
   to: string;
   label: string;
   icon: string;
-  permission?: string;
+  permission?: string | string[];
   end?: boolean;
 }
 
@@ -44,6 +44,66 @@ const NAV_ITEMS: NavItem[] = [
     label: "AI Screening",
     icon: "bi-cpu",
     permission: "screening.read",
+  },
+  {
+    to: "/app/aptitude",
+    label: "Aptitude & Bank",
+    icon: "bi-ui-checks",
+    permission: "aptitude.read",
+  },
+  {
+    to: "/app/proctoring",
+    label: "Proctoring Review",
+    icon: "bi-camera-video",
+    permission: "proctoring.read",
+  },
+  {
+    to: "/app/interviews",
+    label: "Interviews (Round 1)",
+    icon: "bi-calendar2-check",
+    permission: "interviews.read",
+  },
+  {
+    to: "/app/round2",
+    label: "Coding & Practical (R2)",
+    icon: "bi-code-slash",
+    permission: "interviews.read",
+  },
+  {
+    to: "/app/hr-interviews",
+    label: "HR & Client Decisions",
+    icon: "bi-person-check",
+    permission: "interviews.read",
+  },
+  {
+    to: "/app/offers",
+    label: "Offers",
+    icon: "bi-file-earmark-check",
+    permission: ["offers.read", "offers.create"],
+  },
+  {
+    to: "/app/onboarding",
+    label: "Onboarding",
+    icon: "bi-clipboard2-check",
+    permission: "onboarding.read",
+  },
+  {
+    to: "/app/analytics",
+    label: "Analytics & Reports",
+    icon: "bi-bar-chart-line",
+    permission: "dashboards.read",
+  },
+  {
+    to: "/app/privacy",
+    label: "Privacy & Retention",
+    icon: "bi-shield-lock",
+    permission: "users_roles_settings.read",
+  },
+  {
+    to: "/app/release-readiness",
+    label: "Release Readiness",
+    icon: "bi-rocket-takeoff",
+    permission: "users_roles_settings.read",
   },
   {
     to: "/app/chatbot",
@@ -119,9 +179,12 @@ export function StaffLayout() {
     navigate("/login");
   };
 
-  const visibleNav = NAV_ITEMS.filter(
-    (item) => !item.permission || hasPermission(item.permission)
-  );
+  const visibleNav = NAV_ITEMS.filter((item) => {
+    if (!item.permission) return true;
+    return Array.isArray(item.permission)
+      ? item.permission.some((code) => hasPermission(code))
+      : hasPermission(item.permission);
+  });
 
   return (
     <div className="min-h-screen bg-canvas text-ink">

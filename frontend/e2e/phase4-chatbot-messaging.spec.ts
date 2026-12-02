@@ -91,26 +91,32 @@ test.describe("Phase 4 Multi-Language Chatbot & Staff Messaging Console", () => 
     await chatbotRegion.getByLabel("Mobile (+91)").fill(applicantPhone);
     await chatbotRegion.getByLabel(/India DPDP Act 2023/i).check();
     await chatbotRegion.getByRole("button", { name: /Save Identity & Continue/i }).click();
+    await expect(chatbotRegion.getByText(/highest education/i).last()).toBeVisible({
+      timeout: 15000,
+    });
 
     const msgInput = chatbotRegion.getByLabel("Chatbot message input");
     const sendBtn = chatbotRegion.getByRole("button", { name: "Send" });
 
-    const answers = [
-      "B.Tech Computer Science, Anna University",
-      "4.5 years",
-      "Senior Python Backend Engineer",
-      "Python, Django, MySQL 8, Celery, React",
-      "Built multi-tenant recruitment CRM APIs and proctoring pipeline",
-      "15 LPA",
-      "30 days",
-      "Weekdays 11 AM - 4 PM IST",
+    const steps: Array<[string, RegExp]> = [
+      ["B.Tech Computer Science, Anna University", /work experience/i],
+      ["4.5 years", /current or target job role/i],
+      ["Senior Python Backend Engineer", /technical or functional skills/i],
+      ["Python, Django, MySQL 8, Celery, React", /top project or achievement/i],
+      ["Built multi-tenant recruitment CRM APIs and proctoring pipeline", /expected annual CTC/i],
+      ["15 LPA", /notice period/i],
+      ["30 days", /preferred availability/i],
+      ["Weekdays 11 AM - 4 PM IST", /Final step: please upload your CV/i],
     ];
-    for (const ans of answers) {
+    for (const [ans, nextPrompt] of steps) {
       await msgInput.fill(ans);
       await sendBtn.click();
+      await expect(chatbotRegion.getByText(nextPrompt).last()).toBeVisible({ timeout: 15000 });
     }
 
-    await expect(chatbotRegion.getByRole("button", { name: /Upload CV/i })).toBeVisible();
+    await expect(chatbotRegion.getByRole("button", { name: /Upload CV/i })).toBeVisible({
+      timeout: 15000,
+    });
     const cvInput = chatbotRegion.locator('input[type="file"]');
     await cvInput.setInputFiles({
       name: `cv_chat_${suffix}.pdf`,

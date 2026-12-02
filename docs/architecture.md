@@ -1,6 +1,6 @@
 # System Architecture — Recruitment & Staffing CRM
 
-**Last Updated:** 2026-11-27 (Phase 0)  
+**Last Updated:** 2026-12-02 (Phase 11)  
 **Target Stack:** React + TypeScript + Tailwind CSS | Python + Django + DRF + Celery + Redis | MySQL 8 | Azure Cloud
 
 ---
@@ -16,16 +16,25 @@ CRM/
 ├── .env.example                    # Placeholder-only environment configuration template
 ├── .gitignore
 ├── .github/workflows/ci.yml        # Automated CI lint, typecheck, backend tests, build, Playwright smoke
+├── .github/workflows/deploy-staging.yml # Manual approval-gated staging container build & deploy workflow
 ├── docs/
 │   ├── architecture.md
 │   ├── DECISIONS.md
 │   ├── requirements-traceability.md
 │   ├── roadmap.md
+│   ├── RUNBOOK-STAGING-ROLLBACK.md
 │   └── SECURITY.md
 ├── infra/
-│   └── mysql/
-│       └── init-users.sql.example  # Least-privilege MySQL 8 users (crm_app, crm_migrate, crm_report, crm_backup, crm_admin)
+│   ├── azure/
+│   │   ├── staging.bicep           # Azure Container Apps, Key Vault, Private Blob, MySQL 8, Redis, internal Judge0
+│   │   └── staging.parameters.example.json
+│   ├── mysql/
+│   │   └── init-users.sql.example  # Least-privilege MySQL 8 users (crm_app, crm_migrate, crm_report, crm_backup, crm_admin)
+│   └── scripts/
+│       ├── backup-restore-drill.ps1
+│       └── backup-restore-drill.sh
 ├── backend/
+│   ├── Dockerfile                  # Non-root Gunicorn + WeasyPrint GTK/Pango runtime image
 │   ├── manage.py
 │   ├── pyproject.toml
 │   ├── requirements.txt
@@ -39,7 +48,8 @@ CRM/
 │   │       ├── base.py
 │   │       ├── local.py
 │   │       ├── test.py
-│   │       └── staging.py
+│   │       ├── staging.py
+│   │       └── prod.py
 │   ├── apps/
 │   │   └── core/                   # Phase 0 foundation: health, abstract base models, adapter registry, AI gateway stub, synthetic seed framework
 │   └── tests/

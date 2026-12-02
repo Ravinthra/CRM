@@ -15,10 +15,12 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.accounts.models import PortalType, User
+from apps.core.adapters import MarketplaceWebhookAdapter
 from apps.rbac.permissions import HasDynamicRBACPermission, IsSuperAdminUser
 from apps.tenants.models import (
     AuditLog,
     Company,
+    MarketplaceWebhookEvent,
     MessageTemplate,
     Notification,
     TenantExportArtifact,
@@ -30,6 +32,7 @@ from apps.tenants.serializers import (
     MessageTemplateSerializer,
     NotificationSerializer,
     SuperAdminCompanyCreateSerializer,
+    SuperAdminMarketplaceEventsResponseSerializer,
     TenantExportArtifactSerializer,
     TenantUserCreateSerializer,
     TenantUserSerializer,
@@ -673,3 +676,24 @@ class SuperAdminCompanyListCreateView(APIView):
             request=request,
         )
         return Response(CompanyDetailSerializer(company).data, status=status.HTTP_201_CREATED)
+
+
+class SuperAdminMarketplaceEventListView(APIView):
+    """Platform Super Admin inspection of Microsoft Marketplace fulfillment webhook deliveries."""
+
+    permission_classes = [IsSuperAdminUser]
+
+    @extend_schema(
+        tags=["Super Admin"],
+        summary="List Microsoft Marketplace webhook audit trail (Super Admin only)",
+        responses={200: SuperAdminMarketplaceEventsResponseSerializer},
+    )
+    def get(self, request):
+        events = MarketplaceWebhookEvent.objects.select_related("company").all()[:50]
+        serializer = SuperAdminMarketplaceEventsResponseSerializer(
+            {
+                "adapter_status": MarketplaceWebhookAdapter().get_status().to_dict(),
+                "events": events,
+            }
+        )
+        return Response(serializer.data, status=status.HTTP_200_OK)

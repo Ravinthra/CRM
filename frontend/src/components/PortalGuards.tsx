@@ -8,7 +8,7 @@ import { useAuth } from "@/lib/auth";
 interface PortalGuardProps {
   allowedPortals: Array<"staff" | "client" | "candidate" | "super_admin">;
   loginPath: string;
-  requiredPermission?: string;
+  requiredPermission?: string | string[];
   children: React.ReactNode;
 }
 
@@ -68,7 +68,16 @@ export function ProtectedPortalRoute({
     );
   }
 
-  if (requiredPermission && !hasPermission(requiredPermission)) {
+  const permissionGranted = !requiredPermission
+    ? true
+    : Array.isArray(requiredPermission)
+      ? requiredPermission.some((code) => hasPermission(code))
+      : hasPermission(requiredPermission);
+
+  if (!permissionGranted && requiredPermission) {
+    const label = Array.isArray(requiredPermission)
+      ? requiredPermission.join(" or ")
+      : requiredPermission;
     return (
       <div className="rounded-xl border border-amber-200 bg-amber-50/60 p-6" role="alert">
         <div className="flex items-start gap-3">
@@ -76,8 +85,8 @@ export function ProtectedPortalRoute({
           <div>
             <h2 className="text-base font-semibold text-ink">Permission Denied</h2>
             <p className="mt-1 text-sm text-ink-secondary">
-              Your current role lacks <code>{requiredPermission}</code>. Contact your company Admin
-              if access is required.
+              Your current role lacks <code>{label}</code>. Contact your company Admin if access is
+              required.
             </p>
           </div>
         </div>

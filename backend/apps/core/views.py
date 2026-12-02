@@ -14,7 +14,12 @@ from rest_framework.views import APIView
 
 from apps.core.adapters import get_integration_statuses
 from apps.core.ai_gateway import get_ai_gateway
-from apps.core.serializers import HealthLiveSerializer, HealthReadySerializer
+from apps.core.readiness import IsTenantAdminOrSuperAdmin, collect_deployment_readiness
+from apps.core.serializers import (
+    DeploymentReadinessSerializer,
+    HealthLiveSerializer,
+    HealthReadySerializer,
+)
 from apps.core.tasks import ping_task
 
 
@@ -146,4 +151,20 @@ class SystemDiagnosticsView(APIView):
     )
     def get(self, request):
         payload = _collect_system_status()
+        return Response(payload, status=status.HTTP_200_OK)
+
+
+class DeploymentReadinessView(APIView):
+    """Authenticated Phase 11 deployment, backup, MySQL view & Marketplace readiness report."""
+
+    permission_classes = [IsTenantAdminOrSuperAdmin]
+
+    @extend_schema(
+        tags=["System"],
+        summary="Fetch staging/release readiness checks (Admin & Super Admin only)",
+        responses={200: DeploymentReadinessSerializer},
+    )
+    def get(self, request):
+        cid = str(request.user.company_id) if request.user.company_id else None
+        payload = collect_deployment_readiness(company_id=cid)
         return Response(payload, status=status.HTTP_200_OK)

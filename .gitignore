@@ -2,6 +2,9 @@
 .env
 .env.*
 !.env.example
+infra/mysql/init-users.sql
+infra/azure/*.parameters.json
+!infra/azure/*.parameters.example.json
 
 # Python / Django
 __pycache__/
@@ -16,23 +19,37 @@ env/
 .ruff_cache/
 .mypy_cache/
 .coverage
+coverage.xml
 htmlcov/
 *.sqlite3
 *.db
+celerybeat-schedule*
+*.pid
 backend/staticfiles/
 backend/media/
 backend/local_storage/
+*.local.sql
 
 # Node / Frontend / Playwright
 node_modules/
+.vite/
 frontend/dist/
 frontend/build/
 frontend/coverage/
 frontend/playwright-report/
 frontend/test-results/
+frontend/blob-report/
 playwright/.cache/
+playwright/.auth/
 .playwright-mcp/
 *.tsbuildinfo
+
+# IDE / Editors
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
 
 # Logs & OS artifacts
 *.log
@@ -46,6 +63,11 @@ desktop.ini
 *.key
 *.p12
 *.pfx
+*.crt
+*.cer
+*.dump
+*.bak
 tmp/
 temp/
 backend/tmp_mock_mailbox.json
+backend/tmp_backup_drill/

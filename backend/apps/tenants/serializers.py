@@ -268,6 +268,30 @@ class MarketplaceWebhookPayloadSerializer(serializers.Serializer):
     plan_id = serializers.CharField(required=False, allow_blank=True, max_length=30)
 
 
+class MarketplaceWebhookEventSerializer(serializers.Serializer):
+    id = serializers.UUIDField()
+    company_id = serializers.UUIDField(allow_null=True)
+    company_slug = serializers.CharField(source="company.slug", allow_null=True, default=None)
+    delivery_id = serializers.CharField()
+    event_type = serializers.CharField()
+    signature_verified = serializers.BooleanField()
+    status = serializers.CharField()
+    subscription_id = serializers.SerializerMethodField()
+    plan_id = serializers.SerializerMethodField()
+    created_at = serializers.DateTimeField()
+
+    def get_subscription_id(self, obj) -> str:
+        return str((obj.payload_json or {}).get("subscription_id", ""))
+
+    def get_plan_id(self, obj) -> str:
+        return str((obj.payload_json or {}).get("plan_id", ""))
+
+
+class SuperAdminMarketplaceEventsResponseSerializer(serializers.Serializer):
+    adapter_status = serializers.DictField()
+    events = MarketplaceWebhookEventSerializer(many=True)
+
+
 def validate_tenant_roles(company_id, role_ids: list) -> list[Role]:
     """Reject any role UUID that does not strictly belong to the actor's company."""
     roles = list(Role.objects.filter(id__in=role_ids, company_id=company_id))

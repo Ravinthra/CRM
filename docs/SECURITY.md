@@ -1,7 +1,8 @@
 # Threat Model & Security Controls — Recruitment & Staffing CRM
 
-**Last Updated:** 2026-11-27 (Phase 0)  
+**Last Updated:** 2026-12-02 (Phase 11)  
 **Compliance Baseline:** India Digital Personal Data Protection (DPDP) Act, 2023 · OWASP ASVS Level 2 · Brief Sections 4A, 6.5, 9, 10
+**Operations & Rollback Runbook:** [RUNBOOK-STAGING-ROLLBACK.md](file:///d:/Rv/IQ/CRM/docs/RUNBOOK-STAGING-ROLLBACK.md)
 
 ---
 

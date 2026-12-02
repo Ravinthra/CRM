@@ -259,6 +259,301 @@ class CandidateTimelineView(APIView):
                 )
 
         app_ids = [str(a.id) for a in candidate.applications.all()]
+        from apps.aptitude.models import TestAttempt
+        from apps.interviews.models import Interview
+
+        apt_attempts = TestAttempt.objects.filter(
+            company=candidate.company,
+            candidate=candidate,
+        ).select_related("test")
+        for att in apt_attempts:
+            events.append(
+                {
+                    "timestamp": att.created_at.isoformat(),
+                    "event_type": "aptitude_invited",
+                    "title": f"Aptitude Test Invited: {att.test.title}",
+                    "details": f"Status: {att.status} · Score: {att.score_percentage}% · Integrity: {att.integrity_score}/100",  # noqa: E501
+                }
+            )
+            if att.reviewed_at:
+                events.append(
+                    {
+                        "timestamp": att.reviewed_at.isoformat(),
+                        "event_type": "proctoring_review",
+                        "title": f"Integrity Review: {att.integrity_review_status}",
+                        "details": att.review_decision_reason,
+                    }
+                )
+
+        round1_interviews = Interview.objects.filter(
+            company=candidate.company,
+            candidate=candidate,
+        ).select_related("job", "scorecard")
+        for iv in round1_interviews:
+            events.append(
+                {
+                    "timestamp": (iv.scheduled_start_at or iv.created_at).isoformat(),
+                    "event_type": "interview_scheduled",
+                    "title": f"{iv.title} ({iv.status})",
+                    "details": f"Job: {iv.job.title} · Calendar: {iv.calendar_provider}",
+                }
+            )
+            if iv.completed_at and getattr(iv, "scorecard", None):
+                sc = iv.scorecard
+                events.append(
+                    {
+                        "timestamp": iv.completed_at.isoformat(),
+                        "event_type": "interview_completed",
+                        "title": f"Round 1 AI Scorecard: {sc.weighted_total_score}% ({'Passed' if sc.passed else 'Below Pass Mark'})",  # noqa: E501
+                        "details": sc.summary_reason,
+                    }
+                )
+            elif iv.last_no_show_at:
+                events.append(
+                    {
+                        "timestamp": iv.last_no_show_at.isoformat(),
+                        "event_type": "interview_no_show",
+                        "title": f"Interview No-show Update ({iv.status})",
+                        "details": f"No-show count: {iv.no_show_count}",
+                    }
+                )
+
+        from apps.assessments.models import AssessmentAttempt
+
+        round2_attempts = AssessmentAttempt.objects.filter(
+            company=candidate.company,
+            candidate=candidate,
+        ).select_related("assessment", "job")
+        for r2 in round2_attempts:
+            events.append(
+                {
+                    "timestamp": r2.created_at.isoformat(),
+                    "event_type": "round2_invited",
+                    "title": f"Round 2 Invited: {r2.assessment.title}",
+                    "details": f"Track: {r2.assessment.get_role_track_display()} · Job: {r2.job.title}",  # noqa: E501
+                }
+            )
+            if r2.submitted_at:
+                events.append(
+                    {
+                        "timestamp": r2.submitted_at.isoformat(),
+                        "event_type": "round2_submitted",
+                        "title": (
+                            f"Round 2 Score: {r2.total_score}% "
+                            f"({'Passed' if r2.passed else 'Below Pass Mark'})"
+                        ),
+                        "details": r2.ai_evaluation_summary,
+                    }
+                )
+            if r2.plagiarism_flagged and r2.submitted_at:
+                events.append(
+                    {
+                        "timestamp": r2.submitted_at.isoformat(),
+                        "event_type": "round2_plagiarism_flagged",
+                        "title": f"Round 2 Plagiarism Flag ({r2.max_plagiarism_percent}% match)",  # noqa: E501
+                        "details": (
+                            f"Copy/paste: {r2.copy_paste_count}, Tab switches: {r2.tab_switch_count}"  # noqa: E501
+                        ),
+                    }
+                )
+            if r2.reviewed_at:
+                events.append(
+                    {
+                        "timestamp": r2.reviewed_at.isoformat(),
+                        "event_type": "round2_reviewed",
+                        "title": "Round 2 Reviewer Feedback",
+                        "details": r2.reviewer_notes,
+                    }
+                )
+
+        from apps.hiring.models import (
+            ClientFeedback,
+            HireConfidenceReport,
+            HRFeedback,
+            HRInterview,
+            SharedCandidateRecord,
+        )
+
+        for sh in SharedCandidateRecord.objects.filter(
+            company=candidate.company,
+            candidate=candidate,
+        ).select_related("client", "job"):
+            events.append(
+                {
+                    "timestamp": sh.created_at.isoformat(),
+                    "event_type": "client_shared",
+                    "title": f"Shared with Client ({sh.client.name if sh.client else 'Client'})",
+                    "details": f"Job: {sh.job.title} · Status: {sh.status}",
+                }
+            )
+            for cf in ClientFeedback.objects.filter(
+                company=candidate.company,
+                shared_candidate=sh,
+            ).select_related("author"):
+                events.append(
+                    {
+                        "timestamp": cf.created_at.isoformat(),
+                        "event_type": "client_feedback",
+                        "title": f"Client Review ({cf.action}): {cf.author.full_name}",
+                        "details": cf.comment,
+                    }
+                )
+
+        for hcr in HireConfidenceReport.objects.filter(
+            company=candidate.company,
+            candidate=candidate,
+        ):
+            events.append(
+                {
+                    "timestamp": hcr.created_at.isoformat(),
+                    "event_type": "hire_confidence_generated",
+                    "title": f"AI Hire Confidence: {hcr.confidence_score}% ({hcr.recommendation})",
+                    "details": hcr.summary,
+                }
+            )
+
+        for hiv in HRInterview.objects.filter(
+            company=candidate.company,
+            candidate=candidate,
+        ).select_related("job"):
+            events.append(
+                {
+                    "timestamp": (hiv.scheduled_start_at or hiv.created_at).isoformat(),
+                    "event_type": "hr_interview_scheduled",
+                    "title": f"HR Interview Scheduled ({hiv.get_meeting_provider_display()})",
+                    "details": f"Job: {hiv.job.title} · Decision: {hiv.final_decision}",
+                }
+            )
+
+        for hf in HRFeedback.objects.filter(
+            company=candidate.company,
+            application__candidate=candidate,
+        ).select_related("author"):
+            events.append(
+                {
+                    "timestamp": hf.created_at.isoformat(),
+                    "event_type": "hr_decision_saved",
+                    "title": f"HR Decision ({hf.decision}): {hf.author.full_name}",
+                    "details": f"{hf.decision_reason} — {hf.feedback_notes}",
+                }
+            )
+
+        from apps.offers.models import (
+            OfferLetter,
+            OfferStatus,
+            OnboardingDocStatus,
+            OnboardingDocument,
+            OnboardingRecord,
+        )
+
+        for off in OfferLetter.objects.filter(
+            company=candidate.company,
+            candidate=candidate,
+        ).select_related("approved_by", "job"):
+            events.append(
+                {
+                    "timestamp": off.created_at.isoformat(),
+                    "event_type": "offer_created",
+                    "title": f"Offer Drafted: {off.designation}",
+                    "details": f"Job: {off.job.title} · CTC: INR {off.annual_ctc_inr:,}",
+                }
+            )
+            if off.approved_at:
+                events.append(
+                    {
+                        "timestamp": off.approved_at.isoformat(),
+                        "event_type": "offer_approved",
+                        "title": (
+                            f"Offer Approved by "
+                            f"{off.approved_by.full_name if off.approved_by else 'HR Manager'}"
+                        ),
+                        "details": f"Designation: {off.designation}",
+                    }
+                )
+            if off.sent_at:
+                events.append(
+                    {
+                        "timestamp": off.sent_at.isoformat(),
+                        "event_type": "offer_sent",
+                        "title": f"Offer Sent ({off.validity_days}d validity)",
+                        "details": f"Location: {off.work_location} · Joining: {off.joining_date}",
+                    }
+                )
+            if off.accepted_at:
+                events.append(
+                    {
+                        "timestamp": off.accepted_at.isoformat(),
+                        "event_type": "offer_accepted",
+                        "title": "Offer Accepted via Email OTP",
+                        "details": f"IP: {off.accepted_ip or 'recorded'}",
+                    }
+                )
+            elif off.status == OfferStatus.DECLINED and off.responded_at:
+                events.append(
+                    {
+                        "timestamp": off.responded_at.isoformat(),
+                        "event_type": "offer_declined",
+                        "title": "Offer Declined by Candidate",
+                        "details": off.decline_reason or "Declined via OTP",
+                    }
+                )
+            elif off.status == OfferStatus.EXPIRED and off.expires_at:
+                events.append(
+                    {
+                        "timestamp": off.expires_at.isoformat(),
+                        "event_type": "offer_expired",
+                        "title": "Offer Expired",
+                        "details": f"Expired on {off.expires_at.date().isoformat()}",
+                    }
+                )
+
+        for doc in OnboardingDocument.objects.filter(
+            company=candidate.company,
+            candidate=candidate,
+        ):
+            if doc.uploaded_at:
+                events.append(
+                    {
+                        "timestamp": doc.uploaded_at.isoformat(),
+                        "event_type": "onboarding_doc_uploaded",
+                        "title": f"Onboarding Upload: {doc.get_doc_type_display()}",
+                        "details": doc.original_filename or "Document uploaded",
+                    }
+                )
+            if doc.verified_at:
+                events.append(
+                    {
+                        "timestamp": doc.verified_at.isoformat(),
+                        "event_type": (
+                            "onboarding_doc_verified"
+                            if doc.status == OnboardingDocStatus.VERIFIED
+                            else "onboarding_doc_rejected"
+                        ),
+                        "title": (
+                            f"Onboarding {doc.get_status_display()}: "
+                            f"{doc.get_doc_type_display()}"
+                        ),
+                        "details": doc.verification_reason or doc.original_filename or "",
+                    }
+                )
+
+        for rec in OnboardingRecord.objects.filter(
+            company=candidate.company,
+            candidate=candidate,
+        ):
+            if rec.joining_status in {
+                OnboardingRecord.JoiningStatus.JOINED,
+                OnboardingRecord.JoiningStatus.NOT_JOINED,
+            }:
+                events.append(
+                    {
+                        "timestamp": (rec.joined_at or rec.updated_at).isoformat(),
+                        "event_type": f"joining_{rec.joining_status}",
+                        "title": f"Joining Status: {rec.get_joining_status_display()}",
+                        "details": rec.notes or f"Expected joining: {rec.expected_joining_date}",
+                    }
+                )
+
         audit_rows = AuditLog.objects.filter(
             company=candidate.company,
             target_id__in=[str(candidate.id), *app_ids],

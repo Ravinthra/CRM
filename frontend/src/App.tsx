@@ -5,8 +5,11 @@ import { ProtectedPortalRoute } from "@/components/PortalGuards";
 import { Button } from "@/components/ui/button";
 import { StaffLayout } from "@/layouts/StaffLayout";
 import { AuthProvider } from "@/lib/auth";
+import { AnalyticsPage } from "@/pages/AnalyticsPage";
 import { ApplicationsPage } from "@/pages/ApplicationsPage";
+import { AptitudeBuilderPage } from "@/pages/AptitudeBuilderPage";
 import { AuditLogsPage } from "@/pages/AuditLogsPage";
+import { CandidateAptitudePage } from "@/pages/CandidateAptitudePage";
 import { CandidateLoginPage } from "@/pages/CandidateLoginPage";
 import { CandidatePortalPage } from "@/pages/CandidatePortalPage";
 import { CandidateProfilePage } from "@/pages/CandidateProfilePage";
@@ -16,9 +19,23 @@ import { CareerJobsPage } from "@/pages/CareerJobsPage";
 import { ChatbotInboxPage } from "@/pages/ChatbotInboxPage";
 import { ClientLoginPage } from "@/pages/ClientLoginPage";
 import { ClientPortalPage } from "@/pages/ClientPortalPage";
+import { CandidateAssessmentPage } from "@/pages/CandidateAssessmentPage";
+import { CandidateInterviewPage } from "@/pages/CandidateInterviewPage";
+import { HireConfidenceDecisionPage } from "@/pages/HireConfidenceDecisionPage";
+import { HrInterviewsPage } from "@/pages/HrInterviewsPage";
+import { InterviewDetailPage } from "@/pages/InterviewDetailPage";
+import { InterviewsPage } from "@/pages/InterviewsPage";
+import { CandidateOfferPage } from "@/pages/CandidateOfferPage";
+import { OffersPage } from "@/pages/OffersPage";
+import { OnboardingPage } from "@/pages/OnboardingPage";
+import { Round2LibraryPage } from "@/pages/Round2LibraryPage";
+import { Round2ReportPage } from "@/pages/Round2ReportPage";
 import { JobDetailPage } from "@/pages/JobDetailPage";
 import { JobsPage } from "@/pages/JobsPage";
 import { PortalHubPage } from "@/pages/PortalHubPage";
+import { PrivacyGovernancePage } from "@/pages/PrivacyGovernancePage";
+import { ProctoringReviewPage } from "@/pages/ProctoringReviewPage";
+import { ReleaseReadinessPage } from "@/pages/ReleaseReadinessPage";
 import { RolesPage } from "@/pages/RolesPage";
 import { ScreeningBoardPage } from "@/pages/ScreeningBoardPage";
 import { SettingsPage } from "@/pages/SettingsPage";
@@ -170,6 +187,162 @@ export function App() {
                 }
               />
               <Route
+                path="aptitude"
+                element={
+                  <ProtectedPortalRoute
+                    allowedPortals={["staff"]}
+                    loginPath="/login"
+                    requiredPermission="aptitude.read"
+                  >
+                    <AptitudeBuilderPage />
+                  </ProtectedPortalRoute>
+                }
+              />
+              <Route
+                path="proctoring"
+                element={
+                  <ProtectedPortalRoute
+                    allowedPortals={["staff"]}
+                    loginPath="/login"
+                    requiredPermission="proctoring.read"
+                  >
+                    <ProctoringReviewPage />
+                  </ProtectedPortalRoute>
+                }
+              />
+              <Route
+                path="interviews"
+                element={
+                  <ProtectedPortalRoute
+                    allowedPortals={["staff"]}
+                    loginPath="/login"
+                    requiredPermission="interviews.read"
+                  >
+                    <InterviewsPage />
+                  </ProtectedPortalRoute>
+                }
+              />
+              <Route
+                path="interviews/:interviewId"
+                element={
+                  <ProtectedPortalRoute
+                    allowedPortals={["staff"]}
+                    loginPath="/login"
+                    requiredPermission="interviews.read"
+                  >
+                    <InterviewDetailPage />
+                  </ProtectedPortalRoute>
+                }
+              />
+              <Route
+                path="round2"
+                element={
+                  <ProtectedPortalRoute
+                    allowedPortals={["staff"]}
+                    loginPath="/login"
+                    requiredPermission="interviews.read"
+                  >
+                    <Round2LibraryPage />
+                  </ProtectedPortalRoute>
+                }
+              />
+              <Route
+                path="round2/:attemptId"
+                element={
+                  <ProtectedPortalRoute
+                    allowedPortals={["staff"]}
+                    loginPath="/login"
+                    requiredPermission="interviews.read"
+                  >
+                    <Round2ReportPage />
+                  </ProtectedPortalRoute>
+                }
+              />
+              <Route
+                path="hr-interviews"
+                element={
+                  <ProtectedPortalRoute
+                    allowedPortals={["staff"]}
+                    loginPath="/login"
+                    requiredPermission="interviews.read"
+                  >
+                    <HrInterviewsPage />
+                  </ProtectedPortalRoute>
+                }
+              />
+              <Route
+                path="hr-interviews/:applicationId"
+                element={
+                  <ProtectedPortalRoute
+                    allowedPortals={["staff"]}
+                    loginPath="/login"
+                    requiredPermission="interviews.read"
+                  >
+                    <HireConfidenceDecisionPage />
+                  </ProtectedPortalRoute>
+                }
+              />
+              <Route
+                path="offers"
+                element={
+                  <ProtectedPortalRoute
+                    allowedPortals={["staff"]}
+                    loginPath="/login"
+                    requiredPermission={["offers.read", "offers.create"]}
+                  >
+                    <OffersPage />
+                  </ProtectedPortalRoute>
+                }
+              />
+              <Route
+                path="onboarding"
+                element={
+                  <ProtectedPortalRoute
+                    allowedPortals={["staff"]}
+                    loginPath="/login"
+                    requiredPermission="onboarding.read"
+                  >
+                    <OnboardingPage />
+                  </ProtectedPortalRoute>
+                }
+              />
+              <Route
+                path="analytics"
+                element={
+                  <ProtectedPortalRoute
+                    allowedPortals={["staff"]}
+                    loginPath="/login"
+                    requiredPermission="dashboards.read"
+                  >
+                    <AnalyticsPage />
+                  </ProtectedPortalRoute>
+                }
+              />
+              <Route
+                path="privacy"
+                element={
+                  <ProtectedPortalRoute
+                    allowedPortals={["staff"]}
+                    loginPath="/login"
+                    requiredPermission="users_roles_settings.read"
+                  >
+                    <PrivacyGovernancePage />
+                  </ProtectedPortalRoute>
+                }
+              />
+              <Route
+                path="release-readiness"
+                element={
+                  <ProtectedPortalRoute
+                    allowedPortals={["staff"]}
+                    loginPath="/login"
+                    requiredPermission="users_roles_settings.read"
+                  >
+                    <ReleaseReadinessPage />
+                  </ProtectedPortalRoute>
+                }
+              />
+              <Route
                 path="users"
                 element={
                   <ProtectedPortalRoute
@@ -247,6 +420,38 @@ export function App() {
               element={
                 <ProtectedPortalRoute allowedPortals={["candidate"]} loginPath="/candidate/login">
                   <CandidatePortalPage />
+                </ProtectedPortalRoute>
+              }
+            />
+            <Route
+              path="/candidate/aptitude/:attemptId"
+              element={
+                <ProtectedPortalRoute allowedPortals={["candidate"]} loginPath="/candidate/login">
+                  <CandidateAptitudePage />
+                </ProtectedPortalRoute>
+              }
+            />
+            <Route
+              path="/candidate/interviews/:interviewId"
+              element={
+                <ProtectedPortalRoute allowedPortals={["candidate"]} loginPath="/candidate/login">
+                  <CandidateInterviewPage />
+                </ProtectedPortalRoute>
+              }
+            />
+            <Route
+              path="/candidate/assessments/:attemptId"
+              element={
+                <ProtectedPortalRoute allowedPortals={["candidate"]} loginPath="/candidate/login">
+                  <CandidateAssessmentPage />
+                </ProtectedPortalRoute>
+              }
+            />
+            <Route
+              path="/candidate/offers"
+              element={
+                <ProtectedPortalRoute allowedPortals={["candidate"]} loginPath="/candidate/login">
+                  <CandidateOfferPage />
                 </ProtectedPortalRoute>
               }
             />

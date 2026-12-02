@@ -1,12 +1,32 @@
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 
+import { NumberTicker } from "@/components/magicui/number-ticker";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { fetchAnalyticsDashboardApi, type AnalyticsDashboardResponse } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 
 export function StaffOverviewPage() {
-  const { user } = useAuth();
+  const { user, hasPermission } = useAuth();
+  const canViewAnalytics = hasPermission("dashboards.read");
   const permEntries = Object.entries(user?.permissions || {});
+  const [analytics, setAnalytics] = useState<AnalyticsDashboardResponse | null>(null);
+
+  useEffect(() => {
+    if (!canViewAnalytics) return;
+    let active = true;
+    void fetchAnalyticsDashboardApi()
+      .then((data) => {
+        if (active) setAnalytics(data);
+      })
+      .catch(() => {
+        // Overview degrades gracefully when analytics summary is unavailable
+      });
+    return () => {
+      active = false;
+    };
+  }, [canViewAnalytics]);
 
   return (
     <div className="space-y-6">
@@ -65,6 +85,60 @@ export function StaffOverviewPage() {
           </CardContent>
         </Card>
       </section>
+
+      {analytics && (
+        <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <Card className="border-primary-border bg-primary-pale/30">
+            <CardHeader className="pb-2">
+              <CardDescription>Open Jobs</CardDescription>
+              <CardTitle className="text-primary">
+                <NumberTicker value={analytics.kpis.open_jobs} />
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="text-xs text-ink-secondary">
+              Total Applications: <strong>{analytics.kpis.total_applications}</strong>
+            </CardContent>
+          </Card>
+
+          <Card className="border-primary-border bg-primary-pale/30">
+            <CardHeader className="pb-2">
+              <CardDescription>Shortlist Rate</CardDescription>
+              <CardTitle className="text-primary">
+                <NumberTicker value={analytics.kpis.shortlist_rate_pct} decimals={1} suffix="%" />
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="text-xs text-ink-secondary">
+              Aptitude Pass Rate: <strong>{analytics.kpis.aptitude_pass_rate_pct}%</strong>
+            </CardContent>
+          </Card>
+
+          <Card className="border-primary-border bg-primary-pale/30">
+            <CardHeader className="pb-2">
+              <CardDescription>Offers Accepted / Joined</CardDescription>
+              <CardTitle className="text-primary">
+                <NumberTicker value={analytics.offers.accepted} /> /{" "}
+                <NumberTicker value={analytics.joinings.joined} />
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="text-xs text-ink-secondary">
+              Pending Integrity Flags:{" "}
+              <strong>{analytics.kpis.integrity_flags_pending_review}</strong>
+            </CardContent>
+          </Card>
+
+          <Card className="border-primary-border bg-primary-pale/30">
+            <CardHeader className="pb-2">
+              <CardDescription>Live Funnel &amp; Exports</CardDescription>
+              <CardTitle className="text-base">Analytics &amp; Reports</CardTitle>
+            </CardHeader>
+            <CardContent className="text-xs">
+              <Link to="/app/analytics" className="font-semibold text-primary hover:underline">
+                Open Full Analytics Dashboard →
+              </Link>
+            </CardContent>
+          </Card>
+        </section>
+      )}
 
       <Card>
         <CardHeader>

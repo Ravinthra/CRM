@@ -10,13 +10,28 @@ from __future__ import annotations
 
 import os
 import re
+from datetime import timedelta
 
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
+from django.utils import timezone
 
 from apps.accounts.models import PortalType, User
+from apps.analytics.models import CostCategory, RecruitmentCost
+from apps.aptitude.models import AptitudeTest, Question, QuestionDifficulty
+from apps.assessments.models import (
+    CodeLanguage,
+    CodingProblem,
+    ProblemTestCase,
+    RoleAssessment,
+    RoleTrack,
+    TaskType,
+)
+from apps.hiring.models import ClientOrganization, ClientUser
+from apps.interviews.models import CalendarProvider, InterviewerAvailability
 from apps.jobs.models import Job, JobStatus
 from apps.jobs.services import create_job_with_rounds, ensure_default_sources, transition_job_status
+from apps.offers.services import ensure_default_offer_template
 from apps.rbac.models import UserRole
 from apps.rbac.services import seed_permissions_catalog
 from apps.tenants.models import Company, Notification
@@ -214,6 +229,310 @@ class Command(BaseCommand):
                             reason="Synthetic seed approval",
                             approve_and_publish=True,
                         )
+
+                    # Phase 5 synthetic question bank & aptitude test baseline
+                    sample_job = Job.objects.filter(company=company, slug=sample_slug).first()
+                    if not Question.objects.filter(company=company).exists():
+                        seed_questions = [
+                            (
+                                "Python",
+                                QuestionDifficulty.EASY,
+                                "Which keyword defines an anonymous inline function in Python?",
+                                ["lambda", "def", "inline", "yield"],
+                                0,
+                            ),
+                            (
+                                "Quantitative",
+                                QuestionDifficulty.EASY,
+                                "If a microservice handles 120 requests in 4 seconds, what is the throughput per second?",  # noqa: E501
+                                ["20 req/s", "30 req/s", "40 req/s", "25 req/s"],
+                                1,
+                            ),
+                            (
+                                "Django",
+                                QuestionDifficulty.MEDIUM,
+                                "Which Django QuerySet method avoids N+1 queries on reverse ForeignKey relationships?",  # noqa: E501
+                                ["prefetch_related", "values_list", "only", "defer"],
+                                0,
+                            ),
+                            (
+                                "SQL",
+                                QuestionDifficulty.MEDIUM,
+                                "In MySQL 8, which SQL clause filters aggregated groups after GROUP BY?",  # noqa: E501
+                                ["WHERE", "HAVING", "ORDER BY", "DISTINCT"],
+                                1,
+                            ),
+                            (
+                                "Architecture",
+                                QuestionDifficulty.HARD,
+                                "Which HTTP header carries the HMAC signature for Meta WhatsApp webhooks?",  # noqa: E501
+                                ["X-Hub-Signature-256", "X-CSRFToken", "X-Forwarded-For", "ETag"],
+                                0,
+                            ),
+                            (
+                                "Security",
+                                QuestionDifficulty.HARD,
+                                "Which string comparison function mitigates timing attacks when validating HMAC digests?",  # noqa: E501
+                                ["hmac.compare_digest", "str.__eq__", "hashlib.md5", "base64.b64encode"],  # noqa: E501
+                                0,
+                            ),
+                        ]
+                        for topic, diff, qtxt, opts, ans_idx in seed_questions:
+                            Question.objects.create(
+                                company=company,
+                                created_by=recruiter,
+                                topic=topic,
+                                difficulty=diff,
+                                question_text=qtxt,
+                                options_json=opts,
+                                correct_option_index=ans_idx,
+                                marks=1,
+                            )
+                    if (
+                        sample_job is not None
+                        and not AptitudeTest.objects.filter(company=company, job=sample_job).exists()  # noqa: E501
+                    ):
+                        AptitudeTest.objects.create(
+                            company=company,
+                            job=sample_job,
+                            created_by=recruiter,
+                            title=f"{sample_job.title} — Aptitude Assessment",
+                            duration_minutes=20,
+                            pass_mark_percent=50.0,
+                            easy_count=2,
+                            medium_count=2,
+                            hard_count=2,
+                        )
+
+                    interviewer_user = (
+                        User.objects.filter(
+                            company=company,
+                            email__startswith="interviewer@",
+                            portal_type=PortalType.STAFF,
+                        ).first()
+                        or recruiter
+                    )
+                    if (
+                        interviewer_user is not None
+                        and not InterviewerAvailability.objects.filter(company=company).exists()
+                    ):
+                        base_day = (timezone.now() + timedelta(days=1)).replace(
+                            hour=10, minute=0, second=0, microsecond=0
+                        )
+                        InterviewerAvailability.objects.create(
+                            company=company,
+                            interviewer=interviewer_user,
+                            job=sample_job,
+                            start_at=base_day,
+                            end_at=base_day + timedelta(minutes=30),
+                            calendar_provider=CalendarProvider.MICROSOFT_OUTLOOK,
+                        )
+                        InterviewerAvailability.objects.create(
+                            company=company,
+                            interviewer=interviewer_user,
+                            job=sample_job,
+                            start_at=base_day + timedelta(hours=3),
+                            end_at=base_day + timedelta(hours=3, minutes=30),
+                            calendar_provider=CalendarProvider.GOOGLE_CALENDAR,
+                        )
+
+                    if (
+                        recruiter is not None
+                        and not RoleAssessment.objects.filter(company=company).exists()
+                    ):
+                        py_asmt = RoleAssessment.objects.create(
+                            company=company,
+                            created_by=recruiter,
+                            job=sample_job,
+                            title=f"{sample_job.title if sample_job else 'Python Backend'} — Round 2 Coding & Practical",  # noqa: E501
+                            role_track=RoleTrack.PYTHON,
+                            duration_minutes=60,
+                            pass_mark_percent=60.0,
+                        )
+                        p_code = CodingProblem.objects.create(
+                            company=company,
+                            assessment=py_asmt,
+                            created_by=recruiter,
+                            role_track=RoleTrack.PYTHON,
+                            task_type=TaskType.CODING,
+                            title="Tenant Rate-Limiter Key Deduplication",
+                            prompt=(
+                                "Write Python `dedupe_tenant_keys(keys)` returning sorted "
+                                "unique trimmed tenant keys."
+                            ),
+                            language=CodeLanguage.PYTHON,
+                            starter_code="def dedupe_tenant_keys(keys):\n    # TODO: return sorted unique trimmed keys\n    return []\n",  # noqa: E501
+                            reference_solution="def dedupe_tenant_keys(keys):\n    return sorted({k.strip() for k in keys if k.strip()})\n",  # noqa: E501
+                            max_marks=30,
+                            order_index=1,
+                        )
+                        ProblemTestCase.objects.create(
+                            company=company,
+                            problem=p_code,
+                            label="Sample Case",
+                            input_data='["acme ", "acme", "horizon"]',
+                            expected_output='["acme", "horizon"]',
+                            is_hidden=False,
+                            order_index=1,
+                        )
+                        ProblemTestCase.objects.create(
+                            company=company,
+                            problem=p_code,
+                            label="Hidden Edge Case",
+                            input_data='["", "  alpha  ", "alpha"]',
+                            expected_output='["alpha"]',
+                            is_hidden=True,
+                            order_index=2,
+                        )
+
+                        p_debug = CodingProblem.objects.create(
+                            company=company,
+                            assessment=py_asmt,
+                            created_by=recruiter,
+                            role_track=RoleTrack.PYTHON,
+                            task_type=TaskType.DEBUGGING,
+                            title="Fix Off-By-One Cutoff Score Bug",
+                            prompt=(
+                                "Fix `is_round2_pass(score)` so 60.0 passes (>= 60.0) rather than "
+                                "failing strict > 60."
+                            ),
+                            language=CodeLanguage.PYTHON,
+                            starter_code="# BUG: strict > rejects exact 60.0\ndef is_round2_pass(score):\n    return score > 60.0\n",  # noqa: E501
+                            reference_solution="def is_round2_pass(score):\n    return float(score) >= 60.0\n",  # noqa: E501
+                            max_marks=25,
+                            order_index=2,
+                        )
+                        ProblemTestCase.objects.create(
+                            company=company,
+                            problem=p_debug,
+                            label="Boundary 60.0",
+                            input_data="60.0",
+                            expected_output="True",
+                            is_hidden=False,
+                            order_index=1,
+                        )
+
+                        p_rt = CodingProblem.objects.create(
+                            company=company,
+                            assessment=py_asmt,
+                            created_by=recruiter,
+                            role_track=RoleTrack.PYTHON,
+                            task_type=TaskType.REALTIME,
+                            title="Webhook Replay Guard Check",
+                            prompt=(
+                                "Implement `accept_webhook_once(seen_ids, msg_id)` returning True "
+                                "only for unseen message IDs."
+                            ),
+                            language=CodeLanguage.PYTHON,
+                            starter_code="def accept_webhook_once(seen_ids, msg_id):\n    return False\n",  # noqa: E501
+                            reference_solution="def accept_webhook_once(seen_ids, msg_id):\n    if msg_id in seen_ids:\n        return False\n    seen_ids.add(msg_id)\n    return True\n",  # noqa: E501
+                            max_marks=25,
+                            order_index=3,
+                        )
+                        ProblemTestCase.objects.create(
+                            company=company,
+                            problem=p_rt,
+                            label="First Delivery",
+                            input_data="set(), 'wamid.101'",
+                            expected_output="True",
+                            is_hidden=False,
+                            order_index=1,
+                        )
+
+                        CodingProblem.objects.create(
+                            company=company,
+                            assessment=py_asmt,
+                            created_by=recruiter,
+                            role_track=RoleTrack.PYTHON,
+                            task_type=TaskType.PROJECT,
+                            title="Mini Project: Multi-Tenant MySQL Audit Logger Design",
+                            prompt=(
+                                "Outline or stub a tenant-isolated audit endpoint ensuring "
+                                "company_id enforcement, RBAC scope checks, and index coverage."
+                            ),
+                            language=CodeLanguage.PYTHON,
+                            starter_code="# Write service design notes & handler stub\n",
+                            expected_project_keywords=["company_id", "rbac", "audit", "mysql"],
+                            max_marks=20,
+                            order_index=4,
+                        )
+
+                        # Seed reusable problem library entries across remaining brief roles
+                        library_samples = [
+                            (RoleTrack.FRONTEND, CodeLanguage.JAVASCRIPT, "React Accessible Table Filter"),  # noqa: E501
+                            (RoleTrack.BACKEND, CodeLanguage.PYTHON, "DRF Pagination & Throttling Handler"),  # noqa: E501
+                            (RoleTrack.FULL_STACK, CodeLanguage.JAVASCRIPT, "End-to-End Application Status Card"),  # noqa: E501
+                            (RoleTrack.JAVA, CodeLanguage.JAVA, "Thread-Safe Candidate Score Aggregator"),  # noqa: E501
+                            (RoleTrack.DATA_ANALYTICS, CodeLanguage.SQL, "Stage Conversion Funnel SQL Query"),  # noqa: E501
+                            (RoleTrack.AI_ML, CodeLanguage.PYTHON, "Cosine Similarity Skill Matcher"),  # noqa: E501
+                            (RoleTrack.CLOUD, CodeLanguage.PYTHON, "Signed Blob Expiry Policy Validator"),  # noqa: E501
+                            (RoleTrack.TESTING, CodeLanguage.PYTHON, "Cross-Tenant IDOR Pytest Fixture"),  # noqa: E501
+                            (RoleTrack.OTHER, CodeLanguage.PYTHON, "Structured CSV Intake Sanitizer"),  # noqa: E501
+                        ]
+                        for r_track, r_lang, r_title in library_samples:
+                            lib_p = CodingProblem.objects.create(
+                                company=company,
+                                assessment=None,
+                                created_by=recruiter,
+                                role_track=r_track,
+                                task_type=TaskType.CODING,
+                                title=r_title,
+                                prompt=f"Implement {r_title} following multi-tenant security and clean error handling.",  # noqa: E501
+                                language=r_lang,
+                                starter_code="// Implement solution\n" if r_lang in {CodeLanguage.JAVASCRIPT, CodeLanguage.JAVA} else "-- Write SQL or code\n",  # noqa: E501
+                                max_marks=25,
+                            )
+                            ProblemTestCase.objects.create(
+                                company=company,
+                                problem=lib_p,
+                                label="Sample Check",
+                                input_data="sample",
+                                expected_output="ok",
+                                is_hidden=False,
+                            )
+
+                client_user = User.objects.filter(
+                    company=company,
+                    portal_type=PortalType.CLIENT,
+                    is_active=True,
+                ).order_by("created_at").first()
+                client_org, _ = ClientOrganization.objects.get_or_create(
+                    company=company,
+                    name=f"{company.name.split(' ')[0]} Key Client (Synthetic)",
+                    defaults={
+                        "contact_email": client_user.email if client_user else "",
+                        "industry": "Enterprise Staffing",
+                        "allow_recording_access": False,
+                    },
+                )
+                if client_user is not None:
+                    ClientUser.objects.get_or_create(
+                        company=company,
+                        client=client_org,
+                        user=client_user,
+                        defaults={"title": "Client Hiring Sponsor"},
+                    )
+
+                hr_or_admin = (
+                    User.objects.filter(
+                        company=company,
+                        portal_type=PortalType.STAFF,
+                        is_active=True,
+                    )
+                    .order_by("created_at")
+                    .first()
+                )
+                ensure_default_offer_template(company, created_by=hr_or_admin)
+                RecruitmentCost.objects.get_or_create(
+                    company=company,
+                    description="Seeded Job Portal & Screening Platform Spend (Synthetic)",
+                    defaults={
+                        "source_code": "linkedin_feed",
+                        "category": CostCategory.JOB_BOARD,
+                        "amount_inr": 25000,
+                        "recorded_by": hr_or_admin,
+                    },
+                )
 
         self.stdout.write(
             self.style.SUCCESS(

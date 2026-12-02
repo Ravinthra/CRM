@@ -25,7 +25,7 @@ export function clearStoredTokens(): void {
 
 export const apiClient = axios.create({
   baseURL: apiBaseUrl,
-  timeout: 10000,
+  timeout: 30000,
   headers: {
     "Content-Type": "application/json",
   },
@@ -1274,3 +1274,2269 @@ export async function fetchDispatchLogsApi(): Promise<MessageDispatchLogRecord[]
   const res = await apiClient.get<MessageDispatchLogRecord[]>("/api/v1/messaging/dispatch-logs/");
   return res.data;
 }
+
+// ---------------- Phase 5: M4 Aptitude Tests & Browser Proctoring ----------------
+
+export type QuestionDifficultyValue = "easy" | "medium" | "hard";
+export type AttemptStatusValue =
+  | "invited"
+  | "in_progress"
+  | "submitted"
+  | "frozen"
+  | "terminated"
+  | "expired";
+export type IntegrityReviewStatusValue =
+  | "not_required"
+  | "pending_review"
+  | "cleared_valid"
+  | "malpractice_rejected";
+export type ViolationTypeValue =
+  | "no_face"
+  | "multiple_faces"
+  | "looking_away"
+  | "talking_noise"
+  | "tab_switch"
+  | "fullscreen_exit"
+  | "screen_share_stopped"
+  | "copy_paste"
+  | "phone_detected";
+
+export interface QuestionRecord {
+  id: string;
+  topic: string;
+  difficulty: QuestionDifficultyValue;
+  question_text: string;
+  options_json: string[];
+  correct_option_index: number;
+  marks: number;
+  explanation: string;
+  is_active: boolean;
+  created_by_email: string;
+  created_at: string;
+}
+
+export interface AptitudeTestRecord {
+  id: string;
+  job_id: string;
+  job_title: string;
+  title: string;
+  instructions: string;
+  duration_minutes: number;
+  pass_mark_percent: number;
+  easy_count: number;
+  medium_count: number;
+  hard_count: number;
+  randomize_questions: boolean;
+  invite_validity_hours: number;
+  is_active: boolean;
+  attempts_count: number;
+  created_at: string;
+}
+
+export interface ProctoringViolationRecord {
+  id: string;
+  violation_type: ViolationTypeValue;
+  strike_number: number;
+  points_deducted: number;
+  evidence_type: "screenshot" | "clip_10s";
+  has_evidence: boolean;
+  evidence_content_type: string;
+  evidence_size_bytes: number;
+  is_eye_gaze_only: boolean;
+  details: string;
+  occurred_at: string;
+}
+
+export interface TestAnswerSummaryRecord {
+  id: string;
+  question_id: string;
+  question_text: string;
+  topic: string;
+  selected_option_index: number | null;
+  is_correct: boolean;
+  time_spent_seconds: number;
+}
+
+export interface TestAttemptStaffRecord {
+  id: string;
+  test_id: string;
+  test_title: string;
+  job_id: string;
+  job_title: string;
+  duration_minutes: number;
+  application_id: string;
+  application_status: string;
+  candidate_id: string;
+  candidate_name: string;
+  candidate_email: string;
+  invite_token: string;
+  invite_expires_at: string;
+  status: AttemptStatusValue;
+  camera_ready: boolean;
+  microphone_ready: boolean;
+  screen_share_ready: boolean;
+  id_photo_checked: boolean;
+  rules_accepted: boolean;
+  recording_consent_accepted: boolean;
+  started_at: string | null;
+  deadline_at: string | null;
+  submitted_at: string | null;
+  total_questions: number;
+  correct_count: number;
+  wrong_count: number;
+  skipped_count: number;
+  score_percentage: number;
+  total_time_seconds: number;
+  violation_count: number;
+  integrity_score: number;
+  is_flagged: boolean;
+  strike_action_applied: string;
+  integrity_review_status: IntegrityReviewStatusValue;
+  reviewed_by_email: string;
+  review_decision_reason: string;
+  reviewed_at: string | null;
+  passed: boolean;
+  violations: ProctoringViolationRecord[];
+  answers: TestAnswerSummaryRecord[];
+  created_at: string;
+}
+
+export interface CandidatePaperQuestionRecord {
+  question_id: string;
+  order: number;
+  topic: string;
+  difficulty: QuestionDifficultyValue;
+  question_text: string;
+  options: string[];
+  marks: number;
+}
+
+export interface CandidateAttemptRecord {
+  id: string;
+  test_id: string;
+  test_title: string;
+  instructions: string;
+  job_title: string;
+  duration_minutes: number;
+  invite_expires_at: string;
+  status: AttemptStatusValue;
+  camera_ready: boolean;
+  microphone_ready: boolean;
+  screen_share_ready: boolean;
+  id_photo_checked: boolean;
+  rules_accepted: boolean;
+  recording_consent_accepted: boolean;
+  started_at: string | null;
+  deadline_at: string | null;
+  submitted_at: string | null;
+  total_questions: number;
+  correct_count: number;
+  wrong_count: number;
+  skipped_count: number;
+  score_percentage: number;
+  violation_count: number;
+  integrity_score: number;
+  is_flagged: boolean;
+  strike_action_applied: string;
+  integrity_review_status: IntegrityReviewStatusValue;
+  passed: boolean;
+  strike_policy: "freeze" | "terminate";
+  question_paper: CandidatePaperQuestionRecord[];
+  saved_answers: Record<string, number | null>;
+  violations: ProctoringViolationRecord[];
+}
+
+export async function fetchQuestionsApi(params?: {
+  difficulty?: string;
+  topic?: string;
+}): Promise<QuestionRecord[]> {
+  const res = await apiClient.get<QuestionRecord[]>("/api/v1/aptitude/questions/", { params });
+  return res.data;
+}
+
+export async function createQuestionApi(payload: {
+  topic: string;
+  difficulty: QuestionDifficultyValue;
+  question_text: string;
+  options_json: string[];
+  correct_option_index: number;
+  marks: number;
+  explanation?: string;
+}): Promise<QuestionRecord> {
+  const res = await apiClient.post<QuestionRecord>("/api/v1/aptitude/questions/", payload);
+  return res.data;
+}
+
+export async function importQuestionsApi(payload: {
+  csv_text?: string;
+  items?: Array<{
+    topic: string;
+    difficulty: QuestionDifficultyValue;
+    question_text: string;
+    options_json: string[];
+    correct_option_index: number;
+    marks: number;
+    explanation?: string;
+  }>;
+}): Promise<QuestionRecord[]> {
+  const res = await apiClient.post<QuestionRecord[]>("/api/v1/aptitude/questions/import/", payload);
+  return res.data;
+}
+
+export async function deleteQuestionApi(questionId: string): Promise<void> {
+  await apiClient.delete(`/api/v1/aptitude/questions/${questionId}/`);
+}
+
+export async function fetchAptitudeTestsApi(params?: {
+  job_id?: string;
+}): Promise<AptitudeTestRecord[]> {
+  const res = await apiClient.get<AptitudeTestRecord[]>("/api/v1/aptitude/tests/", { params });
+  return res.data;
+}
+
+export async function createAptitudeTestApi(payload: {
+  job_id: string;
+  title: string;
+  instructions?: string;
+  duration_minutes: number;
+  pass_mark_percent: number;
+  easy_count: number;
+  medium_count: number;
+  hard_count: number;
+  randomize_questions: boolean;
+  invite_validity_hours: number;
+}): Promise<AptitudeTestRecord> {
+  const res = await apiClient.post<AptitudeTestRecord>("/api/v1/aptitude/tests/", payload);
+  return res.data;
+}
+
+export async function inviteCandidateAptitudeApi(
+  testId: string,
+  payload: { application_id: string; validity_hours?: number }
+): Promise<TestAttemptStaffRecord> {
+  const res = await apiClient.post<TestAttemptStaffRecord>(
+    `/api/v1/aptitude/tests/${testId}/invite/`,
+    payload
+  );
+  return res.data;
+}
+
+export async function fetchProctoringAttemptsApi(params?: {
+  flagged_only?: boolean;
+  status?: string;
+}): Promise<TestAttemptStaffRecord[]> {
+  const res = await apiClient.get<TestAttemptStaffRecord[]>("/api/v1/proctoring/attempts/", {
+    params,
+  });
+  return res.data;
+}
+
+export async function fetchProctoringAttemptDetailApi(
+  attemptId: string
+): Promise<TestAttemptStaffRecord> {
+  const res = await apiClient.get<TestAttemptStaffRecord>(
+    `/api/v1/proctoring/attempts/${attemptId}/`
+  );
+  return res.data;
+}
+
+export async function reviewProctoringAttemptApi(
+  attemptId: string,
+  payload: { decision: "valid" | "malpractice"; reason: string }
+): Promise<TestAttemptStaffRecord> {
+  const res = await apiClient.post<TestAttemptStaffRecord>(
+    `/api/v1/proctoring/attempts/${attemptId}/review/`,
+    payload
+  );
+  return res.data;
+}
+
+export async function downloadProctoringEvidenceBlobApi(violationId: string): Promise<Blob> {
+  const res = await apiClient.get<Blob>(
+    `/api/v1/proctoring/violations/${violationId}/evidence/`,
+    { responseType: "blob" }
+  );
+  return res.data;
+}
+
+export async function fetchCandidateAptitudeAttemptsApi(): Promise<CandidateAttemptRecord[]> {
+  const res = await apiClient.get<CandidateAttemptRecord[]>(
+    "/api/v1/candidate/aptitude/attempts/"
+  );
+  return res.data;
+}
+
+export async function fetchCandidateAptitudeDetailApi(
+  attemptId: string
+): Promise<CandidateAttemptRecord> {
+  const res = await apiClient.get<CandidateAttemptRecord>(
+    `/api/v1/candidate/aptitude/attempts/${attemptId}/`
+  );
+  return res.data;
+}
+
+export async function startCandidateAptitudeApi(
+  attemptId: string,
+  payload:
+    | FormData
+    | {
+        camera_ready: boolean;
+        microphone_ready: boolean;
+        screen_share_ready: boolean;
+        id_photo_checked: boolean;
+        rules_accepted: boolean;
+        recording_consent_accepted: boolean;
+      }
+): Promise<CandidateAttemptRecord> {
+  const res = await apiClient.post<CandidateAttemptRecord>(
+    `/api/v1/candidate/aptitude/attempts/${attemptId}/start/`,
+    payload
+  );
+  return res.data;
+}
+
+export async function saveCandidateAptitudeAnswerApi(
+  attemptId: string,
+  payload: { question_id: string; selected_option_index: number | null; time_spent_seconds: number }
+): Promise<{ question_id: string; selected_option_index: number | null; time_spent_seconds: number }> {
+  const res = await apiClient.post(
+    `/api/v1/candidate/aptitude/attempts/${attemptId}/answers/`,
+    payload
+  );
+  return res.data;
+}
+
+export async function reportCandidateViolationApi(
+  attemptId: string,
+  payload:
+    | FormData
+    | {
+        violation_type: ViolationTypeValue;
+        evidence_type?: "screenshot" | "clip_10s";
+        details?: string;
+      }
+): Promise<{ warning_banner: string; attempt: CandidateAttemptRecord }> {
+  const res = await apiClient.post(
+    `/api/v1/candidate/aptitude/attempts/${attemptId}/violations/`,
+    payload
+  );
+  return res.data;
+}
+
+export async function submitCandidateAptitudeApi(
+  attemptId: string
+): Promise<CandidateAttemptRecord> {
+  const res = await apiClient.post<CandidateAttemptRecord>(
+    `/api/v1/candidate/aptitude/attempts/${attemptId}/submit/`
+  );
+  return res.data;
+}
+
+// --- Phase 6: M5 Scheduling, Availability, AI Round 1 Room & Weighted Scorecards ---
+
+export type CalendarProviderValue = "internal" | "microsoft_outlook" | "google_calendar";
+export type InterviewStatusValue =
+  | "pending_slot"
+  | "scheduled"
+  | "rescheduled"
+  | "in_progress"
+  | "completed"
+  | "no_show_retry"
+  | "no_show"
+  | "cancelled";
+
+export interface InterviewerAvailabilityRecord {
+  id: string;
+  company_id: string;
+  interviewer_id: string;
+  interviewer_name: string;
+  job_id: string | null;
+  job_title: string;
+  start_at: string;
+  end_at: string;
+  timezone: string;
+  calendar_provider: CalendarProviderValue;
+  is_booked: boolean;
+  created_at: string;
+}
+
+export interface InterviewScorecardRecord {
+  id: string;
+  technical_score: number;
+  problem_solving_score: number;
+  practical_score: number;
+  communication_score: number;
+  confidence_score: number;
+  weighted_total_score: number;
+  passed: boolean;
+  strengths_json: string[];
+  weak_areas_json: string[];
+  evidence_json: Array<{
+    question_index: number;
+    dimension: string;
+    question_excerpt: string;
+    answer_excerpt: string;
+    matched_concepts: string[];
+    turn_score: number;
+  }>;
+  summary_reason: string;
+  model_version: string;
+  ai_evaluation_id: string | null;
+  human_reviewer_name: string;
+  human_notes: string;
+  human_reviewed_at: string | null;
+  created_at: string;
+}
+
+export interface InterviewTranscriptTurn {
+  question_index: number;
+  dimension: string;
+  question_text: string;
+  answer_text: string;
+  duration_seconds: number;
+  used_voice: boolean;
+  is_followup: boolean;
+  timestamp: string;
+}
+
+export interface InterviewTranscriptRecord {
+  id: string;
+  turns_json: InterviewTranscriptTurn[];
+  full_transcript_text: string;
+  speech_adapter_mode: string;
+  language: string;
+  updated_at: string;
+}
+
+export interface InterviewRecordingMetaRecord {
+  id: string;
+  content_type: string;
+  size_bytes: number;
+  duration_seconds: number;
+  storage_mode: string;
+  consent_verified: boolean;
+  created_at: string;
+}
+
+export interface InterviewStaffRecord {
+  id: string;
+  company_id: string;
+  application_id: string;
+  job_id: string;
+  job_title: string;
+  candidate_id: string;
+  candidate_name: string;
+  candidate_email: string;
+  interviewer_id: string | null;
+  interviewer_name: string;
+  scheduled_by_name: string;
+  slot_id: string | null;
+  round_number: number;
+  round_type: string;
+  title: string;
+  mode: "ai_voice_video" | "live_video";
+  status: InterviewStatusValue;
+  question_count: number;
+  duration_minutes: number;
+  scheduled_start_at: string | null;
+  scheduled_end_at: string | null;
+  calendar_provider: CalendarProviderValue;
+  calendar_sync_mode: string;
+  external_calendar_event_id: string;
+  meeting_link: string;
+  reschedule_count: number;
+  no_show_count: number;
+  recording_consent_accepted: boolean;
+  recording_consent_at: string | null;
+  recording_withdrawn_at: string | null;
+  started_at: string | null;
+  completed_at: string | null;
+  passed: boolean;
+  scorecard: InterviewScorecardRecord | null;
+  transcript: InterviewTranscriptRecord | null;
+  recordings: InterviewRecordingMetaRecord[];
+  can_view_recordings: boolean;
+  created_at: string;
+}
+
+export interface InterviewCandidateQuestion {
+  index: number;
+  dimension: string;
+  question_text: string;
+  is_followup: boolean;
+}
+
+export interface InterviewCandidateRecord {
+  id: string;
+  application_id: string;
+  job_id: string;
+  job_title: string;
+  interviewer_name: string;
+  round_number: number;
+  round_type: string;
+  title: string;
+  mode: "ai_voice_video" | "live_video";
+  status: InterviewStatusValue;
+  question_count: number;
+  duration_minutes: number;
+  scheduled_start_at: string | null;
+  scheduled_end_at: string | null;
+  calendar_provider: CalendarProviderValue;
+  meeting_link: string;
+  reschedule_count: number;
+  no_show_count: number;
+  can_book: boolean;
+  can_reschedule: boolean;
+  recording_consent_accepted: boolean;
+  recording_consent_at: string | null;
+  recording_withdrawn_at: string | null;
+  current_question_index: number;
+  started_at: string | null;
+  completed_at: string | null;
+  passed: boolean;
+  questions: InterviewCandidateQuestion[];
+  transcript: InterviewTranscriptRecord | null;
+  scorecard: InterviewScorecardRecord | null;
+  created_at: string;
+}
+
+export async function fetchInterviewerAvailabilityApi(params?: {
+  available_only?: boolean;
+  job_id?: string;
+}): Promise<InterviewerAvailabilityRecord[]> {
+  const res = await apiClient.get<InterviewerAvailabilityRecord[]>(
+    "/api/v1/interviews/availability/",
+    { params }
+  );
+  return res.data;
+}
+
+export async function createInterviewerAvailabilityApi(payload: {
+  start_at: string;
+  end_at: string;
+  calendar_provider: CalendarProviderValue;
+  job_id?: string | null;
+  interviewer_id?: string | null;
+}): Promise<InterviewerAvailabilityRecord> {
+  const res = await apiClient.post<InterviewerAvailabilityRecord>(
+    "/api/v1/interviews/availability/",
+    payload
+  );
+  return res.data;
+}
+
+export async function fetchInterviewsApi(params?: {
+  status?: string;
+}): Promise<InterviewStaffRecord[]> {
+  const res = await apiClient.get<InterviewStaffRecord[]>("/api/v1/interviews/", { params });
+  return res.data;
+}
+
+export async function scheduleInterviewApi(payload: {
+  application_id: string;
+  title?: string;
+  mode?: "ai_voice_video" | "live_video";
+  question_count?: number;
+  duration_minutes?: number;
+  calendar_provider?: CalendarProviderValue;
+  interviewer_id?: string | null;
+  slot_id?: string | null;
+  scheduled_start_at?: string | null;
+}): Promise<InterviewStaffRecord> {
+  const res = await apiClient.post<InterviewStaffRecord>("/api/v1/interviews/", payload);
+  return res.data;
+}
+
+export async function fetchInterviewDetailApi(interviewId: string): Promise<InterviewStaffRecord> {
+  const res = await apiClient.get<InterviewStaffRecord>(`/api/v1/interviews/${interviewId}/`);
+  return res.data;
+}
+
+export async function updateInterviewStaffApi(
+  interviewId: string,
+  payload: { human_notes?: string; interviewer_id?: string | null }
+): Promise<InterviewStaffRecord> {
+  const res = await apiClient.patch<InterviewStaffRecord>(
+    `/api/v1/interviews/${interviewId}/`,
+    payload
+  );
+  return res.data;
+}
+
+export async function markInterviewNoShowApi(
+  interviewId: string,
+  reason = ""
+): Promise<InterviewStaffRecord> {
+  const res = await apiClient.post<InterviewStaffRecord>(
+    `/api/v1/interviews/${interviewId}/no-show/`,
+    { reason }
+  );
+  return res.data;
+}
+
+export async function downloadInterviewRecordingBlobApi(
+  interviewId: string,
+  recordingId?: string
+): Promise<Blob> {
+  const metaRes = await apiClient.get<{ download_url: string }>(
+    `/api/v1/interviews/${interviewId}/recording/`,
+    { params: recordingId ? { recording_id: recordingId } : undefined }
+  );
+  const blobRes = await apiClient.get<Blob>(metaRes.data.download_url, { responseType: "blob" });
+  return blobRes.data;
+}
+
+export async function fetchCandidateInterviewsApi(): Promise<{
+  interviews: InterviewCandidateRecord[];
+  available_slots: InterviewerAvailabilityRecord[];
+}> {
+  const res = await apiClient.get<{
+    interviews: InterviewCandidateRecord[];
+    available_slots: InterviewerAvailabilityRecord[];
+  }>("/api/v1/candidate/interviews/");
+  return res.data;
+}
+
+export async function fetchCandidateInterviewDetailApi(
+  interviewId: string
+): Promise<InterviewCandidateRecord> {
+  const res = await apiClient.get<InterviewCandidateRecord>(
+    `/api/v1/candidate/interviews/${interviewId}/`
+  );
+  return res.data;
+}
+
+export async function bookCandidateSlotApi(
+  interviewId: string,
+  slotId: string
+): Promise<InterviewCandidateRecord> {
+  const res = await apiClient.post<InterviewCandidateRecord>(
+    `/api/v1/candidate/interviews/${interviewId}/book-slot/`,
+    { slot_id: slotId }
+  );
+  return res.data;
+}
+
+export async function rescheduleCandidateInterviewApi(
+  interviewId: string,
+  slotId: string,
+  reason = ""
+): Promise<InterviewCandidateRecord> {
+  const res = await apiClient.post<InterviewCandidateRecord>(
+    `/api/v1/candidate/interviews/${interviewId}/reschedule/`,
+    { slot_id: slotId, reason }
+  );
+  return res.data;
+}
+
+export async function submitCandidateInterviewConsentApi(
+  interviewId: string,
+  accepted: boolean
+): Promise<InterviewCandidateRecord> {
+  const res = await apiClient.post<InterviewCandidateRecord>(
+    `/api/v1/candidate/interviews/${interviewId}/consent/`,
+    { accepted }
+  );
+  return res.data;
+}
+
+export async function startCandidateInterviewApi(interviewId: string): Promise<{
+  interview: InterviewCandidateRecord;
+  current_question: InterviewCandidateQuestion | null;
+  speech: { speech_adapter_mode: string; voice_name?: string; ssml_preview?: string };
+}> {
+  const res = await apiClient.post(`/api/v1/candidate/interviews/${interviewId}/start/`);
+  return res.data;
+}
+
+export async function submitCandidateInterviewTurnApi(
+  interviewId: string,
+  payload: {
+    question_index: number;
+    answer_text: string;
+    duration_seconds?: number;
+    used_voice?: boolean;
+  }
+): Promise<{
+  turn: InterviewTranscriptTurn;
+  followup_generated: InterviewCandidateQuestion | null;
+  next_question: InterviewCandidateQuestion | null;
+  speech: { speech_adapter_mode: string; voice_name?: string; ssml_preview?: string } | null;
+  ready_to_complete: boolean;
+  total_questions: number;
+  answered_count: number;
+}> {
+  const res = await apiClient.post(
+    `/api/v1/candidate/interviews/${interviewId}/turns/`,
+    payload
+  );
+  return res.data;
+}
+
+export async function uploadCandidateInterviewRecordingApi(
+  interviewId: string,
+  formData: FormData
+): Promise<{ recording_id: string; content_type: string; size_bytes: number; storage_mode: string }> {
+  const res = await apiClient.post(
+    `/api/v1/candidate/interviews/${interviewId}/recording/`,
+    formData
+  );
+  return res.data;
+}
+
+export async function completeCandidateInterviewApi(interviewId: string): Promise<{
+  interview: InterviewCandidateRecord;
+  scorecard: InterviewScorecardRecord;
+}> {
+  const res = await apiClient.post(`/api/v1/candidate/interviews/${interviewId}/complete/`);
+  return res.data;
+}
+
+// ============================================================================
+// Phase 7 — M6 Round 2 Coding, Debugging, Real-Time & Practical Assessments
+// ============================================================================
+
+export type RoleTrackValue =
+  | "frontend"
+  | "backend"
+  | "full_stack"
+  | "python"
+  | "java"
+  | "data_analytics"
+  | "ai_ml"
+  | "cloud"
+  | "testing"
+  | "other";
+
+export type TaskTypeValue = "coding" | "debugging" | "realtime" | "project";
+
+export type CodeLanguageValue = "python" | "javascript" | "java" | "sql";
+
+export const ROLE_TRACK_OPTIONS: Array<{ value: RoleTrackValue; label: string }> = [
+  { value: "frontend", label: "Frontend" },
+  { value: "backend", label: "Backend" },
+  { value: "full_stack", label: "Full Stack" },
+  { value: "python", label: "Python" },
+  { value: "java", label: "Java" },
+  { value: "data_analytics", label: "Data Analytics" },
+  { value: "ai_ml", label: "AI/ML" },
+  { value: "cloud", label: "Cloud" },
+  { value: "testing", label: "Testing" },
+  { value: "other", label: "Others" },
+];
+
+export interface ProblemTestCaseRecord {
+  id: string;
+  label: string;
+  input_data: string;
+  expected_output: string;
+  is_hidden?: boolean;
+  weight?: number;
+  order_index: number;
+}
+
+export interface CodingProblemStaffRecord {
+  id: string;
+  assessment_id: string | null;
+  role_track: RoleTrackValue;
+  role_track_label: string;
+  task_type: TaskTypeValue;
+  task_type_label: string;
+  title: string;
+  prompt: string;
+  language: CodeLanguageValue;
+  judge0_language_id: number;
+  starter_code: string;
+  reference_solution: string;
+  expected_project_keywords: string[];
+  max_marks: number;
+  order_index: number;
+  test_cases: ProblemTestCaseRecord[];
+  created_at: string;
+}
+
+export interface CodingProblemCandidateRecord {
+  id: string;
+  role_track: RoleTrackValue;
+  role_track_label: string;
+  task_type: TaskTypeValue;
+  task_type_label: string;
+  title: string;
+  prompt: string;
+  language: CodeLanguageValue;
+  judge0_language_id: number;
+  starter_code: string;
+  max_marks: number;
+  order_index: number;
+  sample_test_cases: ProblemTestCaseRecord[];
+}
+
+export interface RoleAssessmentRecord {
+  id: string;
+  title: string;
+  role_track: RoleTrackValue;
+  role_track_label: string;
+  job_id: string | null;
+  job_title: string;
+  instructions: string;
+  duration_minutes: number;
+  pass_mark_percent: string;
+  is_active: boolean;
+  problem_count: number;
+  problems: CodingProblemStaffRecord[];
+  created_at: string;
+}
+
+export interface ExecutionResultRecord {
+  id: string;
+  test_case_id: string | null;
+  case_label: string;
+  is_hidden: boolean;
+  judge0_token: string;
+  status_id: number;
+  status_description: string;
+  stdout: string;
+  stderr: string;
+  compile_output: string;
+  execution_time_ms: number;
+  memory_kb: number;
+  passed: boolean;
+}
+
+export interface PlagiarismFindingRecord {
+  id: string;
+  submission_id: string;
+  matched_submission_id: string;
+  matched_candidate_name: string;
+  matched_candidate_email: string;
+  similarity_percent: string;
+  flagged: boolean;
+  summary: string;
+  created_at: string;
+}
+
+export interface CodeSubmissionRecord {
+  id: string;
+  problem_id: string;
+  problem_title: string;
+  task_type?: TaskTypeValue;
+  language: CodeLanguageValue;
+  source_code: string;
+  project_summary: string;
+  submission_type: "run_sample" | "final_submit";
+  score_percent: string;
+  passed_cases: number;
+  total_cases: number;
+  execution_mode: string;
+  sandbox_isolated: boolean;
+  execution_results: ExecutionResultRecord[];
+  plagiarism_findings?: PlagiarismFindingRecord[];
+  created_at: string;
+}
+
+export interface Round2EvidencePayload {
+  role_track?: string;
+  pass_mark_percent?: number;
+  tasks?: Array<{
+    problem_id: string;
+    title: string;
+    task_type: string;
+    score_percent: number;
+    max_marks: number;
+    summary: string;
+  }>;
+  strengths?: string[];
+  gaps?: string[];
+  copy_paste_count?: number;
+  tab_switch_count?: number;
+  plagiarism_flagged?: boolean;
+  max_plagiarism_percent?: number;
+}
+
+export interface AssessmentAttemptStaffRecord {
+  id: string;
+  application_id: string;
+  candidate_id: string;
+  candidate_name: string;
+  candidate_email: string;
+  job_id: string;
+  job_title: string;
+  assessment_id: string;
+  assessment_title: string;
+  role_track: RoleTrackValue;
+  role_track_label: string;
+  pass_mark_percent: string;
+  assigned_reviewer_id: string | null;
+  assigned_reviewer_name: string;
+  status: "invited" | "in_progress" | "submitted" | "passed" | "failed";
+  instructions_accepted: boolean;
+  started_at: string | null;
+  submitted_at: string | null;
+  expires_at: string | null;
+  total_score: string;
+  passed: boolean;
+  copy_paste_count: number;
+  tab_switch_count: number;
+  integrity_events_json: Array<{
+    event_type: string;
+    problem_id?: string;
+    details?: string;
+    timestamp: string;
+  }>;
+  plagiarism_flagged: boolean;
+  max_plagiarism_percent: string;
+  ai_evaluation_summary: string;
+  ai_evidence_json: Round2EvidencePayload;
+  ai_model_version: string;
+  reviewer_notes: string;
+  reviewed_by_id: string | null;
+  reviewed_at: string | null;
+  problems: CodingProblemStaffRecord[];
+  submissions: CodeSubmissionRecord[];
+  created_at: string;
+}
+
+export interface AssessmentAttemptCandidateRecord {
+  id: string;
+  application_id: string;
+  job_title: string;
+  assessment_id: string;
+  assessment_title: string;
+  role_track: RoleTrackValue;
+  role_track_label: string;
+  instructions: string;
+  duration_minutes: number;
+  pass_mark_percent: string;
+  status: "invited" | "in_progress" | "submitted" | "passed" | "failed";
+  instructions_accepted: boolean;
+  started_at: string | null;
+  submitted_at: string | null;
+  expires_at: string | null;
+  total_score: string;
+  passed: boolean;
+  copy_paste_count: number;
+  tab_switch_count: number;
+  ai_evaluation_summary: string;
+  ai_evidence_json: Round2EvidencePayload;
+  problems: CodingProblemCandidateRecord[];
+  submissions: CodeSubmissionRecord[];
+  created_at: string;
+}
+
+export async function fetchRound2ProblemsApi(params?: {
+  role_track?: string;
+  task_type?: string;
+}): Promise<CodingProblemStaffRecord[]> {
+  const res = await apiClient.get<CodingProblemStaffRecord[]>("/api/v1/assessments/problems/", {
+    params,
+  });
+  return res.data;
+}
+
+export async function createRound2ProblemApi(payload: {
+  assessment_id?: string | null;
+  role_track: RoleTrackValue;
+  task_type: TaskTypeValue;
+  title: string;
+  prompt: string;
+  language: CodeLanguageValue;
+  starter_code?: string;
+  reference_solution?: string;
+  expected_project_keywords?: string[];
+  max_marks?: number;
+  test_cases?: Array<{
+    label?: string;
+    input_data?: string;
+    expected_output: string;
+    is_hidden?: boolean;
+    weight?: number;
+  }>;
+}): Promise<CodingProblemStaffRecord> {
+  const res = await apiClient.post<CodingProblemStaffRecord>(
+    "/api/v1/assessments/problems/",
+    payload
+  );
+  return res.data;
+}
+
+export async function fetchRoleAssessmentsApi(
+  role_track?: string
+): Promise<RoleAssessmentRecord[]> {
+  const res = await apiClient.get<RoleAssessmentRecord[]>("/api/v1/assessments/", {
+    params: role_track ? { role_track } : undefined,
+  });
+  return res.data;
+}
+
+export async function createRoleAssessmentApi(payload: {
+  title: string;
+  role_track: RoleTrackValue;
+  job_id?: string | null;
+  instructions?: string;
+  duration_minutes?: number;
+  pass_mark_percent?: number;
+  problem_ids?: string[];
+}): Promise<RoleAssessmentRecord> {
+  const res = await apiClient.post<RoleAssessmentRecord>("/api/v1/assessments/", payload);
+  return res.data;
+}
+
+export async function fetchRound2AssignmentsApi(params?: {
+  plagiarism_flagged?: boolean;
+}): Promise<AssessmentAttemptStaffRecord[]> {
+  const res = await apiClient.get<AssessmentAttemptStaffRecord[]>(
+    "/api/v1/assessments/assignments/",
+    { params: params?.plagiarism_flagged ? { plagiarism_flagged: "true" } : undefined }
+  );
+  return res.data;
+}
+
+export async function assignRound2AssessmentApi(payload: {
+  application_id: string;
+  assessment_id: string;
+  assigned_reviewer_id?: string | null;
+}): Promise<AssessmentAttemptStaffRecord> {
+  const res = await apiClient.post<AssessmentAttemptStaffRecord>(
+    "/api/v1/assessments/assignments/",
+    payload
+  );
+  return res.data;
+}
+
+export async function fetchRound2AssignmentDetailApi(
+  attemptId: string
+): Promise<AssessmentAttemptStaffRecord> {
+  const res = await apiClient.get<AssessmentAttemptStaffRecord>(
+    `/api/v1/assessments/assignments/${attemptId}/`
+  );
+  return res.data;
+}
+
+export async function saveRound2ReviewerNotesApi(
+  attemptId: string,
+  payload: { reviewer_notes: string; clear_plagiarism_flag?: boolean }
+): Promise<AssessmentAttemptStaffRecord> {
+  const res = await apiClient.patch<AssessmentAttemptStaffRecord>(
+    `/api/v1/assessments/assignments/${attemptId}/`,
+    payload
+  );
+  return res.data;
+}
+
+export async function fetchCandidateAssessmentsApi(): Promise<AssessmentAttemptCandidateRecord[]> {
+  const res = await apiClient.get<AssessmentAttemptCandidateRecord[]>(
+    "/api/v1/candidate/assessments/"
+  );
+  return res.data;
+}
+
+export async function fetchCandidateAssessmentDetailApi(
+  attemptId: string
+): Promise<AssessmentAttemptCandidateRecord> {
+  const res = await apiClient.get<AssessmentAttemptCandidateRecord>(
+    `/api/v1/candidate/assessments/${attemptId}/`
+  );
+  return res.data;
+}
+
+export async function startCandidateAssessmentApi(
+  attemptId: string,
+  instructions_accepted = true
+): Promise<AssessmentAttemptCandidateRecord> {
+  const res = await apiClient.post<AssessmentAttemptCandidateRecord>(
+    `/api/v1/candidate/assessments/${attemptId}/start/`,
+    { instructions_accepted }
+  );
+  return res.data;
+}
+
+export async function runCandidateSampleTestsApi(
+  attemptId: string,
+  payload: { problem_id: string; language?: CodeLanguageValue; source_code: string }
+): Promise<CodeSubmissionRecord> {
+  const res = await apiClient.post<CodeSubmissionRecord>(
+    `/api/v1/candidate/assessments/${attemptId}/run/`,
+    payload
+  );
+  return res.data;
+}
+
+export async function recordCandidateIntegrityEventApi(
+  attemptId: string,
+  payload: {
+    event_type: "copy_paste" | "tab_switch" | "window_blur";
+    problem_id?: string;
+    details?: string;
+  }
+): Promise<AssessmentAttemptCandidateRecord> {
+  const res = await apiClient.post<AssessmentAttemptCandidateRecord>(
+    `/api/v1/candidate/assessments/${attemptId}/integrity-event/`,
+    payload
+  );
+  return res.data;
+}
+
+export async function submitCandidateAssessmentApi(
+  attemptId: string,
+  solutions: Array<{
+    problem_id: string;
+    language?: CodeLanguageValue;
+    source_code?: string;
+    project_summary?: string;
+  }>
+): Promise<AssessmentAttemptCandidateRecord> {
+  const res = await apiClient.post<AssessmentAttemptCandidateRecord>(
+    `/api/v1/candidate/assessments/${attemptId}/submit/`,
+    { solutions }
+  );
+  return res.data;
+}
+
+// =========================================================================
+// Phase 8 — M7 Client Portal, Sharing, Hire Confidence & HR Decision APIs
+// =========================================================================
+
+export interface ClientOrganizationRecord {
+  id: string;
+  name: string;
+  contact_email: string;
+  industry: string;
+  allow_recording_access: boolean;
+  is_active: boolean;
+  created_at: string;
+}
+
+export interface ClientJobRequestRecord {
+  id: string;
+  client_id: string | null;
+  client_name: string;
+  requested_by_name: string;
+  title: string;
+  department: string;
+  description: string;
+  skills_json: string[];
+  min_experience_years: number;
+  max_experience_years: number;
+  salary_min_inr: number;
+  salary_max_inr: number;
+  location: string;
+  openings_count: number;
+  status: "submitted" | "converted" | "declined";
+  converted_job_id: string | null;
+  converted_job_title: string;
+  converted_job_status: string;
+  converted_at: string | null;
+  created_at: string;
+}
+
+export interface ClientFeedbackEntry {
+  id: string;
+  author_name: string;
+  action: "comment" | "shortlisted" | "approved" | "rejected";
+  comment: string;
+  created_at: string;
+}
+
+export interface SharedCandidateRecordItem {
+  id: string;
+  client_id: string | null;
+  client_name: string;
+  application_id: string;
+  application_status: string;
+  candidate_id: string;
+  candidate_name: string;
+  candidate_role: string;
+  job_id: string;
+  job_title: string;
+  shared_by_name: string;
+  share_note: string;
+  allow_recording_access: boolean;
+  status: "shared" | "shortlisted" | "approved" | "rejected";
+  decision_comment: string;
+  decided_at: string | null;
+  stage_summary: {
+    screening_score: number | null;
+    aptitude_score: number | null;
+    integrity_score: number | null;
+    round1_score: number | null;
+    round2_score: number | null;
+  };
+  feedback_entries: ClientFeedbackEntry[];
+  created_at: string;
+}
+
+export interface HireConfidenceReportRecord {
+  id: string;
+  application_id: string;
+  candidate_id: string;
+  generated_by_name: string;
+  confidence_score: number;
+  recommendation: string;
+  summary: string;
+  stage_scores_json: Record<string, unknown>;
+  evidence_json: {
+    candidate_experience_years?: number;
+    candidate_skills?: string[];
+    stage_scores?: Record<string, unknown>;
+    strengths?: string[];
+    risks_and_gaps?: string[];
+    evidence_items?: Array<{ stage: string; score: number | null; details: string }>;
+    client_comments?: string[];
+    protected_attributes_stripped?: boolean;
+  };
+  model_version: string;
+  created_at: string;
+}
+
+export interface HRInterviewRecord {
+  id: string;
+  application_id: string;
+  application_status: string;
+  candidate_id: string;
+  candidate_name: string;
+  job_id: string;
+  job_title: string;
+  hr_reviewer_id: string | null;
+  hr_reviewer_name: string;
+  scheduled_by_name: string;
+  scheduled_start_at: string;
+  duration_minutes: number;
+  meeting_provider: "microsoft_teams" | "google_meet";
+  meeting_link: string;
+  calendar_event_id: string;
+  calendar_sync_mode: string;
+  status: "scheduled" | "completed" | "cancelled";
+  final_decision: "pending" | "selected" | "rejected" | "on_hold";
+  decision_reason: string;
+  decided_by_name: string;
+  decided_at: string | null;
+  created_at: string;
+}
+
+export interface HRFeedbackRecord {
+  id: string;
+  application_id: string;
+  hr_interview_id: string | null;
+  author_name: string;
+  decision: "selected" | "rejected" | "on_hold";
+  communication_rating: number;
+  culture_fit_rating: number;
+  compensation_alignment: string;
+  feedback_notes: string;
+  decision_reason: string;
+  created_at: string;
+}
+
+export interface HRApplicationQueueItem {
+  application_id: string;
+  candidate_id: string;
+  candidate_name: string;
+  candidate_role: string;
+  job_id: string;
+  job_title: string;
+  is_agency_job: boolean;
+  status: string;
+  screening_score: number | null;
+  round1_score: number | null;
+  round2_score: number | null;
+  client_share_status: string | null;
+  confidence_score: number | null;
+  recommendation: string | null;
+  latest_hr_decision: string | null;
+  updated_at: string;
+}
+
+export interface ApplicationFullHistoryResponse {
+  application: {
+    id: string;
+    status: string;
+    applied_at: string;
+    job_id: string;
+    job_title: string;
+    job_department: string;
+    is_agency_job: boolean;
+  };
+  candidate: {
+    id: string;
+    full_name: string;
+    current_role: string;
+    total_experience_years: number;
+    highest_education: string;
+    current_location: string;
+    notice_period_days: number | null;
+    expected_salary_inr: number | null;
+    skills: string[];
+  };
+  screening: {
+    id: string;
+    match_score: number;
+    final_outcome: string;
+    recommended_outcome: string;
+    matched_skills: string[];
+    missing_skills: string[];
+    experience_gap_years: number;
+    evidence_lines: Array<{ skill?: string; line?: string }>;
+    reason_summary: string;
+    fake_cv_flagged: boolean;
+    override_reason: string;
+  } | null;
+  aptitude: {
+    id: string;
+    test_title: string;
+    status: string;
+    score_percentage: number;
+    integrity_score: number;
+    integrity_review_status: string;
+    violation_count: number;
+    passed: boolean;
+    review_decision_reason: string;
+  } | null;
+  round1: {
+    id: string;
+    title: string;
+    status: string;
+    passed: boolean;
+    scorecard: {
+      technical_score: number;
+      problem_solving_score: number;
+      practical_score: number;
+      communication_score: number;
+      confidence_score: number;
+      weighted_total_score: number;
+      passed: boolean;
+      strengths: string[];
+      weak_areas: string[];
+      summary_reason: string;
+    } | null;
+    recording_available: boolean;
+    transcript_excerpt?: string;
+    recordings?: Array<{
+      id: string;
+      content_type: string;
+      duration_seconds: number;
+      storage_mode: string;
+      consent_verified: boolean;
+    }>;
+  } | null;
+  round2: {
+    id: string;
+    assessment_title: string;
+    role_track: string;
+    status: string;
+    total_score: number;
+    passed: boolean;
+    copy_paste_count: number;
+    tab_switch_count: number;
+    plagiarism_flagged: boolean;
+    max_plagiarism_percent: number;
+    ai_evaluation_summary: string;
+    reviewer_notes: string;
+  } | null;
+  client_reviews: Array<{
+    share_id: string;
+    client_name: string;
+    status: string;
+    allow_recording_access: boolean;
+    share_note: string;
+    decision_comment: string;
+    decided_at: string | null;
+    feedback_entries: ClientFeedbackEntry[];
+  }>;
+  latest_hire_confidence_report: {
+    id: string;
+    confidence_score: number;
+    recommendation: string;
+    summary: string;
+    stage_scores: Record<string, unknown>;
+    evidence: HireConfidenceReportRecord["evidence_json"];
+    model_version: string;
+    created_at: string;
+  } | null;
+  hr_interviews: HRInterviewRecord[];
+  hr_feedback: Array<{
+    id: string;
+    author_name: string;
+    decision: string;
+    communication_rating: number;
+    culture_fit_rating: number;
+    compensation_alignment: string;
+    feedback_notes: string;
+    decision_reason: string;
+    created_at: string;
+  }>;
+  status_history: Array<{
+    id: string;
+    from_status: string;
+    to_status: string;
+    reason: string;
+    changed_by_name: string;
+    created_at: string;
+  }>;
+}
+
+export async function fetchClientPortalJobRequestsApi(): Promise<ClientJobRequestRecord[]> {
+  const res = await apiClient.get<ClientJobRequestRecord[]>("/api/v1/client/job-requests/");
+  return res.data;
+}
+
+export async function createClientPortalJobRequestApi(payload: {
+  title: string;
+  department?: string;
+  description: string;
+  skills_json?: string[];
+  min_experience_years?: number;
+  max_experience_years?: number;
+  salary_min_inr?: number;
+  salary_max_inr?: number;
+  location?: string;
+  openings_count?: number;
+}): Promise<ClientJobRequestRecord> {
+  const res = await apiClient.post<ClientJobRequestRecord>("/api/v1/client/job-requests/", payload);
+  return res.data;
+}
+
+export async function fetchClientSharedCandidatesApi(): Promise<SharedCandidateRecordItem[]> {
+  const res = await apiClient.get<SharedCandidateRecordItem[]>(
+    "/api/v1/client/shared-candidates/"
+  );
+  return res.data;
+}
+
+export async function fetchClientSharedCandidateDetailApi(shareId: string): Promise<{
+  share: SharedCandidateRecordItem;
+  history: ApplicationFullHistoryResponse;
+}> {
+  const res = await apiClient.get<{
+    share: SharedCandidateRecordItem;
+    history: ApplicationFullHistoryResponse;
+  }>(`/api/v1/client/shared-candidates/${shareId}/`);
+  return res.data;
+}
+
+export async function fetchClientSharedRecordingApi(shareId: string): Promise<{
+  share_id: string;
+  recordings: Array<{
+    recording_id: string;
+    interview_title: string;
+    content_type: string;
+    duration_seconds: number;
+    storage_mode: string;
+    consent_verified: boolean;
+    transcript_excerpt: string;
+  }>;
+}> {
+  const res = await apiClient.get(`/api/v1/client/shared-candidates/${shareId}/recording/`);
+  return res.data;
+}
+
+export async function submitClientSharedCandidateDecisionApi(
+  shareId: string,
+  payload: {
+    action: "comment" | "shortlisted" | "approved" | "rejected";
+    comment?: string;
+  }
+): Promise<{
+  share: SharedCandidateRecordItem;
+  feedback: ClientFeedbackEntry;
+}> {
+  const res = await apiClient.post(`/api/v1/client/shared-candidates/${shareId}/decision/`, payload);
+  return res.data;
+}
+
+export async function fetchHiringClientsApi(): Promise<ClientOrganizationRecord[]> {
+  const res = await apiClient.get<ClientOrganizationRecord[]>("/api/v1/hiring/clients/");
+  return res.data;
+}
+
+export async function fetchStaffClientJobRequestsApi(): Promise<ClientJobRequestRecord[]> {
+  const res = await apiClient.get<ClientJobRequestRecord[]>("/api/v1/hiring/job-requests/");
+  return res.data;
+}
+
+export async function convertClientJobRequestApi(
+  requestId: string,
+  payload: { blind_screening_enabled?: boolean } = {}
+): Promise<{ job_request: ClientJobRequestRecord; job: JobRecord }> {
+  const res = await apiClient.post(
+    `/api/v1/hiring/job-requests/${requestId}/convert/`,
+    payload
+  );
+  return res.data;
+}
+
+export async function fetchStaffSharedCandidatesApi(): Promise<SharedCandidateRecordItem[]> {
+  const res = await apiClient.get<SharedCandidateRecordItem[]>(
+    "/api/v1/hiring/shared-candidates/"
+  );
+  return res.data;
+}
+
+export async function shareCandidateWithClientApi(payload: {
+  application_id: string;
+  client_id?: string | null;
+  share_note?: string;
+  allow_recording_access?: boolean;
+}): Promise<SharedCandidateRecordItem> {
+  const res = await apiClient.post<SharedCandidateRecordItem>(
+    "/api/v1/hiring/shared-candidates/",
+    payload
+  );
+  return res.data;
+}
+
+export async function updateSharedCandidateAccessApi(
+  shareId: string,
+  payload: { allow_recording_access?: boolean; share_note?: string }
+): Promise<SharedCandidateRecordItem> {
+  const res = await apiClient.patch<SharedCandidateRecordItem>(
+    `/api/v1/hiring/shared-candidates/${shareId}/`,
+    payload
+  );
+  return res.data;
+}
+
+export async function fetchHrApplicationsQueueApi(): Promise<HRApplicationQueueItem[]> {
+  const res = await apiClient.get<HRApplicationQueueItem[]>("/api/v1/hiring/applications/");
+  return res.data;
+}
+
+export async function fetchApplicationFullHistoryApi(
+  applicationId: string
+): Promise<ApplicationFullHistoryResponse> {
+  const res = await apiClient.get<ApplicationFullHistoryResponse>(
+    `/api/v1/hiring/applications/${applicationId}/history/`
+  );
+  return res.data;
+}
+
+export async function generateHireConfidenceReportApi(
+  applicationId: string
+): Promise<HireConfidenceReportRecord> {
+  const res = await apiClient.post<HireConfidenceReportRecord>(
+    `/api/v1/hiring/applications/${applicationId}/hire-confidence/`,
+    {}
+  );
+  return res.data;
+}
+
+export async function fetchHrInterviewsApi(): Promise<HRInterviewRecord[]> {
+  const res = await apiClient.get<HRInterviewRecord[]>("/api/v1/hiring/hr-interviews/");
+  return res.data;
+}
+
+export async function scheduleHrInterviewApi(payload: {
+  application_id: string;
+  scheduled_start_at: string;
+  duration_minutes?: number;
+  meeting_provider?: "microsoft_teams" | "google_meet";
+  hr_reviewer_id?: string | null;
+}): Promise<HRInterviewRecord> {
+  const res = await apiClient.post<HRInterviewRecord>("/api/v1/hiring/hr-interviews/", payload);
+  return res.data;
+}
+
+export async function submitHrFinalDecisionApi(
+  applicationId: string,
+  payload: {
+    decision: "selected" | "rejected" | "on_hold";
+    feedback_notes: string;
+    decision_reason: string;
+    communication_rating?: number;
+    culture_fit_rating?: number;
+    compensation_alignment?: string;
+    hr_interview_id?: string | null;
+  }
+): Promise<{
+  application_status: string;
+  feedback: HRFeedbackRecord;
+  hr_interview: HRInterviewRecord | null;
+}> {
+  const res = await apiClient.post(`/api/v1/hiring/applications/${applicationId}/decision/`, payload);
+  return res.data;
+}
+
+// ---------------- Phase 9: M7 Offers, Email OTP Acceptance & 7-Doc Onboarding ----------------
+
+export type OfferStatusValue =
+  | "draft"
+  | "pending_approval"
+  | "approved"
+  | "sent"
+  | "accepted"
+  | "declined"
+  | "expired";
+
+export type OnboardingDocStatusValue = "pending_upload" | "uploaded" | "verified" | "rejected";
+export type JoiningStatusValue = "pending" | "reminder_sent" | "joined" | "not_joined";
+
+export interface OfferTemplateRecord {
+  id: string;
+  name: string;
+  designation: string;
+  html_body: string;
+  terms_and_conditions: string;
+  default_probation_months: number;
+  is_default: boolean;
+  is_active: boolean;
+  created_by_name: string;
+  created_at: string;
+}
+
+export interface OfferLetterStaffRecord {
+  id: string;
+  application_id: string;
+  application_status: string;
+  candidate_id: string;
+  candidate_name: string;
+  candidate_email: string;
+  job_id: string;
+  job_title: string;
+  template_id: string | null;
+  status: OfferStatusValue;
+  designation: string;
+  work_location: string;
+  joining_date: string;
+  probation_months: number;
+  validity_days: number;
+  expires_at: string | null;
+  annual_ctc_inr: number;
+  ctc_breakup: Record<string, number>;
+  terms_and_conditions: string;
+  rendered_html: string;
+  pdf_render_mode: string;
+  has_pdf: boolean;
+  created_by_name: string;
+  approved_by_name: string;
+  approved_at: string | null;
+  sent_at: string | null;
+  day5_reminder_sent_at: string | null;
+  responded_at: string | null;
+  accepted_at: string | null;
+  accepted_ip: string | null;
+  decline_reason: string;
+  created_at: string;
+}
+
+export interface OfferLetterCandidateRecord {
+  id: string;
+  company_name: string;
+  application_id: string;
+  job_title: string;
+  status: OfferStatusValue;
+  designation: string;
+  work_location: string;
+  joining_date: string;
+  probation_months: number;
+  validity_days: number;
+  expires_at: string | null;
+  annual_ctc_inr: number;
+  ctc_breakup: Record<string, number>;
+  terms_and_conditions: string;
+  rendered_html: string;
+  has_pdf: boolean;
+  sent_at: string | null;
+  responded_at: string | null;
+  accepted_at: string | null;
+  decline_reason: string;
+  created_at: string;
+}
+
+export interface OfferClientSummaryRecord {
+  id: string;
+  application_id: string;
+  candidate_name: string;
+  job_title: string;
+  designation: string;
+  joining_date: string;
+  status: OfferStatusValue;
+  joining_status: JoiningStatusValue | null;
+  sent_at: string | null;
+  responded_at: string | null;
+  created_at: string;
+}
+
+export interface NextBestCandidateRecord {
+  application_id: string;
+  candidate_id: string;
+  candidate_name: string;
+  status: string;
+  score: number;
+  reason: string;
+}
+
+export interface OnboardingDocumentRecord {
+  id: string;
+  offer_id: string;
+  application_id: string;
+  doc_type: string;
+  doc_type_label: string;
+  original_filename: string;
+  content_type: string;
+  size_bytes: number;
+  storage_mode: string;
+  masked_reference: string;
+  status: OnboardingDocStatusValue;
+  verification_reason: string;
+  verified_by_name: string;
+  verified_at: string | null;
+  uploaded_at: string | null;
+  reupload_count: number;
+  has_file: boolean;
+}
+
+export interface OnboardingRecordItem {
+  id: string;
+  application_id: string;
+  application_status: string;
+  candidate_id: string;
+  candidate_name: string;
+  candidate_email: string;
+  job_id: string;
+  job_title: string;
+  offer_id: string;
+  designation: string;
+  expected_joining_date: string;
+  joining_status: JoiningStatusValue;
+  reminder_count: number;
+  last_reminder_at: string | null;
+  joined_at: string | null;
+  notes: string;
+  confirmed_by_name: string;
+  next_best_candidate_id: string | null;
+  documents: OnboardingDocumentRecord[];
+  created_at: string;
+}
+
+export async function fetchOfferTemplatesApi(): Promise<OfferTemplateRecord[]> {
+  const res = await apiClient.get<OfferTemplateRecord[]>("/api/v1/offers/templates/");
+  return res.data;
+}
+
+export async function createOfferTemplateApi(payload: {
+  name: string;
+  designation?: string;
+  html_body: string;
+  terms_and_conditions: string;
+  default_probation_months?: number;
+  is_default?: boolean;
+}): Promise<OfferTemplateRecord> {
+  const res = await apiClient.post<OfferTemplateRecord>("/api/v1/offers/templates/", payload);
+  return res.data;
+}
+
+export async function fetchOffersApi(): Promise<OfferLetterStaffRecord[]> {
+  const res = await apiClient.get<OfferLetterStaffRecord[]>("/api/v1/offers/");
+  return res.data;
+}
+
+export async function createOfferDraftApi(payload: {
+  application_id: string;
+  template_id?: string | null;
+  designation: string;
+  work_location: string;
+  joining_date: string;
+  annual_ctc_inr: number;
+  ctc_breakup?: Record<string, number>;
+  probation_months?: number;
+  validity_days?: number;
+  terms_and_conditions?: string;
+}): Promise<OfferLetterStaffRecord> {
+  const res = await apiClient.post<OfferLetterStaffRecord>("/api/v1/offers/", payload);
+  return res.data;
+}
+
+export async function updateOfferDraftApi(
+  offerId: string,
+  payload: Partial<{
+    designation: string;
+    work_location: string;
+    joining_date: string;
+    annual_ctc_inr: number;
+    ctc_breakup: Record<string, number>;
+    probation_months: number;
+    validity_days: number;
+    terms_and_conditions: string;
+  }>
+): Promise<OfferLetterStaffRecord> {
+  const res = await apiClient.patch<OfferLetterStaffRecord>(`/api/v1/offers/${offerId}/`, payload);
+  return res.data;
+}
+
+export async function submitOfferForApprovalApi(offerId: string): Promise<OfferLetterStaffRecord> {
+  const res = await apiClient.post<OfferLetterStaffRecord>(`/api/v1/offers/${offerId}/submit/`, {});
+  return res.data;
+}
+
+export async function approveOfferApi(
+  offerId: string,
+  sendImmediately = true
+): Promise<OfferLetterStaffRecord> {
+  const res = await apiClient.post<OfferLetterStaffRecord>(`/api/v1/offers/${offerId}/approve/`, {
+    send_immediately: sendImmediately,
+  });
+  return res.data;
+}
+
+export async function sendApprovedOfferApi(offerId: string): Promise<OfferLetterStaffRecord> {
+  const res = await apiClient.post<OfferLetterStaffRecord>(`/api/v1/offers/${offerId}/send/`, {});
+  return res.data;
+}
+
+export async function downloadOfferPdfApi(offerId: string): Promise<Blob> {
+  const res = await apiClient.get(`/api/v1/offers/${offerId}/pdf/`, { responseType: "blob" });
+  return res.data as Blob;
+}
+
+export async function runOfferExpirySweepApi(): Promise<{
+  reminded_count: number;
+  expired_count: number;
+}> {
+  const res = await apiClient.post("/api/v1/offers/run-expiry-sweep/", {});
+  return res.data;
+}
+
+export async function fetchNextBestCandidatesApi(
+  jobId: string,
+  excludeCandidateId?: string
+): Promise<{ job_id: string; suggestions: NextBestCandidateRecord[] }> {
+  const res = await apiClient.get(`/api/v1/offers/next-candidates/${jobId}/`, {
+    params: excludeCandidateId ? { exclude_candidate_id: excludeCandidateId } : undefined,
+  });
+  return res.data;
+}
+
+export async function fetchOnboardingQueueApi(): Promise<OnboardingRecordItem[]> {
+  const res = await apiClient.get<OnboardingRecordItem[]>("/api/v1/onboarding/");
+  return res.data;
+}
+
+export async function sendJoiningRemindersApi(): Promise<{ reminded_count: number }> {
+  const res = await apiClient.post("/api/v1/onboarding/send-reminders/", {});
+  return res.data;
+}
+
+export async function downloadOnboardingDocApi(docId: string): Promise<Blob> {
+  const res = await apiClient.get(`/api/v1/onboarding/documents/${docId}/download/`, {
+    responseType: "blob",
+  });
+  return res.data as Blob;
+}
+
+export async function reviewOnboardingDocApi(
+  docId: string,
+  payload: { decision: "verified" | "rejected"; reason?: string }
+): Promise<OnboardingDocumentRecord> {
+  const res = await apiClient.post<OnboardingDocumentRecord>(
+    `/api/v1/onboarding/documents/${docId}/review/`,
+    payload
+  );
+  return res.data;
+}
+
+export async function confirmJoiningApi(
+  onboardingId: string,
+  payload: { joining_status: "joined" | "not_joined"; notes?: string }
+): Promise<{ onboarding: OnboardingRecordItem; next_candidates: NextBestCandidateRecord[] }> {
+  const res = await apiClient.post(`/api/v1/onboarding/${onboardingId}/joining/`, payload);
+  return res.data;
+}
+
+export async function fetchClientOffersApi(): Promise<OfferClientSummaryRecord[]> {
+  const res = await apiClient.get<OfferClientSummaryRecord[]>("/api/v1/client/offers/");
+  return res.data;
+}
+
+export async function fetchCandidateOffersApi(): Promise<OfferLetterCandidateRecord[]> {
+  const res = await apiClient.get<OfferLetterCandidateRecord[]>("/api/v1/candidate/offers/");
+  return res.data;
+}
+
+export async function downloadCandidateOfferPdfApi(offerId: string): Promise<Blob> {
+  const res = await apiClient.get(`/api/v1/candidate/offers/${offerId}/pdf/`, {
+    responseType: "blob",
+  });
+  return res.data as Blob;
+}
+
+export async function requestCandidateOfferOtpApi(
+  offerId: string,
+  actionIntended: "accept" | "decline"
+): Promise<{ detail: string; expires_at: string }> {
+  const res = await apiClient.post(`/api/v1/candidate/offers/${offerId}/otp/request/`, {
+    action_intended: actionIntended,
+  });
+  return res.data;
+}
+
+export async function respondCandidateOfferApi(
+  offerId: string,
+  payload: { action: "accept" | "decline"; otp: string; decline_reason?: string }
+): Promise<{ offer: OfferLetterCandidateRecord; next_candidates_count: number }> {
+  const res = await apiClient.post(`/api/v1/candidate/offers/${offerId}/respond/`, payload);
+  return res.data;
+}
+
+export async function fetchCandidateOnboardingApi(): Promise<OnboardingRecordItem[]> {
+  const res = await apiClient.get<OnboardingRecordItem[]>("/api/v1/candidate/onboarding/");
+  return res.data;
+}
+
+export async function uploadCandidateOnboardingDocApi(
+  docId: string,
+  formData: FormData
+): Promise<OnboardingDocumentRecord> {
+  const res = await apiClient.post<OnboardingDocumentRecord>(
+    `/api/v1/candidate/onboarding/documents/${docId}/upload/`,
+    formData
+  );
+  return res.data;
+}
+
+export interface AnalyticsFilterParams {
+  date_from?: string;
+  date_to?: string;
+  job_id?: string;
+  recruiter_id?: string;
+  client_id?: string;
+  source_code?: string;
+}
+
+export interface AnalyticsFunnelStage {
+  stage: string;
+  label: string;
+  count: number;
+}
+
+export interface AnalyticsTopSource {
+  source_code: string;
+  source_name: string;
+  applications: number;
+  shortlisted: number;
+  joined: number;
+  conversion_rate_pct: number;
+}
+
+export interface AnalyticsRecruiterPerf {
+  recruiter_id: string | null;
+  recruiter_name: string;
+  open_jobs: number;
+  applications_handled: number;
+  shortlisted: number;
+  offers_sent: number;
+  joined: number;
+}
+
+export interface AnalyticsDashboardResponse {
+  company_id: string;
+  company_name: string;
+  scope: string;
+  filters: Record<string, string | boolean | null>;
+  generated_at: string;
+  kpis: {
+    open_jobs: number;
+    applications_today: number;
+    applications_this_week: number;
+    total_applications: number;
+    shortlisted_count: number;
+    shortlist_rate_pct: number;
+    aptitude_completed_count: number;
+    aptitude_pass_rate_pct: number;
+    interviews_today: number;
+    integrity_flags_pending_review: number;
+  };
+  avg_scores_per_round: {
+    screening_avg: number | null;
+    aptitude_avg: number | null;
+    round1_avg: number | null;
+    round2_avg: number | null;
+    hire_confidence_avg: number | null;
+  };
+  offers: {
+    sent_total: number;
+    sent: number;
+    accepted: number;
+    declined: number;
+    expired: number;
+    pending_approval: number;
+  };
+  joinings: {
+    joined: number;
+    not_joined: number;
+    pending: number;
+  };
+  time_to_hire: {
+    avg_days: number | null;
+    min_days: number | null;
+    max_days: number | null;
+    forecast_days: number | null;
+    dropoff_risk_count: number;
+  };
+  cost_per_hire: {
+    ledger_cost_inr: number;
+    source_cost_inr: number;
+    total_direct_cost_inr: number;
+    total_ai_cost_inr: number;
+    combined_cost_inr: number;
+    joined_count: number;
+    cost_per_hire_inr: number | null;
+    formula: string;
+  };
+  funnel: AnalyticsFunnelStage[];
+  side_statuses: AnalyticsFunnelStage[];
+  top_sources: AnalyticsTopSource[];
+  recruiter_performance: AnalyticsRecruiterPerf[];
+}
+
+export interface AnalyticsReconcileCheck {
+  metric: string;
+  dashboard_value: number;
+  source_value: number;
+  matched: boolean;
+}
+
+export interface AnalyticsReconcileResponse {
+  company_id: string;
+  scope: string;
+  database_vendor: string;
+  is_reconciled: boolean;
+  checked_at: string;
+  checks: AnalyticsReconcileCheck[];
+}
+
+export type CostCategory =
+  | "job_board"
+  | "agency_fee"
+  | "interviewer_cost"
+  | "assessment_infra"
+  | "event"
+  | "other";
+
+export interface RecruitmentCostRecord {
+  id: string;
+  job_id: string | null;
+  job_title: string;
+  source_code: string;
+  category: CostCategory;
+  description: string;
+  amount_inr: number;
+  incurred_on: string;
+  recorded_by_name: string;
+  created_at: string;
+}
+
+export interface RecruitmentCostCreatePayload {
+  job_id?: string | null;
+  source_code?: string;
+  category: CostCategory;
+  description: string;
+  amount_inr: number;
+  incurred_on?: string;
+}
+
+export interface DailySummaryTriggerResponse {
+  company_id: string;
+  sent_count: number;
+  date: string;
+}
+
+export interface RetentionRunLogRecord {
+  id: string;
+  retention_days_used: number;
+  recordings_purged: number;
+  proctoring_clips_purged: number;
+  id_photos_purged: number;
+  bytes_freed: number;
+  notes: string;
+  triggered_by_name: string | null;
+  created_at: string;
+}
+
+export interface CandidateDeletionRequestRecord {
+  id: string;
+  candidate_id_ref: string;
+  candidate_email_hash: string;
+  reason: string;
+  status: string;
+  files_removed_count: number;
+  completed_at: string | null;
+}
+
+export interface PrivacyStatusResponse {
+  recording_retention_days: number;
+  retention_runs: RetentionRunLogRecord[];
+  deletion_requests: CandidateDeletionRequestRecord[];
+}
+
+export async function fetchAnalyticsDashboardApi(
+  filters: AnalyticsFilterParams = {}
+): Promise<AnalyticsDashboardResponse> {
+  const res = await apiClient.get<AnalyticsDashboardResponse>(
+    "/api/v1/analytics/dashboard/",
+    { params: filters }
+  );
+  return res.data;
+}
+
+export async function reconcileAnalyticsApi(
+  filters: AnalyticsFilterParams = {}
+): Promise<AnalyticsReconcileResponse> {
+  const res = await apiClient.get<AnalyticsReconcileResponse>(
+    "/api/v1/analytics/reconcile/",
+    { params: filters }
+  );
+  return res.data;
+}
+
+export async function exportAnalyticsReportApi(
+  exportFormat: "xlsx" | "pdf",
+  filters: AnalyticsFilterParams = {}
+): Promise<Blob> {
+  const res = await apiClient.get<Blob>("/api/v1/analytics/export/", {
+    params: { ...filters, export_format: exportFormat },
+    responseType: "blob",
+  });
+  return res.data;
+}
+
+export async function fetchRecruitmentCostsApi(): Promise<
+  RecruitmentCostRecord[]
+> {
+  const res = await apiClient.get<RecruitmentCostRecord[]>(
+    "/api/v1/analytics/costs/"
+  );
+  return res.data;
+}
+
+export async function createRecruitmentCostApi(
+  payload: RecruitmentCostCreatePayload
+): Promise<RecruitmentCostRecord> {
+  const res = await apiClient.post<RecruitmentCostRecord>(
+    "/api/v1/analytics/costs/",
+    payload
+  );
+  return res.data;
+}
+
+export async function triggerDailyManagementSummaryApi(): Promise<DailySummaryTriggerResponse> {
+  const res = await apiClient.post<DailySummaryTriggerResponse>(
+    "/api/v1/analytics/daily-summary/",
+    {}
+  );
+  return res.data;
+}
+
+export async function fetchClientAnalyticsApi(
+  filters: AnalyticsFilterParams = {}
+): Promise<AnalyticsDashboardResponse> {
+  const res = await apiClient.get<AnalyticsDashboardResponse>(
+    "/api/v1/client/analytics/",
+    { params: filters }
+  );
+  return res.data;
+}
+
+export async function fetchPrivacyStatusApi(): Promise<PrivacyStatusResponse> {
+  const res = await apiClient.get<PrivacyStatusResponse>(
+    "/api/v1/privacy/status/"
+  );
+  return res.data;
+}
+
+export async function triggerRetentionPurgeApi(): Promise<RetentionRunLogRecord> {
+  const res = await apiClient.post<RetentionRunLogRecord>(
+    "/api/v1/privacy/retention/purge/",
+    {}
+  );
+  return res.data;
+}
+
+export async function downloadCandidateDpdpExportApi(): Promise<Blob> {
+  const res = await apiClient.get<Blob>("/api/v1/candidate/privacy/export/", {
+    responseType: "blob",
+  });
+  return res.data;
+}
+
+export async function requestCandidateDpdpDeletionApi(payload: {
+  confirm: boolean;
+  reason: string;
+}): Promise<CandidateDeletionRequestRecord> {
+  const res = await apiClient.post<CandidateDeletionRequestRecord>(
+    "/api/v1/candidate/privacy/delete-request/",
+    payload
+  );
+  return res.data;
+}
+
+export interface DeploymentReadinessCheck {
+  key: string;
+  label: string;
+  passed: boolean;
+  details: string;
+}
+
+export interface DeploymentReadinessResponse {
+  generated_at: string;
+  company_id: string | null;
+  portal_scope: string;
+  settings_module: string;
+  debug_mode: boolean;
+  database_vendor: string;
+  pending_migrations_count: number;
+  mysql_reporting_views_present: string[];
+  celery_beat_tasks: string[];
+  marketplace_status: IntegrationStatus;
+  integrations_summary: {
+    total: number;
+    live_count: number;
+    mock_or_sandbox_count: number;
+  };
+  integrations: IntegrationStatus[];
+  security_controls: {
+    field_encryption_configured: boolean;
+    secret_key_strong: boolean;
+    https_ssl_redirect: boolean;
+    cors_origins_count: number;
+    azure_key_vault_configured: boolean;
+    app_insights_configured: boolean;
+    retention_default_days: number;
+  };
+  artifacts: Record<string, boolean>;
+  checks: DeploymentReadinessCheck[];
+}
+
+export interface MarketplaceWebhookEventRecord {
+  id: string;
+  company_id: string | null;
+  company_slug: string | null;
+  delivery_id: string;
+  event_type: string;
+  signature_verified: boolean;
+  status: string;
+  subscription_id: string;
+  plan_id: string;
+  created_at: string;
+}
+
+export interface SuperAdminMarketplaceEventsResponse {
+  adapter_status: IntegrationStatus;
+  events: MarketplaceWebhookEventRecord[];
+}
+
+export async function fetchDeploymentReadinessApi(): Promise<DeploymentReadinessResponse> {
+  const res = await apiClient.get<DeploymentReadinessResponse>(
+    "/api/v1/system/deployment-readiness/"
+  );
+  return res.data;
+}
+
+export async function fetchSuperAdminMarketplaceEventsApi(): Promise<SuperAdminMarketplaceEventsResponse> {
+  const res = await apiClient.get<SuperAdminMarketplaceEventsResponse>(
+    "/api/v1/superadmin/marketplace-events/"
+  );
+  return res.data;
+}
+
+
+
+

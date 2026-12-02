@@ -192,19 +192,32 @@ ADAPTER_CLASSES: tuple[type[BaseIntegrationAdapter], ...] = (
 def get_integration_statuses() -> list[dict]:
     """Return honest operational mode & credential status for every integration."""
     statuses = [cls().get_status().to_dict() for cls in ADAPTER_CLASSES]
-    weasyprint_installed = importlib.util.find_spec("weasyprint") is not None
+    weasyprint_spec = importlib.util.find_spec("weasyprint") is not None
+    weasyprint_runnable = False
+    if weasyprint_spec:
+        try:
+            import weasyprint  # noqa: F401
+
+            weasyprint_runnable = True
+        except (ImportError, OSError):
+            weasyprint_runnable = False
+
     statuses.append(
         IntegrationStatus(
             name="weasyprint_pdf",
             category="pdf",
-            configured_mode="local" if weasyprint_installed else IntegrationMode.MOCK.value,
-            effective_mode="sandbox" if weasyprint_installed else IntegrationMode.MOCK.value,
-            credentials_present=weasyprint_installed,
-            missing_env_vars=[] if weasyprint_installed else ["WEASYPRINT_PACKAGE (Phase 9)"],
+            configured_mode="live" if weasyprint_spec else IntegrationMode.MOCK.value,
+            effective_mode="live" if weasyprint_runnable else IntegrationMode.MOCK.value,
+            credentials_present=weasyprint_runnable,
+            missing_env_vars=(
+                []
+                if weasyprint_runnable
+                else ["GTK_PANGO_RUNTIME (host missing libgobject-2.0-0)"]
+            ),
             notes=(
-                "WeasyPrint installed locally."
-                if weasyprint_installed
-                else "Deferred until Phase 9 offer letter & report PDF generation."
+                "WeasyPrint live HTML-to-PDF engine operational."
+                if weasyprint_runnable
+                else "WeasyPrint Python package installed; host Pango/GTK runtime unavailable, using mock PDF fallback."  # noqa: E501
             ),
         ).to_dict()
     )

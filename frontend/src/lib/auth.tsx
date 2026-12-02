@@ -33,7 +33,7 @@ interface AuthContextValue {
     consent_accepted: boolean;
   }) => Promise<AuthenticatedUser>;
   refreshUser: () => Promise<void>;
-  logout: () => Promise<void>;
+  logout: (options?: { skipRemote?: boolean }) => Promise<void>;
   hasPermission: (code: string) => boolean;
 }
 
@@ -100,9 +100,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     []
   );
 
-  const logout = useCallback(async () => {
+  const logout = useCallback(async (options?: { skipRemote?: boolean }) => {
     const refresh = getStoredRefreshToken();
-    if (refresh) {
+    if (refresh && !options?.skipRemote) {
       try {
         await logoutApi(refresh);
       } catch {
