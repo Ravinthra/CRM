@@ -32,25 +32,27 @@ def send_offer_notification_task(
     if offer.company_id != company.id:
         raise PermissionError("Cross-tenant offer notification denied.")
 
+    from django.conf import settings
+
+    portal_link = f"{getattr(settings, 'PORTAL_BASE_URL', 'http://localhost:5173')}/candidate/offers"
     subject_map = {
-        "offer_sent": f"Formal Offer Letter: {offer.designation} — {company.name}",
-        "offer_day5_reminder": f"Reminder: Your Offer from {company.name} Expires Soon",
-        "offer_expired": f"Offer Expired: {offer.designation} — {company.name}",
+        "offer_sent": f"Portal Update: Offer Letter Ready — {company.name}",
+        "offer_day5_reminder": f"Reminder: Review Your Offer in {company.name} Portal",
+        "offer_expired": f"Offer Update: {offer.designation} — {company.name}",
     }
     body_map = {
         "offer_sent": (
-            f"Dear {offer.candidate.full_name}, please review your approved offer for "
-            f"{offer.designation} (Annual CTC INR {offer.annual_ctc_inr:,}) in the Candidate "
-            f"Portal and respond with email OTP before "
-            f"{offer.expires_at.date().isoformat() if offer.expires_at else 'expiry'}."
+            f"Dear {offer.candidate.full_name}, your approved offer for {offer.designation} "
+            f"is ready. Sign in to the Candidate Portal with your passkey to review details "
+            f"and respond: {portal_link}"
         ),
         "offer_day5_reminder": (
-            f"Reminder: Your offer for {offer.designation} is valid until "
-            f"{offer.expires_at.isoformat() if offer.expires_at else 'shortly'}. "
-            "Please accept or decline with OTP in the Candidate Portal."
+            f"Reminder: Your offer for {offer.designation} expires soon. "
+            f"Sign in to the Candidate Portal with your passkey to accept or decline: {portal_link}"
         ),
         "offer_expired": (
-            f"Offer validity window for {offer.designation} has elapsed and status is now expired."
+            f"Offer validity window for {offer.designation} has elapsed. View status in portal: "
+            f"{portal_link}"
         ),
     }
 

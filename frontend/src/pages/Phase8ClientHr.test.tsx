@@ -34,8 +34,13 @@ function buildAuthStub(
     loading: false,
     hasPermission: (perm: string) => Boolean(permissions[perm]),
     loginStaff: vi.fn(),
-    verifyClientOtp: vi.fn(),
-    verifyCandidateOtp: vi.fn(),
+    loginClient: vi.fn(),
+    registerCandidate: vi.fn(),
+    loginCandidate: vi.fn(),
+    completeSetupCode: vi.fn(),
+    loginWithPasskey: vi.fn(),
+    loginWithTotp: vi.fn(),
+    registerPasskeyForCurrentUser: vi.fn(),
     logout: vi.fn(),
     refreshUser: vi.fn(),
   };
@@ -154,6 +159,7 @@ describe("Phase 8 M7 Client Portal & HR Decision UI", () => {
 
   it("requires written reason on Client Portal reject and submits client approval", async () => {
     vi.spyOn(AuthModule, "useAuth").mockReturnValue(buildAuthStub(["Client"], { "jobs.approve": "own" }));
+    vi.spyOn(api, "fetchPasskeysApi").mockResolvedValue([]);
 
     const baseShare: api.SharedCandidateRecordItem = {
       id: "sh-1",
@@ -216,6 +222,8 @@ describe("Phase 8 M7 Client Portal & HR Decision UI", () => {
     });
     vi.spyOn(api, "fetchClientPortalJobsApi").mockResolvedValue([]);
     vi.spyOn(api, "fetchClientPortalJobRequestsApi").mockResolvedValue([]);
+    vi.spyOn(api, "fetchClientOffersApi").mockResolvedValue([]);
+    vi.spyOn(api, "fetchClientAnalyticsApi").mockRejectedValue(new Error("skip"));
     vi.spyOn(api, "fetchClientSharedCandidatesApi").mockResolvedValue([baseShare]);
     vi.spyOn(api, "fetchClientSharedCandidateDetailApi").mockResolvedValue({
       share: baseShare,

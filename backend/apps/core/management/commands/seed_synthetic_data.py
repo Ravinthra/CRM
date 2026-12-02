@@ -135,11 +135,14 @@ class Command(BaseCommand):
                         user = User.objects.create_user(
                             email=email,
                             full_name=full_name,
-                            password=dev_password if portal_type == PortalType.STAFF else None,
+                            password=dev_password,
                             company=company,
                             portal_type=portal_type,
                             phone=phone,
                         )
+                    elif not user.has_usable_password():
+                        user.set_password(dev_password)
+                        user.save(update_fields=["password"])
                     UserRole.objects.get_or_create(
                         company=company,
                         user=user,

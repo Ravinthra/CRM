@@ -48,19 +48,11 @@ def _login_staff(client, email: str, password: str) -> dict:
 
 
 def _login_client_otp(client, company_slug: str, email: str) -> dict:
-    TEST_OUTBOX.clear()
-    req = client.post(
-        "/api/v1/auth/client/otp/request/",
-        data=json.dumps({"company_slug": company_slug, "email": email}),
-        content_type="application/json",
-    )
-    assert req.status_code == 200, req.content
-    otp = next(
-        m["metadata"]["otp"] for m in reversed(TEST_OUTBOX) if m["to"] == email
-    )
     ver = client.post(
-        "/api/v1/auth/client/otp/verify/",
-        data=json.dumps({"company_slug": company_slug, "email": email, "otp": otp}),
+        "/api/v1/auth/client/login/",
+        data=json.dumps(
+            {"company_slug": company_slug, "email": email, "password": "SynthDemo@2026!"}
+        ),
         content_type="application/json",
     )
     assert ver.status_code == 200, ver.content

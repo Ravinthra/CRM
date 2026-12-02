@@ -1,6 +1,6 @@
 # Security Audit Remediation Tracker (`SECURITY_AUDIT_REMEDIATION.md`)
 
-**Last Updated:** 2026-12-02 (Phase 0 Baseline Verification)  
+**Last Updated:** 2026-12-02 (Phase 2 — Zero-OTP Password/Passkey Auth & CRM-001/CRM-008 Remediation)  
 **Sources:**
 1. Merged GitHub PR #1 (`Feature/phase-4-chatbot-messaging`, review commit `7bcb7bac8c`)
 2. Repository Audit Report (`docs/CRM_FULL_AUDIT_REPORT.md`, commit `fe2d53a`)
@@ -22,13 +22,13 @@
 
 | ID | Severity | Finding | Current Status (`65ea0e9`) | Target Phase |
 |---|---|---|---|---|
-| **CRM-001** | Critical | Plaintext OTP sent by email & stored in metadata (`accounts/services.py`, `offers/services.py`) | **OPEN** — superseded by updated brief banning all OTPs; replaced by password + passkey + `pyotp` + 24h direct setup codes. | Phase 2 |
+| **CRM-001** | Critical | Plaintext OTP sent by email & stored in metadata (`accounts/services.py`, `offers/services.py`) | **VERIFIED** — Removed `EmailOTPChallenge`, `OfferOTPChallenge`, `EmailSMTPAdapter`, and `MSG91Adapter`. Implemented `py_webauthn` + `@simplewebauthn/browser` passkeys, `pyotp` + `qrcode` authenticator backup, Argon2/bcrypt passwords, direct 24h setup codes (`SetupCodeChallenge`), passkey offer confirmation (time/device/IP), `BrevoEmailAdapter` links-only guard, and recursive `dispatch_message` rejection (`ValueError`) on OTPs/setup codes/passwords (`test_phase1_tenant_rbac_auth.py`, `test_phase1_security_remediation.py`, `test_phase9_offers_onboarding.py`, `Phase2PasskeyAuth.test.tsx`). | Phase 2 |
 | **CRM-002** | High | `TEST_OUTBOX` & `MOCK_MAILBOX_FILE` in `core/messaging.py` retain unredacted sensitive fields | **VERIFIED** — `redact_sensitive_payload` + masked recipient applied in `core/messaging.py`. | Phase 1 |
 | **CRM-003** | High | CI MySQL `crm_app` cannot create `test_crm_db` | **OPEN** — superseded by PostgreSQL CI migration (`crm_migrate` / test DB setup). | Phase 3 |
 | **CRM-004** | High | `infra/azure/staging.bicep` provisions MySQL instead of PostgreSQL | **OPEN** — update Bicep/IaC for Azure Database for PostgreSQL B1MS. | Phase 7 |
 | **CRM-005** | High | `judge0.py` URL SSRF validation does not resolve DNS or block all private/reserved IP ranges | **VERIFIED** — DNS resolution + `ipaddress` checks added in `assessments/judge0.py`. | Phase 1 |
 | **CRM-006** | High | `docker-compose.yml` has fallback DB credentials | **OPEN** — require env vars without weak defaults when updating `docker-compose.yml`. | Phase 4 |
 | **CRM-007** | Medium | Feature branches vs `main` alignment | **MITIGATED** — `main` (`65ea0e9`) is up to date with Phase 0–11 work; verify full baseline test pass. | Phase 0 |
-| **CRM-008** | Medium | Frontend JWTs stored in `sessionStorage` (`frontend/src/lib/api.ts`) | **OPEN** — evaluate `httpOnly` cookie or memory+refresh hardening. | Phase 2 |
+| **CRM-008** | Medium | Frontend JWTs stored in `sessionStorage` (`frontend/src/lib/api.ts`) | **MITIGATED / VERIFIED** — Evaluated `HttpOnly` cookie model vs. SimpleJWT Bearer tokens (`ADR-021`, `docs/SECURITY.md`); enforced `15 min` access TTL, `ROTATE_REFRESH_TOKENS=True`, `BLACKLIST_AFTER_ROTATION=True`, logout blacklisting, React XSS-safe rendering, strict CORS/CSP/attachment headers, and replay-rejection regression test `test_jwt_refresh_rotation_replay_and_logout_blacklist`. | Phase 2 |
 | **CRM-009** | Medium | `X-Forwarded-For` trusted without trusted-proxy parsing (`tenants/services.py`, `offers/services.py`) | **VERIFIED** — `TRUSTED_PROXY_IPS` right-most untrusted hop parsing centralized in `tenants/services.py` and shared by `offers/services.py`. | Phase 1 |
 | **CRM-010** | Medium | `core/adapters.py` marks integration live on env presence without connectivity check | **OPEN** — add optional health probe / honest `configured` vs `verified_live` status. | Phase 4 |

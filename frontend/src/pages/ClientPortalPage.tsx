@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import { useNavigate } from "react-router-dom";
 
 import { BlurFade } from "@/components/magicui/blur-fade";
+import { SecurityEnrollmentCard } from "@/components/SecurityEnrollmentCard";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -280,6 +281,11 @@ export function ClientPortalPage() {
             </Card>
           </BlurFade>
         )}
+
+        <SecurityEnrollmentCard
+          title="Client Passkey &amp; Authenticator Security"
+          description="Add a passkey or Authenticator App (pyotp) after initial setup-code onboarding."
+        />
 
         {/* Section 1: Client Job Requisition Requests */}
         <div className="grid gap-6 lg:grid-cols-2">

@@ -1,18 +1,4 @@
 import { expect, test } from "@playwright/test";
-import fs from "node:fs";
-import path from "node:path";
-
-const MOCK_MAILBOX = path.resolve("../backend/tmp_mock_mailbox.json");
-
-function readLatestOtpFor(email: string): string {
-  const raw = fs.readFileSync(MOCK_MAILBOX, "utf-8");
-  const entries = JSON.parse(raw) as Array<{ to: string; otp?: string }>;
-  const match = [...entries].reverse().find((item) => item.to === email && item.otp);
-  if (!match || !match.otp) {
-    throw new Error(`No mock OTP found in ${MOCK_MAILBOX} for ${email}`);
-  }
-  return match.otp;
-}
 
 function makeRealPdfBuffer(lines: string[]): Buffer {
   const ops = ["BT", "/F1 12 Tf", "50 750 Td", "14 TL"];
@@ -122,6 +108,9 @@ test.describe("Phase 7 M6 Round 2 Coding, Debugging, Real-Time, Project & Plagia
       await page.getByLabel("Full Name").fill(fullName);
       await page.getByLabel("Email Address").fill(email);
       await page.getByLabel(/Indian Mobile/i).fill(phone);
+      if (email !== "candidate@acme.example.test") {
+        await page.getByLabel(/Candidate Portal Password/i).fill("SynthDemo@2026!");
+      }
       await page.getByLabel(/Resume \/ CV/i).setInputFiles({
         name: `cv_${suffix}.pdf`,
         mimeType: "application/pdf",
@@ -181,11 +170,9 @@ test.describe("Phase 7 M6 Round 2 Coding, Debugging, Real-Time, Project & Plagia
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto("/candidate/login", { waitUntil: "networkidle" });
     await page.getByLabel("Candidate Email").fill("candidate@acme.example.test");
-    await page.getByRole("button", { name: "Send 6-Digit OTP" }).click();
-    await expect(page.getByLabel(/6-Digit Email Verification Code/i)).toBeVisible({ timeout: 15000 });
-    await page.getByLabel(/6-Digit Email Verification Code/i).fill(readLatestOtpFor("candidate@acme.example.test"));
+    await page.getByLabel("Password").fill("SynthDemo@2026!");
     await page.getByRole("checkbox").check();
-    await page.getByRole("button", { name: "Verify & Continue" }).click();
+    await page.getByRole("button", { name: "Sign In to Candidate Portal" }).click();
 
     await expect(page.getByText(/My Round 2 Coding & Practical Tests/i)).toBeVisible({ timeout: 15000 });
     await page
@@ -239,11 +226,9 @@ test.describe("Phase 7 M6 Round 2 Coding, Debugging, Real-Time, Project & Plagia
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto("/candidate/login", { waitUntil: "networkidle" });
     await page.getByLabel("Candidate Email").fill(copycatEmail);
-    await page.getByRole("button", { name: "Send 6-Digit OTP" }).click();
-    await expect(page.getByLabel(/6-Digit Email Verification Code/i)).toBeVisible({ timeout: 15000 });
-    await page.getByLabel(/6-Digit Email Verification Code/i).fill(readLatestOtpFor(copycatEmail));
+    await page.getByLabel("Password").fill("SynthDemo@2026!");
     await page.getByRole("checkbox").check();
-    await page.getByRole("button", { name: "Verify & Continue" }).click();
+    await page.getByRole("button", { name: "Sign In to Candidate Portal" }).click();
 
     await page.getByRole("link", { name: /Open Coding Workspace/i }).first().click();
     await page.getByRole("checkbox").check();

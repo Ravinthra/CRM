@@ -127,6 +127,7 @@ class SuperAdminCompanyCreateSerializer(serializers.Serializer):
 class TenantUserSerializer(serializers.ModelSerializer):
     roles = serializers.SerializerMethodField()
     phone_masked = serializers.SerializerMethodField()
+    passkey_count = serializers.SerializerMethodField()
 
     class Meta:
         model = User
@@ -137,6 +138,8 @@ class TenantUserSerializer(serializers.ModelSerializer):
             "portal_type",
             "department",
             "phone_masked",
+            "totp_enabled",
+            "passkey_count",
             "is_active",
             "roles",
             "created_at",
@@ -147,6 +150,9 @@ class TenantUserSerializer(serializers.ModelSerializer):
 
     def get_phone_masked(self, obj: User) -> str:
         return obj.get_phone_masked()
+
+    def get_passkey_count(self, obj: User) -> int:
+        return obj.passkeys.filter(is_active=True).count()
 
 
 class TenantUserCreateSerializer(serializers.Serializer):
@@ -162,6 +168,7 @@ class TenantUserCreateSerializer(serializers.Serializer):
         min_length=10,
         write_only=True,
     )
+    issue_setup_code = serializers.BooleanField(required=False, default=False)
     phone = serializers.CharField(required=False, allow_blank=True, max_length=32)
     department = serializers.CharField(required=False, allow_blank=True, max_length=100)
     role_ids = serializers.ListField(

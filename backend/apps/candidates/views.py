@@ -484,8 +484,11 @@ class CandidateTimelineView(APIView):
                     {
                         "timestamp": off.accepted_at.isoformat(),
                         "event_type": "offer_accepted",
-                        "title": "Offer Accepted via Email OTP",
-                        "details": f"IP: {off.accepted_ip or 'recorded'}",
+                        "title": "Offer Accepted via Passkey",
+                        "details": (
+                            f"Device: {off.accepted_device or 'Passkey'} · "
+                            f"IP: {off.accepted_ip or 'recorded'}"
+                        ),
                     }
                 )
             elif off.status == OfferStatus.DECLINED and off.responded_at:
@@ -494,7 +497,7 @@ class CandidateTimelineView(APIView):
                         "timestamp": off.responded_at.isoformat(),
                         "event_type": "offer_declined",
                         "title": "Offer Declined by Candidate",
-                        "details": off.decline_reason or "Declined via OTP",
+                        "details": off.decline_reason or "Declined in Candidate Portal",
                     }
                 )
             elif off.status == OfferStatus.EXPIRED and off.expires_at:

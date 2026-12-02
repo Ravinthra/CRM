@@ -8,6 +8,27 @@ import { CandidateOfferPage } from "@/pages/CandidateOfferPage";
 import { OffersPage } from "@/pages/OffersPage";
 import { OnboardingPage } from "@/pages/OnboardingPage";
 
+const startAuthenticationMock = vi.fn().mockResolvedValue({
+  id: "cred-1",
+  rawId: "Y3JlZC0x",
+  type: "public-key",
+  response: {
+    clientDataJSON: "e30",
+    authenticatorData: "auth",
+    signature: "sig",
+  },
+});
+
+vi.mock("@simplewebauthn/browser", async () => {
+  const actual = await vi.importActual<typeof import("@simplewebauthn/browser")>(
+    "@simplewebauthn/browser"
+  );
+  return {
+    ...actual,
+    startAuthentication: (...args: unknown[]) => startAuthenticationMock(...args),
+  };
+});
+
 function buildAuthStub(
   portalType: "staff" | "candidate" | "client",
   roles: string[],
@@ -36,8 +57,13 @@ function buildAuthStub(
     loading: false,
     hasPermission: (perm: string) => Boolean(permissions[perm]),
     loginStaff: vi.fn(),
-    verifyClientOtp: vi.fn(),
-    verifyCandidateOtp: vi.fn(),
+    loginClient: vi.fn(),
+    registerCandidate: vi.fn(),
+    loginCandidate: vi.fn(),
+    completeSetupCode: vi.fn(),
+    loginWithPasskey: vi.fn(),
+    loginWithTotp: vi.fn(),
+    registerPasskeyForCurrentUser: vi.fn(),
     logout: vi.fn(),
     refreshUser: vi.fn(),
   };
@@ -285,7 +311,7 @@ describe("Phase 9 Offers & Onboarding UI", () => {
     expect(await screen.findByText(/Backup Dev Synth/i)).toBeInTheDocument();
   });
 
-  it("allows candidate OTP offer acceptance and onboarding document upload", async () => {
+  it("allows candidate Passkey offer acceptance and onboarding document upload", async () => {
     vi.spyOn(api, "fetchCandidateOffersApi").mockResolvedValue([
       {
         id: "off-1",
@@ -312,9 +338,23 @@ describe("Phase 9 Offers & Onboarding UI", () => {
       },
     ]);
     vi.spyOn(api, "fetchCandidateOnboardingApi").mockResolvedValue([sampleOnboarding]);
-    const otpReqSpy = vi
-      .spyOn(api, "requestCandidateOfferOtpApi")
-      .mockResolvedValue({ detail: "OTP sent", expires_at: "2026-12-01T09:00:00Z" });
+    vi.spyOn(api, "fetchPasskeysApi").mockResolvedValue([
+      {
+        id: "pk-1",
+        device_label: "Work Laptop Passkey",
+        transports_json: ["internal"],
+        last_used_at: null,
+        created_at: "2026-12-01T08:00:00Z",
+      },
+    ]);
+    const passkeyOptsSpy = vi.spyOn(api, "beginCandidateOfferPasskeyApi").mockResolvedValue({
+      challenge_id: "chal-1",
+      options: {
+        challenge: "Y2hhbGxlbmdl",
+        rpId: "localhost",
+        timeout: 60000,
+      },
+    });
     const respondSpy = vi.spyOn(api, "respondCandidateOfferApi").mockResolvedValue({
       offer: {
         id: "off-1",
@@ -336,6 +376,7 @@ describe("Phase 9 Offers & Onboarding UI", () => {
         sent_at: "2026-12-01T08:00:00Z",
         responded_at: "2026-12-01T08:10:00Z",
         accepted_at: "2026-12-01T08:10:00Z",
+        accepted_device: "Chrome on Windows",
         decline_reason: "",
         created_at: "2026-12-01T08:00:00Z",
       },
@@ -360,16 +401,13 @@ describe("Phase 9 Offers & Onboarding UI", () => {
 
     expect(await screen.findByText(/Senior Python Engineer — Acme Staffing Demo/i)).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: /Request Email OTP/i }));
-    await waitFor(() => expect(otpReqSpy).toHaveBeenCalledWith("off-1", "accept"));
-
-    fireEvent.change(screen.getByPlaceholderText("6-digit OTP"), { target: { value: "123456" } });
-    fireEvent.click(screen.getByRole("button", { name: /Accept Offer with OTP/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Accept Offer with Passkey/i }));
+    await waitFor(() => expect(passkeyOptsSpy).toHaveBeenCalledWith("off-1"));
     await waitFor(() =>
       expect(respondSpy).toHaveBeenCalledWith("off-1", {
         action: "accept",
-        otp: "123456",
-        decline_reason: "",
+        challenge_id: "chal-1",
+        credential: expect.objectContaining({ id: "cred-1", type: "public-key" }),
       })
     );
 

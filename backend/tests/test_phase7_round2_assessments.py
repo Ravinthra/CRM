@@ -26,7 +26,6 @@ from apps.assessments.models import (
     TaskType,
 )
 from apps.assessments.tasks import process_plagiarism_audit_task, send_round2_invite_task
-from apps.core.messaging import TEST_OUTBOX
 from apps.jobs.models import ApplicationStatus, Job, JobStatus
 from apps.jobs.services import submit_application, transition_application_status
 from apps.tenants.models import AuditLog, Company
@@ -47,23 +46,30 @@ def _login_staff(client, email: str, password: str) -> dict:
 
 
 def _login_candidate_otp(client, company_slug: str, email: str) -> dict:
-    TEST_OUTBOX.clear()
-    req = client.post(
-        "/api/v1/auth/candidate/otp/request/",
-        data=json.dumps({"company_slug": company_slug, "email": email}),
-        content_type="application/json",
-    )
-    assert req.status_code == 200
-    otp = next(
-        m["metadata"]["otp"] for m in reversed(TEST_OUTBOX) if m["to"] == email
-    )
-    ver = client.post(
-        "/api/v1/auth/candidate/otp/verify/",
+    pw = "SynthDemo@2026!"
+    reg = client.post(
+        "/api/v1/auth/candidate/register/",
         data=json.dumps(
             {
                 "company_slug": company_slug,
                 "email": email,
-                "otp": otp,
+                "full_name": email.split("@")[0].replace(".", " ").title(),
+                "phone": "+919000012345",
+                "password": pw,
+                "consent_accepted": True,
+            }
+        ),
+        content_type="application/json",
+    )
+    if reg.status_code == 201:
+        return reg.json()
+    ver = client.post(
+        "/api/v1/auth/candidate/login/",
+        data=json.dumps(
+            {
+                "company_slug": company_slug,
+                "email": email,
+                "password": pw,
                 "consent_accepted": True,
             }
         ),

@@ -1,18 +1,4 @@
 import { expect, test } from "@playwright/test";
-import fs from "node:fs";
-import path from "node:path";
-
-const MOCK_MAILBOX = path.resolve("../backend/tmp_mock_mailbox.json");
-
-function readLatestOtpFor(email: string): string {
-  const raw = fs.readFileSync(MOCK_MAILBOX, "utf-8");
-  const entries = JSON.parse(raw) as Array<{ to: string; otp?: string }>;
-  const match = [...entries].reverse().find((item) => item.to === email && item.otp);
-  if (!match || !match.otp) {
-    throw new Error(`No mock OTP found in ${MOCK_MAILBOX} for ${email}`);
-  }
-  return match.otp;
-}
 
 test.describe("Phase 1 M1 Multi-Tenant Auth, Dynamic RBAC & Portal Isolation", () => {
   test("Staff Admin workflow across Desktop, Tablet, and Phone + Company B isolation", async ({
@@ -141,24 +127,65 @@ test.describe("Phase 1 M1 Multi-Tenant Auth, Dynamic RBAC & Portal Isolation", (
     expect(pageErrors).toEqual([]);
   });
 
-  test("Client and Candidate OTP portal logins enforce strict portal boundary", async ({
+  test("Client 24h Setup Code, Candidate Registration, Passkeys & Portal Isolation", async ({
     page,
     request,
   }) => {
     const apiBase = process.env.PLAYWRIGHT_API_URL || "http://127.0.0.1:8000";
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send("WebAuthn.enable");
+    await cdp.send("WebAuthn.addVirtualAuthenticator", {
+      options: {
+        protocol: "ctap2",
+        transport: "internal",
+        hasResidentKey: true,
+        hasUserVerification: true,
+        isUserVerified: true,
+      },
+    });
 
-    // Client OTP login
+    const suffix = Date.now().toString().slice(-6);
+    const setupClientEmail = `p2.client.${suffix}@acme.example.test`;
+    const candRegEmail = `p2.cand.${suffix}@acme.example.test`;
+
+    // 1. Admin issues a 24h direct Setup Code for a new Client user (never emailed)
     await page.setViewportSize({ width: 1280, height: 800 });
-    await page.goto("/client/login", { waitUntil: "networkidle" });
-    await page.getByLabel("Client Email").fill("client@acme.example.test");
-    await page.getByRole("button", { name: "Send 6-Digit OTP" }).click();
-    await expect(page.getByLabel(/6-Digit Email Verification Code/i)).toBeVisible({
+    await page.goto("/login", { waitUntil: "networkidle" });
+    await page.getByLabel("Work Email").fill("admin@acme.example.test");
+    await page.getByLabel("Password").fill("SynthDemo@2026!");
+    await page.getByLabel(/Company Workspace Slug/i).fill("acme-staffing-synth");
+    await page.getByRole("button", { name: "Sign In" }).click();
+    await expect(page.getByRole("heading", { name: /Welcome, Asha Synth/i })).toBeVisible({
       timeout: 15000,
     });
 
-    const clientOtp = readLatestOtpFor("client@acme.example.test");
-    await page.getByLabel(/6-Digit Email Verification Code/i).fill(clientOtp);
-    await page.getByRole("button", { name: "Verify & Enter" }).click();
+    await page.getByRole("link", { name: /Users & Roles/i }).click();
+    await page.getByRole("button", { name: "Add User" }).click();
+    await page.getByLabel("Full Name").fill(`Setup Client ${suffix}`);
+    await page.getByLabel("Email", { exact: true }).fill(setupClientEmail);
+    await page.getByLabel("Portal Scope").selectOption("client");
+    await page.getByRole("button", { name: "Create User" }).click();
+    const setupCodeEl = page.locator("p.font-mono").first();
+    await expect(setupCodeEl).toBeVisible({ timeout: 15000 });
+    const setupCode = (await setupCodeEl.innerText()).trim();
+    await page.getByRole("button", { name: "Sign Out" }).click();
+
+    // 2. Client redeems 24h Setup Code, enrolls Passkey, re-authenticates via Passkey & verifies isolation
+    await page.goto("/client/login", { waitUntil: "networkidle" });
+    await page.getByRole("button", { name: "Setup Code (24h)" }).click();
+    await page.getByLabel("Agency Company Slug").fill("acme-staffing-synth");
+    await page.getByLabel("Client Email").fill(setupClientEmail);
+    await page.getByLabel("24h Setup Code").fill(setupCode);
+    await page.getByLabel(/Create Password/i).fill("ClientSetup#2026!");
+    await page.getByRole("button", { name: /Set Password & Enter Client Portal/i }).click();
+    await expect(page.getByText("Portal: CLIENT")).toBeVisible({ timeout: 15000 });
+
+    await page.getByRole("button", { name: /Register New Passkey/i }).click();
+    await expect(page.getByText(/registered cleanly/i)).toBeVisible({ timeout: 15000 });
+    await page.getByRole("button", { name: "Sign Out" }).click();
+
+    await page.getByLabel("Client Email").fill(setupClientEmail);
+    await page.getByRole("button", { name: /Continue with Passkey/i }).click();
     await expect(page.getByText("Portal: CLIENT")).toBeVisible({ timeout: 15000 });
 
     // Client blocked from Staff /app and Staff APIs
@@ -172,18 +199,19 @@ test.describe("Phase 1 M1 Multi-Tenant Auth, Dynamic RBAC & Portal Isolation", (
     await expect(page.getByText("Portal Access Restricted")).toBeVisible();
     await page.getByRole("button", { name: "Sign Out" }).click();
 
-    // Candidate OTP login with DPDP consent
+    // 3. Candidate registers with Email + Password + DPDP consent, adds Passkey, signs in via Passkey
     await page.goto("/candidate/login", { waitUntil: "networkidle" });
-    await page.getByLabel("Candidate Email").fill("candidate@acme.example.test");
-    await page.getByRole("button", { name: "Send 6-Digit OTP" }).click();
-    await expect(page.getByLabel(/6-Digit Email Verification Code/i)).toBeVisible({
+    await page.getByRole("button", { name: "Register Account" }).click();
+    await page.getByLabel("Company Career Slug").fill("acme-staffing-synth");
+    await page.getByLabel("Full Name").fill(`Passkey Cand ${suffix}`);
+    await page.getByLabel("Email", { exact: true }).fill(candRegEmail);
+    await page.getByLabel(/Password \(min 10 chars\)/i).fill("CandPass#2026!");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Register Candidate Account" }).click();
+    await expect(page.getByRole("button", { name: /Add Passkey Now/i })).toBeVisible({
       timeout: 15000,
     });
-
-    const candOtp = readLatestOtpFor("candidate@acme.example.test");
-    await page.getByLabel(/6-Digit Email Verification Code/i).fill(candOtp);
-    await page.getByRole("checkbox").check();
-    await page.getByRole("button", { name: "Verify & Continue" }).click();
+    await page.getByRole("button", { name: /Add Passkey Now/i }).click();
     await expect(page.getByText("Portal: CANDIDATE")).toBeVisible({ timeout: 15000 });
 
     const candToken = await page.evaluate(() => sessionStorage.getItem("crm_access_token"));

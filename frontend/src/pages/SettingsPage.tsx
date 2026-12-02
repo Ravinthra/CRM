@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 
+import { SecurityEnrollmentCard } from "@/components/SecurityEnrollmentCard";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -118,6 +119,11 @@ export function SettingsPage() {
           {savedMsg}
         </div>
       )}
+
+      <SecurityEnrollmentCard
+        title="My Staff Passkey & Authenticator Backup"
+        description="Register device passkeys and setup Authenticator App (TOTP) backup for your Staff CRM login."
+      />
 
       {company && (
         <Card>

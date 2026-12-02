@@ -1,18 +1,5 @@
 import { expect, test } from "@playwright/test";
 import fs from "node:fs";
-import path from "node:path";
-
-const MOCK_MAILBOX = path.resolve("../backend/tmp_mock_mailbox.json");
-
-function readLatestOtpFor(email: string): string {
-  const raw = fs.readFileSync(MOCK_MAILBOX, "utf-8");
-  const entries = JSON.parse(raw) as Array<{ to: string; otp?: string }>;
-  const match = [...entries].reverse().find((item) => item.to === email && item.otp);
-  if (!match || !match.otp) {
-    throw new Error(`No mock OTP found in ${MOCK_MAILBOX} for ${email}`);
-  }
-  return match.otp;
-}
 
 function makePdfBuffer(lines: string[]): Buffer {
   const ops = ["BT", "/F1 12 Tf", "50 750 Td", "14 TL"];
@@ -158,12 +145,8 @@ test.describe("Phase 10 Dashboards, Reconciliation, Exports & DPDP Privacy Gover
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto("/client/login", { waitUntil: "networkidle" });
     await page.getByLabel("Client Email").fill("client@acme.example.test");
-    await page.getByRole("button", { name: "Send 6-Digit OTP" }).click();
-    await expect(page.getByLabel(/6-Digit Email Verification Code/i)).toBeVisible({ timeout: 15000 });
-    await page
-      .getByLabel(/6-Digit Email Verification Code/i)
-      .fill(readLatestOtpFor("client@acme.example.test"));
-    await page.getByRole("button", { name: "Verify & Enter" }).click();
+    await page.getByLabel("Password").fill("SynthDemo@2026!");
+    await page.getByRole("button", { name: "Sign In to Client Portal" }).click();
 
     await expect(page.getByText("Agency Hiring Analytics")).toBeVisible({ timeout: 15000 });
     await expect(page.getByText("Agency Scope Only")).toBeVisible();
@@ -177,6 +160,7 @@ test.describe("Phase 10 Dashboards, Reconciliation, Exports & DPDP Privacy Gover
     await page.getByLabel("Full Name").fill(dpdpCandName);
     await page.getByLabel("Email Address").fill(dpdpCandEmail);
     await page.getByLabel(/Indian Mobile/i).fill(dpdpPhone);
+    await page.getByLabel(/Candidate Portal Password/i).fill("SynthDemo@2026!");
     await page.getByLabel(/Resume \/ CV/i).setInputFiles({
       name: `dpdp_cand_${suffix}.pdf`,
       mimeType: "application/pdf",
@@ -188,13 +172,9 @@ test.describe("Phase 10 Dashboards, Reconciliation, Exports & DPDP Privacy Gover
 
     await page.goto("/candidate/login", { waitUntil: "networkidle" });
     await page.getByLabel("Candidate Email").fill(dpdpCandEmail);
-    await page.getByRole("button", { name: "Send 6-Digit OTP" }).click();
-    await expect(page.getByLabel(/6-Digit Email Verification Code/i)).toBeVisible({ timeout: 15000 });
-    await page
-      .getByLabel(/6-Digit Email Verification Code/i)
-      .fill(readLatestOtpFor(dpdpCandEmail));
+    await page.getByLabel("Password").fill("SynthDemo@2026!");
     await page.getByRole("checkbox").check();
-    await page.getByRole("button", { name: "Verify & Continue" }).click();
+    await page.getByRole("button", { name: "Sign In to Candidate Portal" }).click();
 
     await expect(
       page.getByRole("button", { name: /Download My Personal Data \(JSON\)/i })

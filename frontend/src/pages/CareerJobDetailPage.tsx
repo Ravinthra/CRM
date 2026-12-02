@@ -25,6 +25,7 @@ export function CareerJobDetailPage() {
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
+  const [portalPassword, setPortalPassword] = useState("");
   const [sourceCode, setSourceCode] = useState("career_page");
   const [referralName, setReferralName] = useState("");
   const [notes, setNotes] = useState("");
@@ -59,6 +60,7 @@ export function CareerJobDetailPage() {
       fd.append("full_name", fullName.trim());
       fd.append("email", email.trim());
       fd.append("phone", phone.trim());
+      if (portalPassword.trim()) fd.append("password", portalPassword);
       fd.append("source_code", sourceCode);
       if (referralName.trim()) fd.append("referral_name", referralName.trim());
       if (notes.trim()) fd.append("notes", notes.trim());
@@ -233,6 +235,20 @@ export function CareerJobDetailPage() {
                           value={phone}
                           onChange={(e) => setPhone(e.target.value)}
                           placeholder="9876543210 or +919876543210"
+                        />
+                      </div>
+
+                      <div className="space-y-1">
+                        <Label htmlFor="apply-password">
+                          Candidate Portal Password (Optional, min 10 chars)
+                        </Label>
+                        <Input
+                          id="apply-password"
+                          type="password"
+                          minLength={10}
+                          value={portalPassword}
+                          onChange={(e) => setPortalPassword(e.target.value)}
+                          placeholder="Set password now to track status & add Passkey"
                         />
                       </div>
 

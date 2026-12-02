@@ -1,18 +1,4 @@
 import { expect, test } from "@playwright/test";
-import fs from "node:fs";
-import path from "node:path";
-
-const MOCK_MAILBOX = path.resolve("../backend/tmp_mock_mailbox.json");
-
-function readLatestOtpFor(email: string): string {
-  const raw = fs.readFileSync(MOCK_MAILBOX, "utf-8");
-  const entries = JSON.parse(raw) as Array<{ to: string; otp?: string }>;
-  const match = [...entries].reverse().find((item) => item.to === email && item.otp);
-  if (!match || !match.otp) {
-    throw new Error(`No mock OTP found in ${MOCK_MAILBOX} for ${email}`);
-  }
-  return match.otp;
-}
 
 function makeRealPdfBuffer(lines: string[]): Buffer {
   const ops = ["BT", "/F1 12 Tf", "50 750 Td", "14 TL"];
@@ -221,17 +207,12 @@ test.describe("Phase 6 M5 Scheduling, Slot Picker, Consent & AI Round 1", () => 
     });
     await page.getByRole("button", { name: "Sign Out" }).click();
 
-    // 5. Candidate signs in via Email OTP -> books slot -> reschedules once -> consents -> AI interview
+    // 5. Candidate signs in via Password -> books slot -> reschedules once -> consents -> AI interview
     await page.goto("/candidate/login", { waitUntil: "networkidle" });
     await page.getByLabel("Candidate Email").fill("candidate@acme.example.test");
-    await page.getByRole("button", { name: "Send 6-Digit OTP" }).click();
-    await expect(page.getByLabel(/6-Digit Email Verification Code/i)).toBeVisible({
-      timeout: 15000,
-    });
-    const candOtp = readLatestOtpFor("candidate@acme.example.test");
-    await page.getByLabel(/6-Digit Email Verification Code/i).fill(candOtp);
+    await page.getByLabel("Password").fill("SynthDemo@2026!");
     await page.getByRole("checkbox").check();
-    await page.getByRole("button", { name: "Verify & Continue" }).click();
+    await page.getByRole("button", { name: "Sign In to Candidate Portal" }).click();
 
     await expect(page.getByText(ivTitle, { exact: true })).toBeVisible({ timeout: 15000 });
     await page

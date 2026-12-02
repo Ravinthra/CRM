@@ -138,19 +138,11 @@ class GoogleCalendarAdapter(BaseIntegrationAdapter):
     target_phase = "Phase 6"
 
 
-class EmailSMTPAdapter(BaseIntegrationAdapter):
-    name = "email_smtp"
+class BrevoEmailAdapter(BaseIntegrationAdapter):
+    name = "brevo_email"
     category = "messaging"
-    mode_env_var = "EMAIL_MODE"
-    required_env_vars = ("EMAIL_HOST_USER", "EMAIL_HOST_PASSWORD")
-    target_phase = "Phase 1+"
-
-
-class MSG91Adapter(BaseIntegrationAdapter):
-    name = "msg91_sms"
-    category = "messaging"
-    mode_env_var = "MSG91_MODE"
-    required_env_vars = ("MSG91_AUTH_KEY", "MSG91_SENDER_ID")
+    mode_env_var = "BREVO_MODE"
+    required_env_vars = ("BREVO_API_KEY", "BREVO_SENDER_EMAIL")
     target_phase = "Phase 2+"
 
 
@@ -182,8 +174,7 @@ ADAPTER_CLASSES: tuple[type[BaseIntegrationAdapter], ...] = (
     Judge0Adapter,
     MicrosoftGraphAdapter,
     GoogleCalendarAdapter,
-    EmailSMTPAdapter,
-    MSG91Adapter,
+    BrevoEmailAdapter,
     WhatsAppCloudAdapter,
     MarketplaceWebhookAdapter,
 )

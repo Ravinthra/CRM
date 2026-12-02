@@ -1,19 +1,29 @@
-"""Messaging service foundation (Email SMTP, MSG91 SMS, WhatsApp Cloud API).
+"""Messaging service foundation (Brevo links-only Email & inbound-first WhatsApp Cloud API).
 
-Never logs plaintext OTP secrets. Records redacted MessageDispatchLog rows per company.
+Zero OTP, zero SMS, and zero passwords may ever pass through outbound channels.
+Records redacted MessageDispatchLog rows per company.
 """
 
 from __future__ import annotations
 
 import json
 import os
+import re
 from pathlib import Path
 from uuid import uuid4
 
 from django.conf import settings
 
-from apps.core.adapters import EmailSMTPAdapter, IntegrationMode, MSG91Adapter, WhatsAppCloudAdapter
+from apps.core.adapters import BrevoEmailAdapter, IntegrationMode, WhatsAppCloudAdapter
 from apps.tenants.models import Company, MessageDispatchLog
+
+_PROHIBITED_OUTBOUND_PATTERNS = (
+    re.compile(r"\bone[- ]time\s+(?:verification\s+)?code\b", re.IGNORECASE),
+    re.compile(r"\bverification\s+otp\b", re.IGNORECASE),
+    re.compile(r"\byour\s+(?:otp|password|setup\s*code)\s+(?:is|:)\b", re.IGNORECASE),
+    re.compile(r"\botp\s*[:=]\s*\d{4,8}\b", re.IGNORECASE),
+)
+_PROHIBITED_META_KEYS = frozenset({"otp", "otp_code", "password", "setup_code"})
 
 
 def _mask_email(email: str) -> str:
@@ -80,6 +90,38 @@ def write_dev_mock_mailbox(recipient: str, subject: str, payload: dict) -> None:
 TEST_OUTBOX: list[dict] = []
 
 
+def _walk_prohibited_keys(value) -> str | None:
+    if isinstance(value, dict):
+        for k, v in value.items():
+            if str(k).lower() in _PROHIBITED_META_KEYS:
+                return str(k)
+            nested_hit = _walk_prohibited_keys(v)
+            if nested_hit:
+                return nested_hit
+    elif isinstance(value, (list, tuple)):
+        for item in value:
+            nested_hit = _walk_prohibited_keys(item)
+            if nested_hit:
+                return nested_hit
+    return None
+
+
+def _assert_no_prohibited_secrets(*, subject: str, body: str, metadata: dict | None) -> None:
+    """Enforce Brief Sec 3A/6.5: no OTPs, setup codes, or passwords via email/WhatsApp."""
+    combined = f"{subject}\n{body}"
+    for pattern in _PROHIBITED_OUTBOUND_PATTERNS:
+        if pattern.search(combined):
+            raise ValueError(
+                "Prohibited OTP, setup code, or password detected in outbound message payload."
+            )
+    if metadata:
+        hit = _walk_prohibited_keys(metadata)
+        if hit:
+            raise ValueError(
+                f"Prohibited sensitive key '{hit}' in outbound message metadata."
+            )
+
+
 def dispatch_message(
     *,
     company: Company,
@@ -90,25 +132,23 @@ def dispatch_message(
     template_code: str = "",
     idempotency_key: str | None = None,
     metadata: dict | None = None,
-    is_sensitive_otp: bool = False,
 ) -> MessageDispatchLog:
-    """Dispatch message via configured integration adapter and record redacted audit trail."""
+    """Dispatch message via Brevo (links only) or WhatsApp and record redacted audit trail."""
+    _assert_no_prohibited_secrets(subject=subject, body=body, metadata=metadata)
+
     key = idempotency_key or f"{company.id}:{channel}:{uuid4()}"
     existing = MessageDispatchLog.objects.filter(idempotency_key=key).first()
     if existing is not None:
         return existing
 
     if channel == "email":
-        mode = EmailSMTPAdapter().get_status().effective_mode
+        mode = BrevoEmailAdapter().get_status().effective_mode
         masked = _mask_email(recipient)
-    elif channel == "sms":
-        mode = MSG91Adapter().get_status().effective_mode
-        masked = f"***{recipient[-4:]}" if len(recipient) >= 4 else "***"
     elif channel == "whatsapp":
         mode = WhatsAppCloudAdapter().get_status().effective_mode
         masked = f"***{recipient[-4:]}" if len(recipient) >= 4 else "***"
     else:
-        raise ValueError(f"Unsupported messaging channel: {channel}")
+        raise ValueError(f"Unsupported or prohibited messaging channel: {channel}")
 
     if mode == IntegrationMode.MOCK.value:
         status = "mock_delivered"
@@ -120,10 +160,7 @@ def dispatch_message(
                     "to": recipient,
                     "subject": subject,
                     "body": body,
-                    "metadata": redact_sensitive_payload(
-                        metadata or {},
-                        include_otp=not getattr(settings, "TESTING_MODE", False),
-                    ),
+                    "metadata": redact_sensitive_payload(metadata or {}),
                 }
             )
             if channel == "email":
@@ -133,7 +170,6 @@ def dispatch_message(
                     {"company_id": str(company.id), "body": body, **(metadata or {})},
                 )
     else:
-        # Phase 1 keeps live external calls explicit & safe until live credentials are verified.
         status = "queued"
 
     return MessageDispatchLog.objects.create(
@@ -144,5 +180,5 @@ def dispatch_message(
         mode=mode,
         status=status,
         idempotency_key=key,
-        error_message="" if not is_sensitive_otp else "",
+        error_message="",
     )

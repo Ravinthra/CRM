@@ -1,4 +1,4 @@
-"""REST API views for M7 Offers, WeasyPrint PDF, Email OTP Acceptance & Onboarding."""
+"""REST API views for M7 Offers, WeasyPrint PDF, Passkey Acceptance & Onboarding."""
 
 from __future__ import annotations
 
@@ -30,7 +30,6 @@ from apps.offers.serializers import (
     OfferCreateSerializer,
     OfferLetterCandidateSerializer,
     OfferLetterStaffSerializer,
-    OfferOTPRequestSerializer,
     OfferRespondSerializer,
     OfferTemplateCreateSerializer,
     OfferTemplateSerializer,
@@ -42,6 +41,7 @@ from apps.offers.serializers import (
 )
 from apps.offers.services import (
     approve_and_optionally_send_offer,
+    begin_offer_passkey_challenge,
     confirm_joining_outcome,
     create_offer_draft,
     ensure_default_offer_template,
@@ -50,8 +50,7 @@ from apps.offers.services import (
     normalize_ctc_breakup,
     read_offer_pdf_bytes,
     read_onboarding_doc_bytes,
-    request_offer_acceptance_otp,
-    respond_to_offer_with_otp,
+    respond_to_offer_with_passkey,
     review_onboarding_document,
     send_approved_offer,
     submit_offer_for_approval,
@@ -670,7 +669,7 @@ class ClientPortalOffersView(APIView):
 
 
 # -------------------------------------------------------------------------
-# Candidate Portal Offer Acceptance (OTP) & 7-Doc Onboarding Views
+# Candidate Portal Offer Acceptance (Passkey) & 7-Doc Onboarding Views
 # -------------------------------------------------------------------------
 
 
@@ -731,49 +730,39 @@ class CandidateOfferPDFDownloadView(APIView):
         return resp
 
 
-class CandidateOfferOTPRequestView(APIView):
-    """Candidate Portal: request hashed single-use email OTP to accept or decline an offer."""
+class CandidateOfferPasskeyOptionsView(APIView):
+    """Candidate Portal: generate WebAuthn passkey challenge for formal offer acceptance."""
 
     permission_classes = [IsCandidatePortalUser]
-    throttle_scope = "otp_request"
+    throttle_scope = "passkey_auth"
 
     @extend_schema(
         tags=["Candidate Portal"],
-        summary="Request single-use email OTP for offer acceptance or decline",
-        request=OfferOTPRequestSerializer,
+        summary="Begin WebAuthn passkey confirmation for offer acceptance",
+        request=None,
         responses={200: OpenApiTypes.OBJECT},
     )
     def post(self, request, offer_id):
         offer = get_object_or_404(_candidate_offers_queryset(request), id=offer_id)
-        serializer = OfferOTPRequestSerializer(data=request.data or {})
-        serializer.is_valid(raise_exception=True)
         try:
-            challenge = request_offer_acceptance_otp(
+            opts = begin_offer_passkey_challenge(
                 offer=offer,
                 candidate_user=request.user,
-                action_intended=serializer.validated_data["action_intended"],
-                request=request,
             )
         except DjangoValidationError as exc:
             return Response({"detail": exc.messages}, status=status.HTTP_400_BAD_REQUEST)
-        return Response(
-            {
-                "detail": "Verification code dispatched to your registered email.",
-                "expires_at": challenge.expires_at.isoformat(),
-            },
-            status=status.HTTP_200_OK,
-        )
+        return Response(opts, status=status.HTTP_200_OK)
 
 
 class CandidateOfferRespondView(APIView):
-    """Candidate Portal: accept or decline offer using email OTP (records time & IP)."""
+    """Candidate Portal: accept offer with passkey (saving time, device & IP) or decline with reason."""  # noqa: E501
 
     permission_classes = [IsCandidatePortalUser]
-    throttle_scope = "otp_verify"
+    throttle_scope = "passkey_auth"
 
     @extend_schema(
         tags=["Candidate Portal"],
-        summary="Accept or decline sent offer via email OTP",
+        summary="Accept sent offer via passkey or decline with written reason",
         request=OfferRespondSerializer,
         responses={200: OpenApiTypes.OBJECT},
     )
@@ -782,11 +771,12 @@ class CandidateOfferRespondView(APIView):
         serializer = OfferRespondSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         try:
-            updated, suggestions = respond_to_offer_with_otp(
+            updated, suggestions = respond_to_offer_with_passkey(
                 offer=offer,
                 candidate_user=request.user,
                 action=serializer.validated_data["action"],
-                otp_code=serializer.validated_data["otp"],
+                challenge_id=serializer.validated_data.get("challenge_id"),
+                credential=serializer.validated_data.get("credential"),
                 decline_reason=serializer.validated_data.get("decline_reason", ""),
                 request=request,
             )

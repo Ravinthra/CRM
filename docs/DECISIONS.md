@@ -159,10 +159,18 @@
 
 ### ADR-019: Password + Passkey + `pyotp` Authentication (Zero OTP / Zero SMS), Superseding OTP portions of ADR-015
 - **Context:** Brief Section 3A prohibits all email/SMS/WhatsApp OTPs and MSG91 SMS.
-- **Decision:** Replace `EmailOTPChallenge`, `OfferOTPChallenge`, and `MSG91Adapter` with `py_webauthn`, `@simplewebauthn/browser`, `pyotp`, `qrcode`, Django bcrypt/Argon2 password hashing, direct 24-hour one-time setup codes for Staff initial setup and Client onboarding, and passkey confirmation (with timestamp, device, IP) for offer acceptance. Emails via Brevo carry portal links only.
-- **Target Phase:** Phase 2.
+- **Decision:** Replaced `EmailOTPChallenge`, `OfferOTPChallenge`, `EmailSMTPAdapter`, and `MSG91Adapter` with `webauthn` (`py_webauthn`), `@simplewebauthn/browser`, `pyotp`, `qrcode`, Argon2/bcrypt Django password hashing (`PASSWORD_HASHERS`), direct 24-hour one-time setup codes + QR (`SetupCodeChallenge`) for Staff initial setup / password reset and Client onboarding, and WebAuthn passkey confirmation (storing timestamp, device, IP, passkey ID) for offer acceptance. Emails use `BrevoEmailAdapter` carrying portal links only; `dispatch_message` raises `ValueError` on any OTP/setup-code/password pattern or metadata key.
+- **Status / Target Phase:** Implemented & verified in Phase 2 (`accounts.0003`, `offers.0002`, `tenants.0002`).
 
 ### ADR-020: Dev/Prod Provider Switching (`ai_service`, `file_service`, Brevo, Apache Superset)
 - **Context:** Brief Section 3 & 7.2 specify Gemini (text + audio) and Cloudinary in development, switching via `.env` to Azure OpenAI, Azure Speech, and Azure Blob in production; and Apache Superset (live read-only `crm_report` PostgreSQL views, 5-min refresh, no SQL Lab) instead of Power BI.
-- **Decision:** Keep all AI calls behind `apps/ai_gateway` and all file operations behind a unified `file_service` (`upload`, `get_url`, `delete`), add Brevo links-only email adapter, and embed Apache Superset dashboards inside the CRM with tenant/role filtering.
+- **Decision:** Keep all AI calls behind `apps/ai_gateway` and all file operations behind a unified `file_service` (`upload`, `get_url`, `delete`), add Brevo links-only email adapter (email portion implemented in Phase 2), and embed Apache Superset dashboards inside the CRM with tenant/role filtering.
 - **Target Phase:** Phase 4 & Phase 5.
+
+### ADR-021: JWT Refresh Rotation, Blacklist Revocation & `sessionStorage` vs. `HttpOnly` Cookie Threat Model Evaluation (`CRM-008`)
+- **Context:** Audit finding `CRM-008` flagged `window.sessionStorage` JWT persistence in `frontend/src/lib/api.ts` and required evaluating an `HttpOnly` cookie model, refresh rotation/reuse detection, and XSS/CSRF defenses.
+- **Decision:**
+  1. Evaluated `HttpOnly` refresh cookie migration vs. SimpleJWT Bearer tokens for this decoupled React SPA + Django REST API architecture (including same-origin dev proxy, Azure cross-subdomain deployment options, and existing API/Playwright Bearer flows).
+  2. Retained per-tab `window.sessionStorage` (scoped to a single browser tab and cleared on tab close, never `localStorage`) for short-lived `15 min` access tokens + rotating `7 day` refresh tokens, paired with `ROTATE_REFRESH_TOKENS=True`, `BLACKLIST_AFTER_ROTATION=True` (rejecting replayed refresh tokens with `401`), `/api/v1/auth/logout/` blacklisting, React JSX XSS-safe rendering (no `dangerouslySetInnerHTML`/`srcDoc`), attachment downloads, strict `CORS_ALLOWED_ORIGINS`, and CSP/nosniff/X-Frame-Options headers.
+  3. Kept future `HttpOnly` refresh cookie migration isolated inside `frontend/src/lib/api.ts` + `apps/accounts/views.py` if cross-origin SPA hosting policies tighten in production.
+- **Status / Target Phase:** Mitigated & regression-tested in Phase 2 (`test_jwt_refresh_rotation_replay_and_logout_blacklist`).

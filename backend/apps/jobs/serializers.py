@@ -317,6 +317,12 @@ class PublicApplicationCreateSerializer(serializers.Serializer):
     notes = serializers.CharField(required=False, allow_blank=True, default="")
     consent_accepted = serializers.BooleanField()
     cv_file = serializers.FileField(required=False, allow_null=True)
+    password = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        min_length=10,
+        write_only=True,
+    )
 
     def validate_phone(self, value: str) -> str:
         try:

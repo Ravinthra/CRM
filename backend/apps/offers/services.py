@@ -1,8 +1,7 @@
-"""Business services for M7 Offer Letters, OTP Acceptance, and 7-Document Onboarding."""
+"""Business services for M7 Offer Letters, Passkey Acceptance, and 7-Document Onboarding."""
 
 from __future__ import annotations
 
-import secrets
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -10,8 +9,8 @@ from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
 from django.utils import timezone
 
-from apps.accounts.models import PortalType, User
-from apps.core.crypto import hash_otp, verify_otp_hash
+from apps.accounts.models import PortalType, User, WebAuthnChallenge
+from apps.accounts.services import begin_passkey_authentication, complete_passkey_authentication
 from apps.core.messaging import dispatch_message
 from apps.core.storage import (
     issue_scoped_download_token,
@@ -26,7 +25,6 @@ from apps.jobs.services import transition_application_status
 from apps.offers.models import (
     ONBOARDING_DOC_ORDER,
     OfferLetter,
-    OfferOTPChallenge,
     OfferStatus,
     OfferTemplate,
     OnboardingDocStatus,
@@ -45,7 +43,6 @@ ALLOWED_ONBOARDING_EXTS: dict[str, tuple[str, ...]] = {
     ".jpg": ("image/jpeg", "image/jpg"),
     ".jpeg": ("image/jpeg", "image/jpg"),
 }
-OFFER_OTP_TTL_SECONDS = 600
 
 
 def ensure_default_offer_template(company: Company, *, created_by: User | None = None) -> OfferTemplate:  # noqa: E501
@@ -331,68 +328,27 @@ def send_approved_offer(*, offer: OfferLetter, actor: User, request=None) -> Off
 
 
 @transaction.atomic
-def request_offer_acceptance_otp(
+def begin_offer_passkey_challenge(
     *,
     offer: OfferLetter,
     candidate_user: User,
-    action_intended: str = OfferOTPChallenge.IntendedAction.ACCEPT,
-    request=None,
-) -> OfferOTPChallenge:
-    """Issue a hashed, single-use, 10-minute email OTP for Offer Accept or Decline."""
+) -> dict:
+    """Issue a WebAuthn passkey challenge bound to this offer for formal acceptance."""
     if offer.company_id != candidate_user.company_id:
-        raise DjangoValidationError("Cross-company OTP request denied.")
+        raise DjangoValidationError("Cross-company passkey request denied.")
     if offer.status != OfferStatus.SENT:
-        raise DjangoValidationError("OTP verification is only active for sent offers.")
-
+        raise DjangoValidationError("Passkey confirmation is only active for sent offers.")
     now = timezone.now()
     if offer.expires_at and now > offer.expires_at:
         offer.status = OfferStatus.EXPIRED
         offer.save(update_fields=["status", "updated_at"])
         raise DjangoValidationError("This offer has expired and can no longer be accepted.")
 
-    OfferOTPChallenge.objects.filter(
-        company=offer.company,
-        offer=offer,
-        consumed_at__isnull=True,
-    ).update(consumed_at=now)
-
-    otp_code = f"{secrets.randbelow(1_000_000):06d}"
-    challenge = OfferOTPChallenge.objects.create(
-        company=offer.company,
-        offer=offer,
-        candidate_user=candidate_user,
-        email=offer.candidate.email,
-        action_intended=action_intended,
-        otp_hash="",
-        expires_at=now + timedelta(seconds=OFFER_OTP_TTL_SECONDS),
-    )
-    challenge.otp_hash = hash_otp(otp_code, str(challenge.id))
-    challenge.save(update_fields=["otp_hash"])
-
-    dispatch_message(
-        company=offer.company,
-        channel="email",
-        recipient=offer.candidate.email,
-        subject=f"Offer Verification OTP — {offer.designation} ({offer.company.name})",
-        body=(
-            f"Your one-time verification code to {action_intended} your offer is {otp_code}. "
-            "It expires in 10 minutes."
-        ),
-        template_code="offer_acceptance_otp",
-        idempotency_key=f"offer-otp:{challenge.id}",
-        metadata={"otp": otp_code, "offer_id": str(offer.id), "action": action_intended},
-        is_sensitive_otp=True,
-    )
-    record_audit_event(
-        company=offer.company,
-        actor_user=candidate_user,
-        action="offer.otp_requested",
-        module="offers",
-        target_type="OfferLetter",
+    return begin_passkey_authentication(
+        user=candidate_user,
+        purpose=WebAuthnChallenge.Purpose.OFFER_ACCEPT,
         target_id=str(offer.id),
-        request=request,
     )
-    return challenge
 
 
 def suggest_next_best_candidates(
@@ -456,16 +412,17 @@ def suggest_next_best_candidates(
 
 
 @transaction.atomic
-def respond_to_offer_with_otp(
+def respond_to_offer_with_passkey(
     *,
     offer: OfferLetter,
     candidate_user: User,
     action: str,
-    otp_code: str,
+    challenge_id: str | None = None,
+    credential: dict | str | None = None,
     decline_reason: str = "",
     request=None,
 ) -> tuple[OfferLetter, list[dict]]:
-    """Verify hashed OTP and accept or decline an offer, capturing acceptance IP & time."""
+    """Accept offer via verified WebAuthn passkey (saving time, device & IP) or decline with reason."""  # noqa: E501
     if offer.company_id != candidate_user.company_id:
         raise DjangoValidationError("Cross-company offer response denied.")
     if offer.status != OfferStatus.SENT:
@@ -481,46 +438,39 @@ def respond_to_offer_with_otp(
         offer.save(update_fields=["status", "updated_at"])
         raise DjangoValidationError("This offer has expired and can no longer be accepted.")
 
-    challenge = (
-        OfferOTPChallenge.objects.select_for_update()
-        .filter(
-            company=offer.company,
-            offer=offer,
-            candidate_user=candidate_user,
-            consumed_at__isnull=True,
-        )
-        .order_by("-created_at")
-        .first()
-    )
-    if challenge is None or challenge.expires_at < now:
-        raise DjangoValidationError(
-            "No active OTP challenge found. Request a new verification OTP."
-        )
-    if challenge.attempt_count >= challenge.max_attempts:
-        raise DjangoValidationError("Maximum OTP attempts exceeded. Request a new code.")
-
-    if not verify_otp_hash(otp_code.strip(), str(challenge.id), challenge.otp_hash):
-        challenge.attempt_count += 1
-        challenge.save(update_fields=["attempt_count", "updated_at"])
-        raise DjangoValidationError("Invalid verification OTP code.")
-
-    challenge.consumed_at = now
-    challenge.save(update_fields=["consumed_at", "updated_at"])
-
     client_ip = _client_ip(request) or "127.0.0.1"
     suggestions: list[dict] = []
 
     if action == "accept":
+        if not challenge_id or not credential:
+            raise DjangoValidationError(
+                "Passkey confirmation is required to formally accept your offer."
+            )
+        _, pk = complete_passkey_authentication(
+            challenge_id=str(challenge_id),
+            credential=credential,
+            expected_purpose=WebAuthnChallenge.Purpose.OFFER_ACCEPT,
+            expected_target_id=str(offer.id),
+            expected_user=candidate_user,
+            request=request,
+        )
+        ua = (request.META.get("HTTP_USER_AGENT", "")[:120] if request else "").strip()
+        device_proof = f"{pk.device_label or 'Passkey'} | {ua}"[:255] if ua else (pk.device_label or "Passkey")  # noqa: E501
+
         offer.status = OfferStatus.ACCEPTED
         offer.responded_at = now
         offer.accepted_at = now
         offer.accepted_ip = client_ip
+        offer.accepted_device = device_proof
+        offer.accepted_passkey_id = pk.id
         offer.save(
             update_fields=[
                 "status",
                 "responded_at",
                 "accepted_at",
                 "accepted_ip",
+                "accepted_device",
+                "accepted_passkey_id",
                 "updated_at",
             ]
         )
@@ -528,7 +478,7 @@ def respond_to_offer_with_otp(
             application=offer.application,
             to_status=ApplicationStatus.OFFER_ACCEPTED,
             actor=candidate_user,
-            reason=f"Candidate accepted offer with email OTP from IP {client_ip}",
+            reason=f"Candidate accepted offer with passkey ({pk.device_label}) from IP {client_ip}",
             request=request,
         )
         for doc_type in ONBOARDING_DOC_ORDER:
@@ -554,7 +504,7 @@ def respond_to_offer_with_otp(
             company=offer.company,
             portal_scope=PortalType.STAFF,
             title=f"Offer Accepted: {offer.candidate.full_name}",
-            message=f"{offer.candidate.full_name} accepted {offer.designation} via email OTP.",
+            message=f"{offer.candidate.full_name} accepted {offer.designation} with passkey confirmation.",  # noqa: E501
         )
         record_audit_event(
             company=offer.company,
@@ -563,7 +513,12 @@ def respond_to_offer_with_otp(
             module="offers",
             target_type="OfferLetter",
             target_id=str(offer.id),
-            metadata={"accepted_ip": client_ip, "accepted_at": now.isoformat()},
+            metadata={
+                "accepted_ip": client_ip,
+                "accepted_at": now.isoformat(),
+                "accepted_device": device_proof,
+                "passkey_id": str(pk.id),
+            },
             request=request,
         )
     else:

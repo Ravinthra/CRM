@@ -1,4 +1,4 @@
-"""M7 Offer Templates, Offers, Hashed Acceptance OTPs & Onboarding Document models."""
+"""M7 Offer Templates, Offers, Passkey Acceptance & Onboarding Document models."""
 
 from __future__ import annotations
 
@@ -68,7 +68,7 @@ class OfferStatus(models.TextChoices):
 
 
 class OfferLetter(TenantScopedMixin):
-    """Tenant-scoped candidate offer letter with encrypted CTC breakup, PDF, and OTP audit."""
+    """Tenant-scoped candidate offer letter with encrypted CTC breakup, PDF, and passkey proof."""
 
     company = models.ForeignKey(
         "tenants.Company",
@@ -137,6 +137,8 @@ class OfferLetter(TenantScopedMixin):
     responded_at = models.DateTimeField(null=True, blank=True)
     accepted_at = models.DateTimeField(null=True, blank=True)
     accepted_ip = models.GenericIPAddressField(null=True, blank=True)
+    accepted_device = models.CharField(max_length=255, blank=True)
+    accepted_passkey_id = models.UUIDField(null=True, blank=True)
     decline_reason = models.TextField(blank=True)
 
     class Meta:
@@ -174,52 +176,6 @@ class OfferLetter(TenantScopedMixin):
             raise ValidationError("Annual INR CTC must be greater than zero.")
         if self.validity_days < 1 or self.validity_days > 60:
             raise ValidationError("Offer validity_days must be between 1 and 60 days.")
-
-
-class OfferOTPChallenge(TenantScopedMixin):
-    """Hashed, single-use, expiring email OTP challenge for Offer Accept / Decline."""
-
-    class IntendedAction(models.TextChoices):
-        ACCEPT = "accept", "Accept Offer"
-        DECLINE = "decline", "Decline Offer"
-
-    company = models.ForeignKey(
-        "tenants.Company",
-        on_delete=models.CASCADE,
-        related_name="offer_otp_challenges",
-    )
-    offer = models.ForeignKey(
-        OfferLetter,
-        on_delete=models.CASCADE,
-        related_name="otp_challenges",
-    )
-    candidate_user = models.ForeignKey(
-        settings.AUTH_USER_MODEL,
-        on_delete=models.CASCADE,
-        related_name="offer_otp_challenges",
-    )
-    email = models.EmailField()
-    action_intended = models.CharField(
-        max_length=16,
-        choices=IntendedAction.choices,
-        default=IntendedAction.ACCEPT,
-    )
-    otp_hash = models.CharField(max_length=128)
-    expires_at = models.DateTimeField()
-    consumed_at = models.DateTimeField(null=True, blank=True)
-    attempt_count = models.PositiveSmallIntegerField(default=0)
-    max_attempts = models.PositiveSmallIntegerField(default=5)
-
-    class Meta:
-        db_table = "offer_otp_challenges"
-        ordering = ["-created_at"]
-        indexes = [
-            models.Index(fields=["company", "offer", "consumed_at"], name="ootp_co_off_idx"),
-        ]
-
-    def clean(self) -> None:
-        if self.offer_id and self.offer.company_id != self.company_id:
-            raise ValidationError("OfferOTPChallenge.offer must belong to same company.")
 
 
 class OnboardingDocType(models.TextChoices):

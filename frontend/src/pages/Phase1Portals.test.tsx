@@ -18,11 +18,11 @@ describe("Phase 1 Portals and Settings", () => {
     expect(screen.getByText("Client Review Portal")).toBeInTheDocument();
     expect(screen.getByText("Candidate Portal")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Staff Sign In" })).toHaveAttribute("href", "/login");
-    expect(screen.getByRole("link", { name: "Client OTP Login" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Client Sign In" })).toHaveAttribute(
       "href",
       "/client/login"
     );
-    expect(screen.getByRole("link", { name: "Candidate OTP Login" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Candidate Sign In" })).toHaveAttribute(
       "href",
       "/candidate/login"
     );

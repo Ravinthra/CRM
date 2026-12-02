@@ -16,6 +16,7 @@ from apps.hiring.views import (
     HRApplicationsSummaryView,
     HRFinalDecisionView,
     HRInterviewListCreateView,
+    RecruiterClientUserProvisionView,
     StaffClientJobRequestsView,
     StaffConvertClientJobRequestView,
     StaffSharedCandidatesView,
@@ -54,6 +55,11 @@ urlpatterns = [
         "hiring/clients/",
         ClientOrganizationListCreateView.as_view(),
         name="hiring-clients",
+    ),
+    path(
+        "hiring/clients/<uuid:client_id>/users/",
+        RecruiterClientUserProvisionView.as_view(),
+        name="hiring-client-users",
     ),
     path(
         "hiring/job-requests/",

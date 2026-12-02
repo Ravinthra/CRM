@@ -58,23 +58,30 @@ def _login_staff(client, email: str, password: str) -> dict:
 
 
 def _login_candidate_otp(client, company_slug: str, email: str) -> dict:
-    TEST_OUTBOX.clear()
-    req = client.post(
-        "/api/v1/auth/candidate/otp/request/",
-        data=json.dumps({"company_slug": company_slug, "email": email}),
-        content_type="application/json",
-    )
-    assert req.status_code == 200, req.content
-    otp = next(
-        m["metadata"]["otp"] for m in reversed(TEST_OUTBOX) if m["to"] == email
-    )
-    ver = client.post(
-        "/api/v1/auth/candidate/otp/verify/",
+    pw = "SynthDemo@2026!"
+    reg = client.post(
+        "/api/v1/auth/candidate/register/",
         data=json.dumps(
             {
                 "company_slug": company_slug,
                 "email": email,
-                "otp": otp,
+                "full_name": email.split("@")[0].replace(".", " ").title(),
+                "phone": "+919000012345",
+                "password": pw,
+                "consent_accepted": True,
+            }
+        ),
+        content_type="application/json",
+    )
+    if reg.status_code == 201:
+        return reg.json()
+    ver = client.post(
+        "/api/v1/auth/candidate/login/",
+        data=json.dumps(
+            {
+                "company_slug": company_slug,
+                "email": email,
+                "password": pw,
                 "consent_accepted": True,
             }
         ),
@@ -85,19 +92,11 @@ def _login_candidate_otp(client, company_slug: str, email: str) -> dict:
 
 
 def _login_client_otp(client, company_slug: str, email: str) -> dict:
-    TEST_OUTBOX.clear()
-    req = client.post(
-        "/api/v1/auth/client/otp/request/",
-        data=json.dumps({"company_slug": company_slug, "email": email}),
-        content_type="application/json",
-    )
-    assert req.status_code == 200, req.content
-    otp = next(
-        m["metadata"]["otp"] for m in reversed(TEST_OUTBOX) if m["to"] == email
-    )
     ver = client.post(
-        "/api/v1/auth/client/otp/verify/",
-        data=json.dumps({"company_slug": company_slug, "email": email, "otp": otp}),
+        "/api/v1/auth/client/login/",
+        data=json.dumps(
+            {"company_slug": company_slug, "email": email, "password": "SynthDemo@2026!"}
+        ),
         content_type="application/json",
     )
     assert ver.status_code == 200, ver.content

@@ -1,4 +1,4 @@
-"""Tenant-scoped custom User model, hashed OTP challenges, and DPDP consent ledger."""
+"""Tenant-scoped custom User model, Passkeys (WebAuthn), TOTP, Setup Codes, and DPDP Consent."""
 
 from __future__ import annotations
 
@@ -121,6 +121,9 @@ class User(AbstractBaseUser, PermissionsMixin):
     )
     phone_encrypted = models.TextField(blank=True)
     phone_last4 = models.CharField(max_length=4, blank=True)
+    totp_secret_encrypted = models.TextField(blank=True)
+    totp_enabled = models.BooleanField(default=False)
+    totp_confirmed_at = models.DateTimeField(null=True, blank=True)
     is_active = models.BooleanField(default=True)
     is_staff = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -171,33 +174,115 @@ class User(AbstractBaseUser, PermissionsMixin):
         return f"{self.full_name} <{self.email}> [{self.portal_type}]"
 
 
-class EmailOTPChallenge(TimeStampedModel):
-    """Single-use, hashed, expiring email OTP challenge for Client & Candidate portals."""
-
-    class Scope(models.TextChoices):
-        CLIENT = "client", "Client Login"
-        CANDIDATE = "candidate", "Candidate Login"
-        OFFER = "offer", "Offer Acceptance"
+class PasskeyCredential(TimeStampedModel):
+    """WebAuthn passkey credentials per user (table `passkeys` per Brief Sec 7 M1)."""
 
     company = models.ForeignKey(
         "tenants.Company",
         on_delete=models.CASCADE,
-        related_name="otp_challenges",
+        related_name="passkeys",
+        null=True,
+        blank=True,
     )
-    email = models.EmailField(db_index=True)
-    portal_scope = models.CharField(max_length=20, choices=Scope.choices)
-    otp_hash = models.CharField(max_length=64)
+    user = models.ForeignKey(
+        User,
+        on_delete=models.CASCADE,
+        related_name="passkeys",
+    )
+    credential_id = models.TextField()
+    credential_id_hash = models.CharField(max_length=64, unique=True)
+    public_key = models.TextField()
+    sign_count = models.PositiveIntegerField(default=0)
+    transports_json = models.JSONField(default=list, blank=True)
+    device_label = models.CharField(max_length=160, blank=True)
+    aaguid = models.CharField(max_length=64, blank=True)
+    last_used_at = models.DateTimeField(null=True, blank=True)
+    is_active = models.BooleanField(default=True, db_index=True)
+
+    class Meta:
+        db_table = "passkeys"
+        ordering = ["-created_at"]
+        indexes = [
+            models.Index(fields=["user", "is_active"]),
+        ]
+
+    def clean(self) -> None:
+        if self.user_id and self.user.company_id != self.company_id:
+            raise ValidationError("Passkey company must match user company.")
+
+
+class SetupCodeChallenge(TimeStampedModel):
+    """Direct-handover 24-hour one-time setup codes for Staff & Client onboarding/recovery.
+
+    Never transmitted via email, SMS, or WhatsApp; shown directly to Admin/Recruiter.
+    """
+
+    company = models.ForeignKey(
+        "tenants.Company",
+        on_delete=models.CASCADE,
+        related_name="setup_codes",
+        null=True,
+        blank=True,
+    )
+    user = models.ForeignKey(
+        User,
+        on_delete=models.CASCADE,
+        related_name="setup_codes",
+    )
+    issued_by = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="issued_setup_codes",
+    )
+    portal_scope = models.CharField(max_length=20, choices=PortalType.choices)
+    code_hash = models.CharField(max_length=64)
     expires_at = models.DateTimeField(db_index=True)
     attempts = models.PositiveIntegerField(default=0)
     max_attempts = models.PositiveIntegerField(default=5)
     consumed_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
-        db_table = "email_otp_challenges"
+        db_table = "setup_codes"
         ordering = ["-created_at"]
         indexes = [
-            models.Index(fields=["company", "email", "portal_scope"]),
+            models.Index(fields=["user", "expires_at"]),
         ]
+
+
+class WebAuthnChallenge(TimeStampedModel):
+    """Short-lived single-use WebAuthn challenge for registration, login, and offer acceptance."""
+
+    class Purpose(models.TextChoices):
+        REGISTER = "register", "Passkey Registration"
+        LOGIN = "login", "Passkey Login"
+        OFFER_ACCEPT = "offer_accept", "Offer Acceptance"
+
+    company = models.ForeignKey(
+        "tenants.Company",
+        on_delete=models.CASCADE,
+        related_name="webauthn_challenges",
+        null=True,
+        blank=True,
+    )
+    user = models.ForeignKey(
+        User,
+        on_delete=models.CASCADE,
+        related_name="webauthn_challenges",
+        null=True,
+        blank=True,
+    )
+    purpose = models.CharField(max_length=32, choices=Purpose.choices)
+    portal_scope = models.CharField(max_length=20, blank=True)
+    target_id = models.CharField(max_length=64, blank=True)
+    challenge_b64 = models.CharField(max_length=255, db_index=True)
+    expires_at = models.DateTimeField(db_index=True)
+    consumed_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = "webauthn_challenges"
+        ordering = ["-created_at"]
 
 
 class ConsentRecord(TimeStampedModel):

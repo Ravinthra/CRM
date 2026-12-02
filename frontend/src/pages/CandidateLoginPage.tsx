@@ -6,159 +6,336 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { requestCandidateOtpApi } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 
 export function CandidateLoginPage() {
-  const { verifyCandidateOtp } = useAuth();
+  const {
+    registerCandidate,
+    loginCandidate,
+    loginWithPasskey,
+    loginWithTotp,
+    registerPasskeyForCurrentUser,
+  } = useAuth();
   const navigate = useNavigate();
 
+  const [mode, setMode] = useState<"login" | "register">("login");
   const [companySlug, setCompanySlug] = useState("acme-staffing-synth");
   const [email, setEmail] = useState("");
   const [fullName, setFullName] = useState("");
   const [phone, setPhone] = useState("");
-  const [otp, setOtp] = useState("");
-  const [consentAccepted, setConsentAccepted] = useState(false);
-  const [step, setStep] = useState<"request" | "verify">("request");
-  const [message, setMessage] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [password, setPassword] = useState("");
+  const [consentAccepted, setConsentAccepted] = useState(true);
 
-  const handleRequest = async (e: FormEvent) => {
+  const [mfaToken, setMfaToken] = useState<string | null>(null);
+  const [mfaMethods, setMfaMethods] = useState<string[]>([]);
+  const [totpCode, setTotpCode] = useState("");
+  const [registeredReady, setRegisteredReady] = useState(false);
+
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  const handlePasswordLogin = async (e: FormEvent) => {
     e.preventDefault();
-    setBusy(true);
     setError(null);
-    setMessage(null);
+    setBusy(true);
     try {
-      const res = await requestCandidateOtpApi({
+      const outcome = await loginCandidate({
         company_slug: companySlug.trim(),
         email: email.trim(),
-        full_name: fullName.trim() || undefined,
-        phone: phone.trim() || undefined,
+        password,
+        consent_accepted: consentAccepted,
       });
-      setMessage(res.detail);
-      setStep("verify");
-    } catch {
-      setError("Failed to request verification code.");
+      if (outcome.mfaRequired && outcome.mfaToken) {
+        setMfaToken(outcome.mfaToken);
+        setMfaMethods(outcome.mfaMethods || []);
+      } else {
+        navigate("/candidate", { replace: true });
+      }
+    } catch (err: unknown) {
+      const detail =
+        (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail ||
+        "Invalid candidate email or password.";
+      setError(typeof detail === "string" ? detail : "Candidate sign-in failed.");
     } finally {
       setBusy(false);
     }
   };
 
-  const handleVerify = async (e: FormEvent) => {
+  const handleRegister = async (e: FormEvent) => {
     e.preventDefault();
-    setBusy(true);
     setError(null);
+    if (!consentAccepted) {
+      setError("DPDP Act 2023 data processing consent is mandatory.");
+      return;
+    }
+    setBusy(true);
     try {
-      await verifyCandidateOtp({
+      await registerCandidate({
         company_slug: companySlug.trim(),
         email: email.trim(),
-        otp: otp.trim(),
-        consent_accepted: consentAccepted,
+        full_name: fullName.trim(),
+        phone: phone.trim(),
+        password,
+        consent_accepted: true,
       });
-      navigate("/candidate");
+      setRegisteredReady(true);
+      setNotice(
+        "Candidate account created with DPDP consent. Add a Passkey now for faster sign-in and offer acceptance."
+      );
     } catch (err: unknown) {
       const detail =
         (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail ||
-        "Invalid or expired OTP.";
-      setError(detail);
+        "Could not register candidate account.";
+      setError(typeof detail === "string" ? detail : "Registration failed.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handlePasskeyLogin = async () => {
+    setError(null);
+    if (!mfaToken && !email.trim()) {
+      setError("Enter your Candidate Email first to authenticate with your Passkey.");
+      return;
+    }
+    setBusy(true);
+    try {
+      await loginWithPasskey({
+        mfa_token: mfaToken || undefined,
+        email: mfaToken ? undefined : email.trim(),
+        company_slug: mfaToken ? undefined : companySlug.trim(),
+        portal_scope: "candidate",
+        consent_accepted: consentAccepted,
+      });
+      navigate("/candidate", { replace: true });
+    } catch (err: unknown) {
+      const detail =
+        (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail ||
+        (err instanceof Error ? err.message : "Passkey sign-in failed.");
+      setError(typeof detail === "string" ? detail : "Passkey sign-in failed.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleEnrollPasskeyAfterRegister = async () => {
+    setError(null);
+    setBusy(true);
+    try {
+      await registerPasskeyForCurrentUser("Candidate Primary Passkey");
+      navigate("/candidate", { replace: true });
+    } catch (err: unknown) {
+      const msg =
+        err instanceof Error
+          ? err.message
+          : "Passkey prompt declined. You can still enroll inside the portal.";
+      setError(msg);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleTotpVerify = async (e: FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setBusy(true);
+    try {
+      await loginWithTotp({
+        mfa_token: mfaToken || undefined,
+        portal_scope: "candidate",
+        code: totpCode.trim(),
+      });
+      navigate("/candidate", { replace: true });
+    } catch {
+      setError("Invalid 6-digit authenticator code.");
     } finally {
       setBusy(false);
     }
   };
 
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center bg-canvas px-4 py-8">
+    <div className="flex min-h-screen items-center justify-center bg-canvas px-4 py-10">
       <div className="w-full max-w-md space-y-4">
         <div className="flex items-center justify-between">
           <Link to="/" className="text-xs font-medium text-primary hover:underline">
             <i className="bi bi-arrow-left mr-1" aria-hidden="true" />
-            All Portals
+            Portal Directory
           </Link>
-          <Badge variant="primary">Candidate Portal · Email OTP</Badge>
+          <Badge variant="primary">Candidate Portal · Password &amp; Passkey</Badge>
         </div>
 
-        <Card>
+        <Card className="shadow-card">
           <CardHeader>
-            <CardTitle>Candidate Portal Login</CardTitle>
+            <CardTitle className="text-xl">Candidate Self-Service Portal</CardTitle>
             <CardDescription>
-              Isolated candidate access with DPDP Act 2023 personal data consent.
+              Register with email &amp; password, add your Passkey, and track interviews &amp; offers.
             </CardDescription>
+            {!registeredReady && (
+              <div className="flex gap-2 pt-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={mode === "login" ? "default" : "outline"}
+                  className="flex-1"
+                  onClick={() => {
+                    setMode("login");
+                    setError(null);
+                  }}
+                >
+                  Sign In
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={mode === "register" ? "default" : "outline"}
+                  className="flex-1"
+                  onClick={() => {
+                    setMode("register");
+                    setMfaToken(null);
+                    setError(null);
+                  }}
+                >
+                  Register Account
+                </Button>
+              </div>
+            )}
           </CardHeader>
           <CardContent className="space-y-4">
             {error && (
               <div
                 role="alert"
-                className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs text-danger"
+                className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-danger"
               >
                 {error}
               </div>
             )}
-            {message && (
-              <div className="rounded-md border border-primary-border bg-primary-pale px-3 py-2 text-xs text-primary-deep">
-                {message}
+            {notice && (
+              <div
+                role="status"
+                className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-700"
+              >
+                {notice}
               </div>
             )}
 
-            {step === "request" ? (
-              <form onSubmit={(e) => void handleRequest(e)} className="space-y-3.5">
-                <div className="space-y-1">
-                  <Label htmlFor="cand-company">Hiring Company Slug</Label>
+            {registeredReady ? (
+              <div className="space-y-3">
+                <Button
+                  type="button"
+                  className="w-full"
+                  disabled={busy}
+                  onClick={() => void handleEnrollPasskeyAfterRegister()}
+                >
+                  <i className="bi bi-fingerprint mr-1.5" aria-hidden="true" />
+                  {busy ? "Waiting for Browser Passkey..." : "Add Passkey Now (Recommended)"}
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="w-full"
+                  onClick={() => navigate("/candidate", { replace: true })}
+                >
+                  Skip for Now &amp; Open Candidate Portal
+                </Button>
+              </div>
+            ) : mfaToken ? (
+              <form onSubmit={(e) => void handleTotpVerify(e)} className="space-y-3.5">
+                <div className="rounded-md border border-primary-border bg-primary-pale/40 p-2.5 text-xs text-primary-deep">
+                  Complete verification ({mfaMethods.join(", ") || "passkey / totp"}).
+                </div>
+                {mfaMethods.includes("passkey") && (
+                  <Button
+                    type="button"
+                    className="w-full"
+                    disabled={busy}
+                    onClick={() => void handlePasskeyLogin()}
+                  >
+                    <i className="bi bi-fingerprint mr-1.5" aria-hidden="true" />
+                    Sign In with Passkey
+                  </Button>
+                )}
+                {mfaMethods.includes("totp") && (
+                  <>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="cand-totp">Authenticator 6-Digit Code</Label>
+                      <Input
+                        id="cand-totp"
+                        inputMode="numeric"
+                        maxLength={6}
+                        required
+                        value={totpCode}
+                        onChange={(e) => setTotpCode(e.target.value)}
+                      />
+                    </div>
+                    <Button type="submit" variant="outline" className="w-full" disabled={busy}>
+                      Verify Code
+                    </Button>
+                  </>
+                )}
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="w-full"
+                  onClick={() => setMfaToken(null)}
+                >
+                  Back
+                </Button>
+              </form>
+            ) : mode === "register" ? (
+              <form onSubmit={(e) => void handleRegister(e)} className="space-y-3.5">
+                <div className="space-y-1.5">
+                  <Label htmlFor="reg-slug">Company Career Slug</Label>
                   <Input
-                    id="cand-company"
+                    id="reg-slug"
                     required
                     value={companySlug}
                     onChange={(e) => setCompanySlug(e.target.value)}
                   />
                 </div>
-                <div className="space-y-1">
-                  <Label htmlFor="cand-email">Candidate Email</Label>
+                <div className="space-y-1.5">
+                  <Label htmlFor="reg-name">Full Name</Label>
                   <Input
-                    id="cand-email"
-                    type="email"
+                    id="reg-name"
                     required
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="candidate@acme.example.test"
-                  />
-                </div>
-                <div className="space-y-1">
-                  <Label htmlFor="cand-name">Full Name (for new candidates)</Label>
-                  <Input
-                    id="cand-name"
+                    placeholder="Ananya Candidate"
                     value={fullName}
                     onChange={(e) => setFullName(e.target.value)}
-                    placeholder="Priya Synth"
                   />
                 </div>
-                <div className="space-y-1">
-                  <Label htmlFor="cand-phone">Indian Mobile (+91)</Label>
+                <div className="space-y-1.5">
+                  <Label htmlFor="reg-email">Email</Label>
                   <Input
-                    id="cand-phone"
+                    id="reg-email"
+                    type="email"
+                    required
+                    placeholder="ananya@example.test"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="reg-phone">Indian Mobile (+91 Optional)</Label>
+                  <Input
+                    id="reg-phone"
+                    placeholder="+919876543210"
                     value={phone}
                     onChange={(e) => setPhone(e.target.value)}
-                    placeholder="+919000012345"
                   />
                 </div>
-                <Button type="submit" className="w-full" disabled={busy}>
-                  {busy ? "Sending Code..." : "Send 6-Digit OTP"}
-                </Button>
-              </form>
-            ) : (
-              <form onSubmit={(e) => void handleVerify(e)} className="space-y-4">
                 <div className="space-y-1.5">
-                  <Label htmlFor="cand-otp">6-Digit Email Verification Code</Label>
+                  <Label htmlFor="reg-password">Password (min 10 chars)</Label>
                   <Input
-                    id="cand-otp"
+                    id="reg-password"
+                    type="password"
                     required
-                    maxLength={6}
-                    pattern="\d{6}"
-                    value={otp}
-                    onChange={(e) => setOtp(e.target.value)}
-                    placeholder="123456"
+                    minLength={10}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
                   />
                 </div>
-                <label className="flex items-start gap-2 rounded-md border border-border bg-canvas p-3 text-xs text-ink-secondary">
+                <label className="flex items-start gap-2 rounded-lg border border-border bg-surface-muted p-3 text-xs text-ink-secondary">
                   <input
                     type="checkbox"
                     checked={consentAccepted}
@@ -166,23 +343,68 @@ export function CandidateLoginPage() {
                     className="mt-0.5 h-4 w-4 accent-primary"
                   />
                   <span>
-                    I consent to recruitment data processing by this company under the India DPDP
-                    Act 2023.
+                    <strong>DPDP Act 2023 Consent:</strong> I consent to recruitment processing
+                    under this company&apos;s privacy notice.
                   </span>
                 </label>
-                <div className="flex gap-2">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    className="flex-1"
-                    onClick={() => setStep("request")}
-                  >
-                    Back
-                  </Button>
-                  <Button type="submit" className="flex-1" disabled={busy}>
-                    {busy ? "Verifying..." : "Verify & Continue"}
-                  </Button>
+                <Button type="submit" className="w-full" disabled={busy}>
+                  {busy ? "Creating Account..." : "Register Candidate Account"}
+                </Button>
+              </form>
+            ) : (
+              <form onSubmit={(e) => void handlePasswordLogin(e)} className="space-y-3.5">
+                <div className="space-y-1.5">
+                  <Label htmlFor="cand-slug">Company Career Slug</Label>
+                  <Input
+                    id="cand-slug"
+                    required
+                    value={companySlug}
+                    onChange={(e) => setCompanySlug(e.target.value)}
+                  />
                 </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="cand-email">Candidate Email</Label>
+                  <Input
+                    id="cand-email"
+                    type="email"
+                    required
+                    placeholder="candidate@acme-staffing.example.test"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="cand-password">Password</Label>
+                  <Input
+                    id="cand-password"
+                    type="password"
+                    required
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                  />
+                </div>
+                <label className="flex items-start gap-2 rounded-lg border border-border bg-surface-muted p-2.5 text-xs text-ink-secondary">
+                  <input
+                    type="checkbox"
+                    checked={consentAccepted}
+                    onChange={(e) => setConsentAccepted(e.target.checked)}
+                    className="mt-0.5 h-4 w-4 accent-primary"
+                  />
+                  <span>DPDP Act 2023 processing consent confirmed.</span>
+                </label>
+                <Button type="submit" className="w-full" disabled={busy}>
+                  {busy ? "Signing In..." : "Sign In to Candidate Portal"}
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="w-full"
+                  disabled={busy}
+                  onClick={() => void handlePasskeyLogin()}
+                >
+                  <i className="bi bi-fingerprint mr-1.5" aria-hidden="true" />
+                  Continue with Passkey
+                </Button>
               </form>
             )}
           </CardContent>

@@ -15,7 +15,7 @@ from apps.accounts.models import PortalType, User
 from apps.accounts.tokens import issue_portal_tokens
 from apps.assessments.judge0 import validate_judge0_endpoint
 from apps.candidates.models import Candidate, TalentPoolEntry
-from apps.core.messaging import TEST_OUTBOX, dispatch_message
+from apps.core.messaging import TEST_OUTBOX, dispatch_message, redact_sensitive_payload
 from apps.jobs.models import Application, Job, JobStatus
 from apps.tenants.services import _client_ip, create_company_with_defaults
 
@@ -318,21 +318,55 @@ def test_adjacent_audit_fixes_messaging_redaction_ssrf_and_proxy_ip(
     mailbox_file = tmp_path / "mock_mailbox.json"
     settings.DEBUG = True
     monkeypatch.setenv("MOCK_MAILBOX_FILE", str(mailbox_file))
+
+    redacted = redact_sensitive_payload(
+        {"otp": "123456", "token": "secret-tok", "nested": {"password": "pw"}}
+    )
+    assert redacted["otp"] == "[REDACTED]"
+    assert redacted["token"] == "[REDACTED]"
+    assert redacted["nested"]["password"] == "[REDACTED]"
+
+    with pytest.raises(ValueError, match="Prohibited sensitive key"):
+        dispatch_message(
+            company=comp_a,
+            channel="email",
+            recipient="user@synth-crm.invalid",
+            subject="Portal Update",
+            body="Open portal link",
+            metadata={"otp": "123456"},
+        )
+    with pytest.raises(ValueError, match="Prohibited sensitive key"):
+        dispatch_message(
+            company=comp_a,
+            channel="email",
+            recipient="user@synth-crm.invalid",
+            subject="Setup",
+            body="Open portal link",
+            metadata={"nested": {"setup_code": "ABCD-1234"}},
+        )
+    with pytest.raises(ValueError, match="Prohibited OTP, setup code, or password"):
+        dispatch_message(
+            company=comp_a,
+            channel="email",
+            recipient="user@synth-crm.invalid",
+            subject="Login",
+            body="Your OTP is: 123456",
+        )
+
     dispatch_message(
         company=comp_a,
         channel="email",
         recipient="user@synth-crm.invalid",
         subject="Portal Update",
-        body="Check portal",
-        metadata={"otp": "123456", "token": "secret-tok", "nested": {"password": "pw"}},
+        body="Sign in at https://portal.example.invalid/candidate to review status.",
+        metadata={"token": "secret-tok", "nested": {"api_key": "k-123"}},
     )
     captured = TEST_OUTBOX[-1]["metadata"]
     assert captured["token"] == "[REDACTED]"
-    assert captured["nested"]["password"] == "[REDACTED]"
+    assert captured["nested"]["api_key"] == "[REDACTED]"
     disk_records = json.loads(mailbox_file.read_text(encoding="utf-8"))
-    assert disk_records[-1]["otp"] == "[REDACTED]"
     assert disk_records[-1]["token"] == "[REDACTED]"
-    assert disk_records[-1]["nested"]["password"] == "[REDACTED]"
+    assert disk_records[-1]["nested"]["api_key"] == "[REDACTED]"
 
     # Judge0 SSRF checks
     with pytest.raises(ValueError):

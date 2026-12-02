@@ -83,11 +83,11 @@ def record_audit_event(
 DEFAULT_TEMPLATES = [
     (
         "email",
-        "otp_login",
-        "Portal Login Verification Code",
+        "portal_link_update",
+        "Portal Update Notification Link",
         "en",
-        "Your CRM Portal Verification Code",
-        "Use your one-time verification code to sign in. It expires in 10 minutes.",
+        "{{company_name}} — Portal Update",
+        "You have a new recruitment update. Sign in to the portal to view details: {{portal_url}}",
     ),
     (
         "whatsapp",

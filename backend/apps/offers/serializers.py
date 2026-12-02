@@ -6,7 +6,6 @@ from rest_framework import serializers
 
 from apps.offers.models import (
     OfferLetter,
-    OfferOTPChallenge,
     OfferTemplate,
     OnboardingDocument,
     OnboardingRecord,
@@ -91,6 +90,8 @@ class OfferLetterStaffSerializer(serializers.ModelSerializer):
             "responded_at",
             "accepted_at",
             "accepted_ip",
+            "accepted_device",
+            "accepted_passkey_id",
             "decline_reason",
             "created_at",
         ]
@@ -132,6 +133,7 @@ class OfferLetterCandidateSerializer(serializers.ModelSerializer):
             "sent_at",
             "responded_at",
             "accepted_at",
+            "accepted_device",
             "decline_reason",
             "created_at",
         ]
@@ -205,16 +207,12 @@ class OfferApproveSerializer(serializers.Serializer):
     send_immediately = serializers.BooleanField(required=False, default=True)
 
 
-class OfferOTPRequestSerializer(serializers.Serializer):
-    action_intended = serializers.ChoiceField(
-        choices=OfferOTPChallenge.IntendedAction.choices,
-        default=OfferOTPChallenge.IntendedAction.ACCEPT,
-    )
-
-
 class OfferRespondSerializer(serializers.Serializer):
-    action = serializers.ChoiceField(choices=OfferOTPChallenge.IntendedAction.choices)
-    otp = serializers.CharField(max_length=12)
+    action = serializers.ChoiceField(
+        choices=[("accept", "Accept Offer"), ("decline", "Decline Offer")]
+    )
+    challenge_id = serializers.UUIDField(required=False, allow_null=True)
+    credential = serializers.JSONField(required=False, allow_null=True)
     decline_reason = serializers.CharField(required=False, allow_blank=True, default="")
 
 

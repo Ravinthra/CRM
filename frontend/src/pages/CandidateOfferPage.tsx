@@ -1,8 +1,10 @@
+import { startAuthentication } from "@simplewebauthn/browser";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 
 import { BlurFade } from "@/components/magicui/blur-fade";
 import { OfferLetterPreview } from "@/components/OfferLetterPreview";
+import { SecurityEnrollmentCard } from "@/components/SecurityEnrollmentCard";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -10,10 +12,10 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import {
+  beginCandidateOfferPasskeyApi,
   downloadCandidateOfferPdfApi,
   fetchCandidateOffersApi,
   fetchCandidateOnboardingApi,
-  requestCandidateOfferOtpApi,
   respondCandidateOfferApi,
   uploadCandidateOnboardingDocApi,
   type OfferLetterCandidateRecord,
@@ -29,12 +31,11 @@ function formatInr(amount: number): string {
 }
 
 export function CandidateOfferPage() {
-  const { logout } = useAuth();
+  const { user, logout } = useAuth();
   const navigate = useNavigate();
 
   const [offers, setOffers] = useState<OfferLetterCandidateRecord[]>([]);
   const [onboardingList, setOnboardingList] = useState<OnboardingRecordItem[]>([]);
-  const [otpByOffer, setOtpByOffer] = useState<Record<string, string>>({});
   const [declineReasonByOffer, setDeclineReasonByOffer] = useState<Record<string, string>>({});
   const [declineOpenByOffer, setDeclineOpenByOffer] = useState<Record<string, boolean>>({});
 
@@ -72,28 +73,39 @@ export function CandidateOfferPage() {
     void loadData();
   }, [loadData]);
 
-  const handleRequestOtp = async (offerId: string, action: "accept" | "decline") => {
+  const handleAcceptWithPasskey = async (offerId: string) => {
     setBusy(true);
     setError(null);
     setNotice(null);
     try {
-      const res = await requestCandidateOfferOtpApi(offerId, action);
-      setNotice(`${res.detail} Check your email inbox before submitting.`);
-    } catch {
-      setError("Could not send verification OTP (offer may already be expired or responded).");
+      const challenge = await beginCandidateOfferPasskeyApi(offerId);
+      const credential = await startAuthentication({ optionsJSON: challenge.options });
+      const res = await respondCandidateOfferApi(offerId, {
+        action: "accept",
+        challenge_id: challenge.challenge_id,
+        credential,
+      });
+      setNotice(
+        res.offer.status === "accepted"
+          ? "Offer accepted cleanly with Passkey! Your 7-document onboarding checklist is now active below."
+          : "Offer response saved."
+      );
+      await loadData();
+    } catch (err: unknown) {
+      const detail =
+        (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail ||
+        (err instanceof Error
+          ? err.message
+          : "Passkey offer confirmation failed. Register a passkey first if needed.");
+      setError(typeof detail === "string" ? detail : "Passkey offer confirmation failed.");
     } finally {
       setBusy(false);
     }
   };
 
-  const handleRespondOffer = async (offerId: string, action: "accept" | "decline") => {
-    const otp = (otpByOffer[offerId] || "").trim();
+  const handleDeclineOffer = async (offerId: string) => {
     const declineReason = (declineReasonByOffer[offerId] || "").trim();
-    if (!otp) {
-      setError("Enter the 6-digit email OTP first.");
-      return;
-    }
-    if (action === "decline" && !declineReason) {
+    if (!declineReason) {
       setError("Please provide a written reason when declining your offer.");
       return;
     }
@@ -101,19 +113,14 @@ export function CandidateOfferPage() {
     setError(null);
     setNotice(null);
     try {
-      const res = await respondCandidateOfferApi(offerId, {
-        action,
-        otp,
+      await respondCandidateOfferApi(offerId, {
+        action: "decline",
         decline_reason: declineReason,
       });
-      setNotice(
-        res.offer.status === "accepted"
-          ? "Offer accepted cleanly! Your 7-document onboarding checklist is now active below."
-          : "Offer declined and recorded."
-      );
+      setNotice("Offer declined and recorded.");
       await loadData();
     } catch {
-      setError("Invalid or expired OTP, or missing decline reason.");
+      setError("Could not decline offer (ensure a written reason is provided).");
     } finally {
       setBusy(false);
     }
@@ -172,7 +179,7 @@ export function CandidateOfferPage() {
             <div>
               <p className="text-sm font-semibold text-ink">My Offers &amp; Onboarding</p>
               <p className="text-xs text-ink-muted">
-                Review CTC breakup, verify via Email OTP, and upload onboarding documents.
+                Review CTC breakup, confirm offer acceptance via Passkey, and upload onboarding docs.
               </p>
             </div>
           </div>
@@ -205,12 +212,20 @@ export function CandidateOfferPage() {
           </div>
         )}
 
+        {((user?.passkey_count || 0) === 0 || offers.some((o) => o.status === "sent")) && (
+          <SecurityEnrollmentCard
+            compact
+            title="Passkey Verification for Offer Acceptance"
+            description="Enroll a device passkey (fingerprint, face, or PIN) once below before accepting an approved offer."
+          />
+        )}
+
         <BlurFade delay={0.03}>
           <Card>
             <CardHeader>
               <CardTitle>Formal Offers Received ({offers.length})</CardTitle>
               <CardDescription>
-                Accepting or declining requires a single-use email OTP and captures timestamp &amp; IP.
+                Accepting an offer requires Passkey verification and records timestamp, device &amp; IP.
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4 text-xs">
@@ -282,43 +297,33 @@ export function CandidateOfferPage() {
                       termsAndConditions={offer.terms_and_conditions}
                     />
 
+                    {offer.status === "accepted" && (
+                      <div className="rounded-lg border border-emerald-200 bg-emerald-50/70 p-2.5 text-[11px] text-emerald-800">
+                        Accepted with Passkey
+                        {offer.accepted_at
+                          ? ` on ${new Date(offer.accepted_at).toLocaleString()}`
+                          : ""}
+                        {offer.accepted_device ? ` · Device: ${offer.accepted_device}` : ""}
+                      </div>
+                    )}
+
                     {offer.status === "sent" && (
                       <div className="rounded-lg border border-primary-border bg-primary-pale/30 p-3 space-y-3">
                         <p className="font-semibold text-primary-deep">
-                          Respond to Offer via Email OTP (Valid {offer.validity_days} days
+                          Confirm Offer Response with Passkey (Valid {offer.validity_days} days
                           {offer.expires_at
                             ? `, expires ${new Date(offer.expires_at).toLocaleDateString()}`
                             : ""}
                           )
                         </p>
-                        <div className="flex flex-wrap items-end gap-2">
-                          <div>
-                            <Label htmlFor={`otp-${offer.id}`}>Email OTP Code</Label>
-                            <Input
-                              id={`otp-${offer.id}`}
-                              inputMode="numeric"
-                              className="h-9 w-40"
-                              placeholder="6-digit OTP"
-                              value={otpByOffer[offer.id] || ""}
-                              onChange={(e) =>
-                                setOtpByOffer((prev) => ({ ...prev, [offer.id]: e.target.value }))
-                              }
-                            />
-                          </div>
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            disabled={busy}
-                            onClick={() => void handleRequestOtp(offer.id, "accept")}
-                          >
-                            Request Email OTP
-                          </Button>
+                        <div className="flex flex-wrap items-center gap-2">
                           <Button
                             size="sm"
                             disabled={busy}
-                            onClick={() => void handleRespondOffer(offer.id, "accept")}
+                            onClick={() => void handleAcceptWithPasskey(offer.id)}
                           >
-                            Accept Offer with OTP
+                            <i className="bi bi-fingerprint mr-1.5" aria-hidden="true" />
+                            Accept Offer with Passkey
                           </Button>
                           <Button
                             size="sm"
@@ -357,9 +362,9 @@ export function CandidateOfferPage() {
                               variant="outline"
                               className="border-red-300 text-danger hover:bg-red-50 hover:text-danger"
                               disabled={busy}
-                              onClick={() => void handleRespondOffer(offer.id, "decline")}
+                              onClick={() => void handleDeclineOffer(offer.id)}
                             >
-                              Confirm Decline with OTP
+                              Confirm Decline Offer
                             </Button>
                           </div>
                         )}

@@ -1,11 +1,11 @@
-"""URL routing for M7 Offer Letters, OTP Acceptance & Onboarding."""
+"""URL routing for M7 Offer Letters, Passkey Acceptance & Onboarding."""
 
 from __future__ import annotations
 
 from django.urls import path
 
 from apps.offers.views import (
-    CandidateOfferOTPRequestView,
+    CandidateOfferPasskeyOptionsView,
     CandidateOfferPDFDownloadView,
     CandidateOfferRespondView,
     CandidateOffersListView,
@@ -79,9 +79,9 @@ urlpatterns = [
         name="candidate-offer-pdf",
     ),
     path(
-        "candidate/offers/<uuid:offer_id>/otp/request/",
-        CandidateOfferOTPRequestView.as_view(),
-        name="candidate-offer-otp-request",
+        "candidate/offers/<uuid:offer_id>/passkey/options/",
+        CandidateOfferPasskeyOptionsView.as_view(),
+        name="candidate-offer-passkey-options",
     ),
     path(
         "candidate/offers/<uuid:offer_id>/respond/",

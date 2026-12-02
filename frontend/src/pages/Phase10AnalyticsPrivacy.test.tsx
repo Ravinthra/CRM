@@ -36,8 +36,13 @@ function buildAuthStub(
     loading: false,
     hasPermission: (perm: string) => Boolean(permissions[perm]),
     loginStaff: vi.fn(),
-    verifyClientOtp: vi.fn(),
-    verifyCandidateOtp: vi.fn(),
+    loginClient: vi.fn(),
+    registerCandidate: vi.fn(),
+    loginCandidate: vi.fn(),
+    completeSetupCode: vi.fn(),
+    loginWithPasskey: vi.fn(),
+    loginWithTotp: vi.fn(),
+    registerPasskeyForCurrentUser: vi.fn(),
     logout: vi.fn().mockResolvedValue(undefined),
     refreshUser: vi.fn(),
   };
@@ -383,6 +388,7 @@ describe("Phase 10 Analytics, Exports & DPDP Privacy Governance", () => {
     vi.spyOn(api, "fetchCandidateAssessmentsApi").mockResolvedValue([]);
     vi.spyOn(api, "fetchCandidateOffersApi").mockResolvedValue([]);
     vi.spyOn(api, "fetchCandidateOnboardingApi").mockResolvedValue([]);
+    vi.spyOn(api, "fetchPasskeysApi").mockResolvedValue([]);
 
     const exportSpy = vi
       .spyOn(api, "downloadCandidateDpdpExportApi")

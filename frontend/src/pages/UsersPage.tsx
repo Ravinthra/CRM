@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 
+import { SetupHandoffCard } from "@/components/SetupHandoffCard";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -8,9 +9,14 @@ import { Label } from "@/components/ui/label";
 import {
   createUserApi,
   deactivateUserApi,
+  fetchHiringClientsApi,
   fetchRolesApi,
   fetchUsersApi,
+  issueUserSetupCodeApi,
+  provisionClientUserApi,
+  type ClientOrganizationRecord,
   type RoleRecord,
+  type SetupHandoffRecord,
   type TenantUserRecord,
 } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
@@ -18,33 +24,49 @@ import { useAuth } from "@/lib/auth";
 export function UsersPage() {
   const { user: currentUser, hasPermission } = useAuth();
   const canCreate = hasPermission("users_roles_settings.create");
+  const canUpdate = hasPermission("users_roles_settings.update");
   const canDelete = hasPermission("users_roles_settings.delete");
 
   const [users, setUsers] = useState<TenantUserRecord[]>([]);
   const [roles, setRoles] = useState<RoleRecord[]>([]);
+  const [clientOrgs, setClientOrgs] = useState<ClientOrganizationRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
+  const [activeHandoff, setActiveHandoff] = useState<{
+    email: string;
+    handoff: SetupHandoffRecord;
+  } | null>(null);
 
   const [showForm, setShowForm] = useState(false);
   const [email, setEmail] = useState("");
   const [fullName, setFullName] = useState("");
   const [portalType, setPortalType] = useState<"staff" | "client" | "candidate">("staff");
   const [password, setPassword] = useState("");
+  const [issueSetupCode, setIssueSetupCode] = useState(true);
   const [phone, setPhone] = useState("");
   const [department, setDepartment] = useState("");
   const [selectedRoleId, setSelectedRoleId] = useState("");
+  const [selectedClientOrgId, setSelectedClientOrgId] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
   const loadAll = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const [usersData, rolesData] = await Promise.all([fetchUsersApi(), fetchRolesApi()]);
+      const [usersData, rolesData, clientsData] = await Promise.all([
+        fetchUsersApi(),
+        fetchRolesApi(),
+        fetchHiringClientsApi().catch(() => [] as ClientOrganizationRecord[]),
+      ]);
       setUsers(usersData);
       setRoles(rolesData);
+      setClientOrgs(clientsData);
       if (rolesData.length > 0) {
         setSelectedRoleId((prev) => prev || rolesData[0].id);
+      }
+      if (clientsData.length > 0) {
+        setSelectedClientOrgId((prev) => prev || clientsData[0].id);
       }
     } catch {
       setError("Unable to load company users.");
@@ -63,17 +85,34 @@ export function UsersPage() {
     setError(null);
     setSuccessMsg(null);
     try {
-      const created = await createUserApi({
-        email: email.trim(),
-        full_name: fullName.trim(),
-        portal_type: portalType,
-        password: portalType === "staff" ? password : "",
-        phone: phone.trim(),
-        department: department.trim(),
-        role_ids: selectedRoleId ? [selectedRoleId] : [],
-      });
-      setUsers((prev) => [created, ...prev]);
-      setSuccessMsg(`Created ${created.full_name} (${created.portal_type}) cleanly.`);
+      if (portalType === "client" && selectedClientOrgId && !password.trim()) {
+        const res = await provisionClientUserApi(selectedClientOrgId, {
+          email: email.trim(),
+          full_name: fullName.trim(),
+          title: department.trim(),
+        });
+        setActiveHandoff({ email: res.email, handoff: res.setup_handoff });
+        setSuccessMsg(
+          `Provisioned Client Portal login for ${res.full_name} with a 24h direct setup code.`
+        );
+        await loadAll();
+      } else {
+        const created = await createUserApi({
+          email: email.trim(),
+          full_name: fullName.trim(),
+          portal_type: portalType,
+          password: password.trim() || undefined,
+          issue_setup_code: portalType !== "candidate" && (issueSetupCode || !password.trim()),
+          phone: phone.trim(),
+          department: department.trim(),
+          role_ids: selectedRoleId ? [selectedRoleId] : [],
+        });
+        setUsers((prev) => [created, ...prev]);
+        if (created.setup_handoff) {
+          setActiveHandoff({ email: created.email, handoff: created.setup_handoff });
+        }
+        setSuccessMsg(`Created ${created.full_name} (${created.portal_type}) cleanly.`);
+      }
       setEmail("");
       setFullName("");
       setPassword("");
@@ -86,6 +125,18 @@ export function UsersPage() {
       setError(typeof detail === "string" ? detail : JSON.stringify(detail));
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const handleIssueSetupCode = async (userRecord: TenantUserRecord) => {
+    setError(null);
+    setSuccessMsg(null);
+    try {
+      const res = await issueUserSetupCodeApi(userRecord.id);
+      setActiveHandoff({ email: res.email, handoff: res.setup_handoff });
+      setSuccessMsg(`Issued fresh 24h setup code for ${userRecord.full_name}. Hand over directly.`);
+    } catch {
+      setError("Could not issue a 24-hour setup code for this account.");
     }
   };
 
@@ -127,6 +178,14 @@ export function UsersPage() {
         <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-700">
           {successMsg}
         </div>
+      )}
+
+      {activeHandoff && (
+        <SetupHandoffCard
+          handoff={activeHandoff.handoff}
+          recipientEmail={activeHandoff.email}
+          onClose={() => setActiveHandoff(null)}
+        />
       )}
 
       {showForm && canCreate && (
@@ -171,10 +230,28 @@ export function UsersPage() {
                   className="h-9 w-full rounded-md border border-border bg-surface px-3 text-sm text-ink"
                 >
                   <option value="staff">Staff CRM</option>
-                  <option value="client">Client Portal (OTP)</option>
-                  <option value="candidate">Candidate Portal (OTP)</option>
+                  <option value="client">Client Portal (Setup Code &amp; Passkey)</option>
+                  <option value="candidate">Candidate Portal (Password &amp; Passkey)</option>
                 </select>
               </div>
+              {portalType === "client" && clientOrgs.length > 0 && (
+                <div className="space-y-1">
+                  <Label htmlFor="user-client-org">Agency Client Organization</Label>
+                  <select
+                    id="user-client-org"
+                    value={selectedClientOrgId}
+                    onChange={(e) => setSelectedClientOrgId(e.target.value)}
+                    className="h-9 w-full rounded-md border border-border bg-surface px-3 text-sm text-ink"
+                  >
+                    <option value="">Tenant Client Only</option>
+                    {clientOrgs.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
               <div className="space-y-1">
                 <Label htmlFor="user-role">Assigned Role</Label>
                 <select
@@ -208,18 +285,31 @@ export function UsersPage() {
                   placeholder="Engineering Hiring"
                 />
               </div>
-              {portalType === "staff" && (
-                <div className="space-y-1 sm:col-span-2">
-                  <Label htmlFor="user-password">Initial Staff Password (min 10 chars)</Label>
-                  <Input
-                    id="user-password"
-                    type="password"
-                    required
-                    minLength={10}
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                  />
-                </div>
+              {portalType !== "candidate" && (
+                <>
+                  <div className="space-y-1">
+                    <Label htmlFor="user-password">
+                      Initial Password (Optional if issuing 24h Setup Code, min 10 chars)
+                    </Label>
+                    <Input
+                      id="user-password"
+                      type="password"
+                      minLength={10}
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      placeholder="Leave blank to issue 24h setup code & QR"
+                    />
+                  </div>
+                  <label className="flex items-center gap-2 pt-6 text-xs text-ink-secondary">
+                    <input
+                      type="checkbox"
+                      checked={issueSetupCode || !password.trim()}
+                      onChange={(e) => setIssueSetupCode(e.target.checked)}
+                      className="h-4 w-4 accent-primary"
+                    />
+                    <span>Generate direct 24-hour Setup Code &amp; QR (never emailed)</span>
+                  </label>
+                </>
               )}
               <div className="sm:col-span-2">
                 <Button type="submit" disabled={submitting}>
@@ -306,15 +396,28 @@ export function UsersPage() {
                           </Badge>
                         </td>
                         <td className="px-3 py-2.5 text-right">
-                          {canDelete && u.is_active && u.id !== currentUser?.id && (
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              onClick={() => void handleDeactivate(u.id)}
-                            >
-                              Deactivate
-                            </Button>
-                          )}
+                          <div className="inline-flex flex-wrap justify-end gap-1.5">
+                            {(canCreate || canUpdate) &&
+                              u.is_active &&
+                              u.portal_type !== "candidate" && (
+                                <Button
+                                  variant="outline"
+                                  size="sm"
+                                  onClick={() => void handleIssueSetupCode(u)}
+                                >
+                                  Issue 24h Setup Code
+                                </Button>
+                              )}
+                            {canDelete && u.is_active && u.id !== currentUser?.id && (
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={() => void handleDeactivate(u.id)}
+                              >
+                                Deactivate
+                              </Button>
+                            )}
+                          </div>
                         </td>
                       </tr>
                     ))}

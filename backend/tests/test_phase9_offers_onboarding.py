@@ -1,4 +1,4 @@
-"""Phase 9 M7 Offers, WeasyPrint/Fallback PDF, Email OTP Acceptance & 7-Doc Onboarding tests."""
+"""Phase 9 M7 Offers, WeasyPrint/Fallback PDF, Passkey Acceptance & 7-Doc Onboarding tests."""
 
 from __future__ import annotations
 
@@ -18,7 +18,6 @@ from apps.jobs.services import submit_application
 from apps.offers.models import (
     ONBOARDING_DOC_ORDER,
     OfferLetter,
-    OfferOTPChallenge,
     OfferStatus,
     OnboardingDocStatus,
     OnboardingDocument,
@@ -28,7 +27,8 @@ from apps.offers.tasks import (
     process_offer_reminders_and_expiry_task,
     send_offer_notification_task,
 )
-from apps.tenants.models import AuditLog, Company, Notification
+from apps.tenants.models import AuditLog, Company
+from tests.webauthn_test_helpers import SoftwareWebAuthnAuthenticator
 
 
 def _auth_headers(token: str) -> dict[str, str]:
@@ -46,23 +46,30 @@ def _login_staff(client, email: str, password: str) -> dict:
 
 
 def _login_candidate_otp(client, company_slug: str, email: str) -> dict:
-    TEST_OUTBOX.clear()
-    req = client.post(
-        "/api/v1/auth/candidate/otp/request/",
-        data=json.dumps({"company_slug": company_slug, "email": email}),
-        content_type="application/json",
-    )
-    assert req.status_code == 200, req.content
-    otp = next(
-        m["metadata"]["otp"] for m in reversed(TEST_OUTBOX) if m["to"] == email
-    )
-    ver = client.post(
-        "/api/v1/auth/candidate/otp/verify/",
+    pw = "SynthDemo@2026!"
+    reg = client.post(
+        "/api/v1/auth/candidate/register/",
         data=json.dumps(
             {
                 "company_slug": company_slug,
                 "email": email,
-                "otp": otp,
+                "full_name": email.split("@")[0].replace(".", " ").title(),
+                "phone": "+919000012345",
+                "password": pw,
+                "consent_accepted": True,
+            }
+        ),
+        content_type="application/json",
+    )
+    if reg.status_code == 201:
+        return reg.json()
+    ver = client.post(
+        "/api/v1/auth/candidate/login/",
+        data=json.dumps(
+            {
+                "company_slug": company_slug,
+                "email": email,
+                "password": pw,
                 "consent_accepted": True,
             }
         ),
@@ -73,23 +80,45 @@ def _login_candidate_otp(client, company_slug: str, email: str) -> dict:
 
 
 def _login_client_otp(client, company_slug: str, email: str) -> dict:
-    TEST_OUTBOX.clear()
-    req = client.post(
-        "/api/v1/auth/client/otp/request/",
-        data=json.dumps({"company_slug": company_slug, "email": email}),
-        content_type="application/json",
-    )
-    assert req.status_code == 200, req.content
-    otp = next(
-        m["metadata"]["otp"] for m in reversed(TEST_OUTBOX) if m["to"] == email
-    )
     ver = client.post(
-        "/api/v1/auth/client/otp/verify/",
-        data=json.dumps({"company_slug": company_slug, "email": email, "otp": otp}),
+        "/api/v1/auth/client/login/",
+        data=json.dumps(
+            {"company_slug": company_slug, "email": email, "password": "SynthDemo@2026!"}
+        ),
         content_type="application/json",
     )
     assert ver.status_code == 200, ver.content
     return ver.json()
+
+
+def _register_and_sign_offer_passkey(
+    client,
+    headers_cand: dict,
+    offer_id: str,
+    device_label: str = "MacBook Touch ID",
+) -> tuple[str, dict]:
+    auth_dev = SoftwareWebAuthnAuthenticator()
+    reg_opts = client.post("/api/v1/auth/passkey/register/options/", **headers_cand)
+    assert reg_opts.status_code == 200, reg_opts.content
+    reg_cred = auth_dev.create_registration_credential(reg_opts.json()["options"])
+    reg_ver = client.post(
+        "/api/v1/auth/passkey/register/verify/",
+        data=json.dumps(
+            {
+                "challenge_id": reg_opts.json()["challenge_id"],
+                "credential": reg_cred,
+                "device_label": device_label,
+            }
+        ),
+        content_type="application/json",
+        **headers_cand,
+    )
+    assert reg_ver.status_code == 201, reg_ver.content
+
+    chal = client.post(f"/api/v1/candidate/offers/{offer_id}/passkey/options/", **headers_cand)
+    assert chal.status_code == 200, chal.content
+    assertion = auth_dev.create_assertion_credential(chal.json()["options"])
+    return chal.json()["challenge_id"], assertion
 
 
 @pytest.fixture
@@ -398,16 +427,14 @@ def test_offer_day5_reminder_and_day7_expiry_celery(client, phase9_tenants) -> N
     offer.refresh_from_db()
     assert offer.status == OfferStatus.EXPIRED
 
-    # Expired offer cannot issue OTP for acceptance
+    # Expired offer cannot issue passkey challenge for acceptance
     cand_auth = _login_candidate_otp(client, company_a.slug, "offer.expiry@example.test")
     h_cand = _auth_headers(cand_auth["access"])
-    otp_req = client.post(
-        f"/api/v1/candidate/offers/{offer_id}/otp/request/",
-        data=json.dumps({"action_intended": "accept"}),
-        content_type="application/json",
+    pk_req = client.post(
+        f"/api/v1/candidate/offers/{offer_id}/passkey/options/",
         **h_cand,
     )
-    assert otp_req.status_code == 400
+    assert pk_req.status_code == 400
 
 
 @pytest.mark.django_db
@@ -470,43 +497,40 @@ def test_candidate_otp_acceptance_ip_audit_and_7_doc_onboarding(
     assert c_pdf.status_code == 200
     assert c_pdf.content.startswith(b"%PDF-")
 
-    # Request single-use email OTP for acceptance
-    TEST_OUTBOX.clear()
-    otp_req = client.post(
-        f"/api/v1/candidate/offers/{offer_id}/otp/request/",
-        data=json.dumps({"action_intended": "accept"}),
-        content_type="application/json",
-        **h_cand,
+    # Legacy OTP endpoint removed (404); outbound emails contain links only, zero OTPs
+    assert (
+        client.post(f"/api/v1/candidate/offers/{offer_id}/otp/request/", **h_cand).status_code
+        == 404
     )
-    assert otp_req.status_code == 200
-    otp_code = next(
-        m["metadata"]["otp"] for m in reversed(TEST_OUTBOX) if m["to"] == cand_email
-    )
-    challenge = OfferOTPChallenge.objects.get(offer_id=offer_id)
-    assert otp_code not in challenge.otp_hash
-    # Plaintext OTP must never appear in AuditLog or Notification logs
-    for notif in Notification.objects.filter(company=company_a):
-        assert otp_code not in (notif.title or "")
-        assert otp_code not in (notif.message or "")
-    for a_log in AuditLog.objects.filter(company=company_a, target_id=offer_id):
-        assert otp_code not in (a_log.reason or "")
-        assert otp_code not in json.dumps(a_log.metadata_json or {})
+    for out_msg in TEST_OUTBOX:
+        assert "otp" not in (out_msg.get("body") or "").lower()
+        assert "otp" not in (out_msg.get("metadata") or {})
 
-    # Invalid OTP fails 400
+    # Accepting without passkey assertion fails 400
     bad_accept = client.post(
         f"/api/v1/candidate/offers/{offer_id}/respond/",
-        data=json.dumps({"action": "accept", "otp": "000000"}),
+        data=json.dumps({"action": "accept"}),
         content_type="application/json",
         **h_cand,
     )
     assert bad_accept.status_code == 400
 
-    # Valid OTP accepts offer + captures IP + timestamp + provisions 7 docs
+    # Register passkey and confirm offer acceptance -> captures IP, device, timestamp + 7 docs
+    chal_id, assertion = _register_and_sign_offer_passkey(
+        client, h_cand, offer_id, device_label="Candidate Pixel Fingerprint"
+    )
     accept_resp = client.post(
         f"/api/v1/candidate/offers/{offer_id}/respond/",
-        data=json.dumps({"action": "accept", "otp": otp_code}),
+        data=json.dumps(
+            {
+                "action": "accept",
+                "challenge_id": chal_id,
+                "credential": assertion,
+            }
+        ),
         content_type="application/json",
         HTTP_X_FORWARDED_FOR="203.0.113.42",
+        HTTP_USER_AGENT="Mozilla/5.0 Phase9PasskeyTest",
         **h_cand,
     )
     assert accept_resp.status_code == 200, accept_resp.content
@@ -515,14 +539,22 @@ def test_candidate_otp_acceptance_ip_audit_and_7_doc_onboarding(
     offer = OfferLetter.objects.get(id=offer_id)
     assert offer.accepted_ip == "203.0.113.42"
     assert offer.accepted_at is not None
+    assert "Candidate Pixel Fingerprint" in offer.accepted_device
+    assert offer.accepted_passkey_id is not None
 
     app.refresh_from_db()
     assert app.status == ApplicationStatus.OFFER_ACCEPTED
 
-    # OTP replay must fail
+    # Passkey challenge replay must fail
     replay = client.post(
         f"/api/v1/candidate/offers/{offer_id}/respond/",
-        data=json.dumps({"action": "accept", "otp": otp_code}),
+        data=json.dumps(
+            {
+                "action": "accept",
+                "challenge_id": chal_id,
+                "credential": assertion,
+            }
+        ),
         content_type="application/json",
         **h_cand,
     )
@@ -778,24 +810,12 @@ def test_decline_not_joined_next_candidate_client_portal_and_tenant_isolation(
 
     c1_auth = _login_candidate_otp(client, company_a.slug, "decline.cand1@example.test")
     h_c1 = _auth_headers(c1_auth["access"])
-    TEST_OUTBOX.clear()
-    client.post(
-        f"/api/v1/candidate/offers/{off1_id}/otp/request/",
-        data=json.dumps({"action_intended": "decline"}),
-        content_type="application/json",
-        **h_c1,
-    )
-    otp1 = next(
-        m["metadata"]["otp"]
-        for m in reversed(TEST_OUTBOX)
-        if m["to"] == "decline.cand1@example.test"
-    )
 
     # Missing decline reason fails 400
     assert (
         client.post(
             f"/api/v1/candidate/offers/{off1_id}/respond/",
-            data=json.dumps({"action": "decline", "otp": otp1, "decline_reason": ""}),
+            data=json.dumps({"action": "decline", "decline_reason": ""}),
             content_type="application/json",
             **h_c1,
         ).status_code
@@ -806,7 +826,6 @@ def test_decline_not_joined_next_candidate_client_portal_and_tenant_isolation(
         data=json.dumps(
             {
                 "action": "decline",
-                "otp": otp1,
                 "decline_reason": "Accepted competing remote leadership offer.",
             }
         ),
@@ -848,24 +867,16 @@ def test_decline_not_joined_next_candidate_client_portal_and_tenant_isolation(
     )
     c2_auth = _login_candidate_otp(client, company_a.slug, "notjoined.cand2@example.test")
     h_c2 = _auth_headers(c2_auth["access"])
-    TEST_OUTBOX.clear()
-    client.post(
-        f"/api/v1/candidate/offers/{off2_id}/otp/request/",
-        data=json.dumps({"action_intended": "accept"}),
-        content_type="application/json",
-        **h_c2,
+    chal2_id, assert2 = _register_and_sign_offer_passkey(
+        client, h_c2, off2_id, device_label="Candidate2 Laptop"
     )
-    otp2 = next(
-        m["metadata"]["otp"]
-        for m in reversed(TEST_OUTBOX)
-        if m["to"] == "notjoined.cand2@example.test"
-    )
-    client.post(
+    acc2 = client.post(
         f"/api/v1/candidate/offers/{off2_id}/respond/",
-        data=json.dumps({"action": "accept", "otp": otp2}),
+        data=json.dumps({"action": "accept", "challenge_id": chal2_id, "credential": assert2}),
         content_type="application/json",
         **h_c2,
     )
+    assert acc2.status_code == 200, acc2.content
 
     rec2 = OnboardingRecord.objects.get(offer_id=off2_id)
     not_joined = client.post(
