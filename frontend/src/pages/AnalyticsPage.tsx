@@ -579,16 +579,16 @@ export function AnalyticsPage() {
                     <ResponsiveContainer width="100%" height={256}>
                       <BarChart
                         data={dashboard.funnel}
-                        margin={{ top: 8, right: 12, left: -12, bottom: 20 }}
+                        margin={{ top: 8, right: 12, left: -12, bottom: 32 }}
                       >
                         <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
                         <XAxis
                           dataKey="label"
-                          tick={{ fontSize: 11, fill: "#475569" }}
+                          tick={{ fontSize: 10, fill: "#475569" }}
                           interval={0}
-                          angle={-20}
+                          angle={-25}
                           textAnchor="end"
-                          height={52}
+                          height={64}
                         />
                         <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: "#475569" }} />
                         <Tooltip />

@@ -113,7 +113,7 @@ export function CandidatePortalPage() {
         confirm: deleteConfirm,
         reason: deleteReason.trim(),
       });
-      await logout();
+      await logout({ skipRemote: true });
       navigate("/candidate/login");
     } catch {
       setError("Unable to process data deletion request.");

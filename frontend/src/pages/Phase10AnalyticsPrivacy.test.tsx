@@ -354,7 +354,7 @@ describe("Phase 10 Analytics, Exports & DPDP Privacy Governance", () => {
       </MemoryRouter>
     );
 
-    expect(await screen.findByText(/90 Days/i)).toBeInTheDocument();
+    expect(await screen.findByText("90 Days")).toBeInTheDocument();
     expect(screen.getByText(/8f3c1234567890abcdef/i)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: /Run Retention Media Purge/i }));

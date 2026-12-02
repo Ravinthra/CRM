@@ -71,25 +71,29 @@ export function ClientPortalPage() {
   const loadData = useCallback(async () => {
     const epoch = ++epochRef.current;
     try {
-      const [sumData, jobsData, reqData, sharesData, offersData, analyticsData] =
-        await Promise.all([
-          fetchClientPortalSummaryApi(),
-          fetchClientPortalJobsApi(),
-          fetchClientPortalJobRequestsApi(),
-          fetchClientSharedCandidatesApi(),
-          fetchClientOffersApi().catch(() => [] as OfferClientSummaryRecord[]),
-          fetchClientAnalyticsApi().catch(() => null),
-        ]);
+      const [sumData, jobsData, reqData, sharesData, offersData] = await Promise.all([
+        fetchClientPortalSummaryApi(),
+        fetchClientPortalJobsApi(),
+        fetchClientPortalJobRequestsApi(),
+        fetchClientSharedCandidatesApi(),
+        fetchClientOffersApi().catch(() => [] as OfferClientSummaryRecord[]),
+      ]);
       if (epoch !== epochRef.current) return;
       setSummary(sumData);
       setAgencyJobs(jobsData);
       setJobRequests(reqData);
       setSharedCandidates(sharesData);
       setClientOffers(offersData);
-      setClientAnalytics(analyticsData);
       if (sharesData.length > 0) {
         setSelectedShareId((prev) => prev || sharesData[0].id);
       }
+      void fetchClientAnalyticsApi()
+        .then((analyticsData) => {
+          if (epoch === epochRef.current) {
+            setClientAnalytics(analyticsData);
+          }
+        })
+        .catch(() => {});
     } catch {
       if (epoch !== epochRef.current) return;
       setError("Unable to load Client Portal workspace.");
