@@ -893,10 +893,12 @@ class CandidatePortalApplicationsView(APIView):
         responses={200: ApplicationSerializer(many=True)},
     )
     def get(self, request):
+        from apps.candidates.models import Candidate
+
         apps = (
             Application.objects.filter(
+                Candidate.owner_q(request.user),
                 company_id=request.user.company_id,
-                candidate__email=request.user.email,
             )
             .select_related("job", "candidate", "source")
             .prefetch_related("status_history__changed_by")

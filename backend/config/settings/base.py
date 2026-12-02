@@ -242,14 +242,10 @@ X_FRAME_OPTIONS = "DENY"
 REFERRER_POLICY = "strict-origin-when-cross-origin"
 
 # WhatsApp Business Cloud API Webhook Settings (Phase 4)
-WHATSAPP_APP_SECRET = os.getenv(
-    "WHATSAPP_APP_SECRET",
-    "dev-only-whatsapp-webhook-secret-change-me",
-)
-WHATSAPP_VERIFY_TOKEN = os.getenv(
-    "WHATSAPP_VERIFY_TOKEN",
-    "dev-only-whatsapp-verify-token",
-)
+# Must fail closed when unset/empty/placeholder; never ship a hardcoded fallback secret.
+WHATSAPP_APP_SECRET = os.getenv("WHATSAPP_APP_SECRET", "")
+WHATSAPP_VERIFY_TOKEN = os.getenv("WHATSAPP_VERIFY_TOKEN", "")
+TRUSTED_PROXY_IPS = env_list("TRUSTED_PROXY_IPS", [])
 
 # Retention & Privacy Defaults
 DEFAULT_RECORDING_RETENTION_DAYS = int(os.getenv("DEFAULT_RECORDING_RETENTION_DAYS", "90"))

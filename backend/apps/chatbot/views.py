@@ -232,8 +232,14 @@ class WhatsAppWebhookView(APIView):
         mode = request.query_params.get("hub.mode", "")
         token = request.query_params.get("hub.verify_token", "")
         challenge = request.query_params.get("hub.challenge", "")
-        expected = getattr(settings, "WHATSAPP_VERIFY_TOKEN", "")
-        if mode == "subscribe" and expected and hmac.compare_digest(token, expected):
+        expected = (getattr(settings, "WHATSAPP_VERIFY_TOKEN", "") or "").strip()
+        placeholder_markers = ("dev-only", "change-me", "replace-with-", "placeholder")
+        if (
+            mode == "subscribe"
+            and expected
+            and not any(m in expected.lower() for m in placeholder_markers)
+            and hmac.compare_digest(token, expected)
+        ):
             return HttpResponse(challenge, content_type="text/plain")
         return Response(
             {"detail": "Webhook verification failed."},
@@ -321,11 +327,17 @@ class StaffChatbotReplyView(APIView):
                 session.state = ChatbotState.COMPLETED
             session.save(update_fields=["handoff_resolved", "state", "updated_at"])
 
-        recipient = (
-            (session.collected_data_json or {}).get("phone")
-            if session.channel == ChatbotChannel.WHATSAPP
-            else (session.collected_data_json or {}).get("email")
-        )
+        data = session.collected_data_json or {}
+        if session.channel == ChatbotChannel.WHATSAPP:
+            recipient = data.get("phone")
+        elif session.candidate_id:
+            recipient = session.candidate.email
+        elif data.get("email_encrypted"):
+            from apps.core.crypto import decrypt_pii
+
+            recipient = decrypt_pii(data["email_encrypted"])
+        else:
+            recipient = data.get("email")
         if recipient:
             dispatch_message(
                 company=session.company,

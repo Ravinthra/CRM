@@ -24,6 +24,40 @@ def _mask_email(email: str) -> str:
     return f"{prefix}***@{domain}"
 
 
+_SENSITIVE_KEYS = frozenset(
+    {
+        "otp",
+        "otp_code",
+        "password",
+        "passcode",
+        "secret",
+        "access_token",
+        "refresh_token",
+        "authorization",
+        "token",
+        "setup_code",
+        "api_key",
+    }
+)
+
+
+def redact_sensitive_payload(value, *, include_otp: bool = True):
+    """Recursively redact secret/OTP/token fields before test capture or logging."""
+    keys = _SENSITIVE_KEYS if include_otp else (_SENSITIVE_KEYS - {"otp", "otp_code"})
+    if isinstance(value, dict):
+        return {
+            k: (
+                "[REDACTED]"
+                if str(k).lower() in keys
+                else redact_sensitive_payload(v, include_otp=include_otp)
+            )
+            for k, v in value.items()
+        }
+    if isinstance(value, list):
+        return [redact_sensitive_payload(item, include_otp=include_otp) for item in value]
+    return value
+
+
 def write_dev_mock_mailbox(recipient: str, subject: str, payload: dict) -> None:
     """Write simulated email ONLY when DEBUG=True and MOCK_MAILBOX_FILE is explicitly set."""
     mailbox_path = os.getenv("MOCK_MAILBOX_FILE", "").strip()
@@ -37,7 +71,8 @@ def write_dev_mock_mailbox(recipient: str, subject: str, payload: dict) -> None:
             records = json.loads(path.read_text(encoding="utf-8"))
         except Exception:  # noqa: BLE001
             records = []
-    records.append({"to": recipient, "subject": subject, **payload})
+    safe_payload = redact_sensitive_payload(payload)
+    records.append({"to": _mask_email(recipient), "subject": subject, **safe_payload})
     path.write_text(json.dumps(records[-50:], indent=2), encoding="utf-8")
 
 
@@ -85,7 +120,10 @@ def dispatch_message(
                     "to": recipient,
                     "subject": subject,
                     "body": body,
-                    "metadata": metadata or {},
+                    "metadata": redact_sensitive_payload(
+                        metadata or {},
+                        include_otp=not getattr(settings, "TESTING_MODE", False),
+                    ),
                 }
             )
             if channel == "email":

@@ -412,8 +412,9 @@ def test_offer_day5_reminder_and_day7_expiry_celery(client, phase9_tenants) -> N
 
 @pytest.mark.django_db
 def test_candidate_otp_acceptance_ip_audit_and_7_doc_onboarding(
-    client, phase9_tenants
+    client, settings, phase9_tenants
 ) -> None:
+    settings.TRUSTED_PROXY_IPS = ["127.0.0.1"]
     company_a = phase9_tenants["company_a"]
     pw = phase9_tenants["password"]
     hr_mgr = _login_staff(client, "hrmanager@acme.example.test", pw)

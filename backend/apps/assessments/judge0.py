@@ -51,6 +51,8 @@ class SandboxCaseOutcome:
 
 def validate_judge0_endpoint(raw_url: str) -> str:
     """Validate Judge0 base URL against scheme, credentials, and cloud-metadata SSRF traps."""
+    import socket
+
     url = (raw_url or "").strip().rstrip("/")
     parsed = urllib.parse.urlparse(url)
     if parsed.scheme not in {"http", "https"} or not parsed.netloc:
@@ -58,15 +60,30 @@ def validate_judge0_endpoint(raw_url: str) -> str:
     if parsed.username or parsed.password:
         raise ValueError("Embedded URL credentials are not allowed in JUDGE0_API_URL.")
     host = (parsed.hostname or "").lower()
-    if host in {"169.254.169.254", "metadata.google.internal"}:
+    if host in {"169.254.169.254", "metadata.google.internal", "metadata.azure.internal"}:
         raise ValueError("Blocked link-local or metadata host in JUDGE0_API_URL.")
+
+    def _check_ip(ip_str: str) -> None:
+        ip_obj = ipaddress.ip_address(ip_str)
+        if ip_obj.is_link_local or ip_obj.is_multicast or ip_obj.is_unspecified:
+            raise ValueError("Blocked link-local/multicast/unspecified IP for JUDGE0_API_URL.")
+        if os.getenv("JUDGE0_BLOCK_PRIVATE_IPS", "").strip().lower() in {"1", "true", "yes"}:
+            if ip_obj.is_private or ip_obj.is_loopback or ip_obj.is_reserved:
+                raise ValueError("Blocked private/loopback/reserved IP for JUDGE0_API_URL.")
+
     try:
-        ip_obj = ipaddress.ip_address(host)
-        if ip_obj.is_link_local or ip_obj.is_multicast:
-            raise ValueError("Blocked link-local/multicast IP for JUDGE0_API_URL.")
+        _check_ip(host)
     except ValueError as exc:
         if "Blocked" in str(exc):
             raise
+        # Hostname: resolve DNS and validate all returned addresses to prevent DNS rebinding/SSRF
+        try:
+            addr_infos = socket.getaddrinfo(host, None)
+        except socket.gaierror:
+            addr_infos = []
+        for info in addr_infos:
+            resolved_ip = info[4][0].split("%")[0]
+            _check_ip(resolved_ip)
     return url
 
 

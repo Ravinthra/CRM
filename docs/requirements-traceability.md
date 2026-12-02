@@ -1,8 +1,8 @@
 # Requirements Traceability Matrix — Recruitment & Staffing CRM
 
-**Source of Truth:** `Recruitment & Staffing CRM – Project Brief for Developers` (Version 1.0, Nov 27, 2026; Prepared by Soundarya, PM; Approved by Hari Ram Kishore, MD)  
+**Source of Truth:** `Recruitment_Staffing_CRM_Requirements.docx` (Version 1.0, Nov 27, 2026; Prepared by Soundarya, PM; Approved by Hari Ram Kishore, MD)  
 **Persistent Governance:** `AGENTS.md`  
-**Last Updated:** 2026-12-02 (Phase 11)
+**Last Updated:** 2026-12-02 (Phase 0 Migration Baseline — see [UPDATED_REQUIREMENTS_GAP_ANALYSIS.md](file:///d:/Rv/IQ/CRM/docs/UPDATED_REQUIREMENTS_GAP_ANALYSIS.md) for 27 Nov 2026 delta)
 
 ---
 

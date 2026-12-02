@@ -7,10 +7,13 @@ from django.core.exceptions import ValidationError
 from django.db import models
 
 from apps.core.crypto import (
+    compute_email_hmac,
     compute_phone_hmac,
     decrypt_pii,
     encrypt_pii,
+    mask_email,
     mask_phone,
+    normalize_email,
     normalize_indian_phone,
 )
 from apps.core.models import TenantScopedMixin
@@ -32,7 +35,9 @@ class Candidate(TenantScopedMixin):
         related_name="candidate_profiles",
     )
     full_name = models.CharField(max_length=160)
-    email = models.EmailField(db_index=True)
+    email_encrypted = models.TextField(blank=True)
+    email_hmac = models.CharField(max_length=64, blank=True, db_index=True)
+    email_masked = models.CharField(max_length=160, blank=True)
     phone_encrypted = models.TextField(blank=True)
     phone_hmac = models.CharField(max_length=64, blank=True, db_index=True)
     phone_last4 = models.CharField(max_length=4, blank=True)
@@ -65,19 +70,70 @@ class Candidate(TenantScopedMixin):
         ]
         constraints = [
             models.UniqueConstraint(
-                fields=["company", "email"],
-                name="uq_candidate_company_email",
+                fields=["company", "email_hmac"],
+                name="uq_candidate_company_email_hmac",
             )
         ]
 
+    def __init__(self, *args, **kwargs) -> None:
+        raw_email = kwargs.pop("email", None)
+        super().__init__(*args, **kwargs)
+        if raw_email is not None:
+            self.set_email(raw_email)
+
     def clean(self) -> None:
-        self.email = (self.email or "").strip().lower()
+        if not self.email_hmac or not self.email_encrypted:
+            raise ValidationError("Candidate email is required.")
         if (
             self.portal_user_id
             and self.portal_user.company_id is not None
             and self.portal_user.company_id != self.company_id
         ):
             raise ValidationError("Candidate portal_user must belong to the same company.")
+
+    def set_email(self, raw_email: str) -> str:
+        normalized = normalize_email(raw_email)
+        if not normalized:
+            self.email_encrypted = ""
+            self.email_hmac = ""
+            self.email_masked = ""
+            return ""
+        self.email_encrypted = encrypt_pii(normalized)
+        self.email_hmac = compute_email_hmac(str(self.company_id), normalized)
+        self.email_masked = mask_email(normalized)
+        return normalized
+
+    def get_email_decrypted(self) -> str:
+        return decrypt_pii(self.email_encrypted) if self.email_encrypted else ""
+
+    def get_email_masked(self) -> str:
+        return self.email_masked or "***"
+
+    @property
+    def email(self) -> str:
+        return self.get_email_decrypted()
+
+    @email.setter
+    def email(self, value: str) -> None:
+        self.set_email(value)
+
+    @classmethod
+    def find_by_email(cls, company, raw_email: str) -> Candidate | None:
+        normalized = normalize_email(raw_email)
+        if not normalized or company is None:
+            return None
+        company_id = getattr(company, "id", company)
+        digest = compute_email_hmac(str(company_id), normalized)
+        return cls.objects.filter(company_id=company_id, email_hmac=digest).first()
+
+    @classmethod
+    def owner_q(cls, user) -> models.Q:
+        """Build a tenant-safe Q filter matching a Candidate portal user by FK or email HMAC."""
+        email_hmac = compute_email_hmac(str(user.company_id), user.email or "")
+        q = models.Q(candidate__portal_user=user)
+        if email_hmac:
+            q |= models.Q(candidate__email_hmac=email_hmac)
+        return q
 
     def set_phone(self, raw_phone: str) -> str:
         normalized = normalize_indian_phone(raw_phone)
@@ -95,7 +151,7 @@ class Candidate(TenantScopedMixin):
         return mask_phone(f"+91000000{self.phone_last4}")
 
     def __str__(self) -> str:
-        return f"{self.full_name} <{self.email}>"
+        return f"{self.full_name} <{self.email_masked or 'redacted'}>"
 
 
 class CandidateSkill(TenantScopedMixin):

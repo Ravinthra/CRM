@@ -120,9 +120,8 @@ def purge_expired_company_media(
 
 def _resolve_candidate_profiles(*, company: Company, user: User) -> list[Candidate]:
     by_user = list(Candidate.objects.filter(company=company, portal_user=user))
-    by_email = list(
-        Candidate.objects.filter(company=company, email__iexact=(user.email or "").strip())
-    )
+    by_email_match = Candidate.find_by_email(company, user.email or "")
+    by_email = [by_email_match] if by_email_match is not None else []
     seen: dict[str, Candidate] = {}
     for c in [*by_user, *by_email]:
         seen[str(c.id)] = c

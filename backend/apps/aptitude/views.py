@@ -75,12 +75,11 @@ def _scoped_attempts_queryset(request):
 
 
 def _candidate_attempts_queryset(request):
+    from apps.candidates.models import Candidate
+
     return (
         TestAttempt.objects.filter(company_id=request.user.company_id)
-        .filter(
-            Q(candidate__portal_user=request.user)
-            | Q(candidate__email__iexact=request.user.email)
-        )
+        .filter(Candidate.owner_q(request.user))
         .select_related("test", "test__job", "candidate", "company", "company__settings")
         .prefetch_related("violations", "answers")
         .order_by("-created_at")

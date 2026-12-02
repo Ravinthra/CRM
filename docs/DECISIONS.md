@@ -147,3 +147,22 @@
 | Q-003 | Client Access to Recordings | Brief Table 4A states `Recordings and transcripts` for Client: `R (if allowed)`. | Add an explicit per-company and per-job boolean `allow_client_recording_access` (default `False` for privacy) configurable by Admin/HR Manager and audited on every view. | Phase 8 |
 | Q-004 | Super Admin Tenant Access | Brief `roles` table defines `Super Admin for our support team`, distinct from tenant `Admin`. | Keep `Super Admin` strictly platform-support scoped (health, tenant provisioning, audit metadata) without unlogged access to candidate PII/recordings; require explicit support-session audit entry if troubleshooting is ever enabled. | Phase 1 |
 | Q-005 | Browser Phone Detection | Brief Section 6.2 lists `phone detected` among browser proctoring violations alongside MediaPipe face detection. | Implement client-side MediaPipe / TFJS object-detection hook (best-effort browser check) + frame snapshot capture for recruiter verification, never triggering automated rejection. | Phase 5 |
+
+---
+
+## Superseding Decisions for Updated Brief (27 Nov 2026)
+
+### ADR-018: Supabase PostgreSQL (Dev) & Azure PostgreSQL B1MS (Prod), Superseding ADR-002 & ADR-007
+- **Context:** The authoritative 27 Nov 2026 brief (`Recruitment_Staffing_CRM_Requirements.docx`) replaces MySQL 8 + Redis + Celery Beat with **Supabase PostgreSQL (database only)** in development and **Azure Database for PostgreSQL Flexible Server (Burstable B1MS, 32 GB)** in production.
+- **Decision:** Migrate Django DB configuration to PostgreSQL (`psycopg` + `DATABASE_URL`), port `views_sql.py` to PostgreSQL views, enforce the 5 PostgreSQL roles (`crm_app`, `crm_migrate`, `crm_report`, `crm_backup`, `crm_admin`), and replace Celery/Redis with secret-protected Django `/jobs/...` endpoints invoked by `pg_cron` + `pg_net` (dev) and Azure cron (prod). Supabase Auth, Storage, Edge Functions, RLS with `auth.uid()`, and direct frontend-to-Supabase connections remain strictly prohibited.
+- **Target Phase:** Phase 3 (PostgreSQL) & Phase 4 (Scheduler & Runtime cleanup).
+
+### ADR-019: Password + Passkey + `pyotp` Authentication (Zero OTP / Zero SMS), Superseding OTP portions of ADR-015
+- **Context:** Brief Section 3A prohibits all email/SMS/WhatsApp OTPs and MSG91 SMS.
+- **Decision:** Replace `EmailOTPChallenge`, `OfferOTPChallenge`, and `MSG91Adapter` with `py_webauthn`, `@simplewebauthn/browser`, `pyotp`, `qrcode`, Django bcrypt/Argon2 password hashing, direct 24-hour one-time setup codes for Staff initial setup and Client onboarding, and passkey confirmation (with timestamp, device, IP) for offer acceptance. Emails via Brevo carry portal links only.
+- **Target Phase:** Phase 2.
+
+### ADR-020: Dev/Prod Provider Switching (`ai_service`, `file_service`, Brevo, Apache Superset)
+- **Context:** Brief Section 3 & 7.2 specify Gemini (text + audio) and Cloudinary in development, switching via `.env` to Azure OpenAI, Azure Speech, and Azure Blob in production; and Apache Superset (live read-only `crm_report` PostgreSQL views, 5-min refresh, no SQL Lab) instead of Power BI.
+- **Decision:** Keep all AI calls behind `apps/ai_gateway` and all file operations behind a unified `file_service` (`upload`, `get_url`, `delete`), add Brevo links-only email adapter, and embed Apache Superset dashboards inside the CRM with tenant/role filtering.
+- **Target Phase:** Phase 4 & Phase 5.

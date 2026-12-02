@@ -1,7 +1,9 @@
 # System Architecture — Recruitment & Staffing CRM
 
-**Last Updated:** 2026-12-02 (Phase 11)  
-**Target Stack:** React + TypeScript + Tailwind CSS | Python + Django + DRF + Celery + Redis | MySQL 8 | Azure Cloud
+**Last Updated:** 2026-12-02 (Phase 0 Migration Baseline)  
+**Target Stack (27 Nov 2026 Brief):** React + TypeScript + Tailwind CSS (no Bootstrap CSS) | Python + Django + DRF + SimpleJWT + `py_webauthn` + `pyotp` | Supabase PostgreSQL (dev) / Azure PostgreSQL Flexible Server B1MS (prod) | Protected `/jobs/...` + `pg_cron`/`pg_net` (dev) / Azure cron (prod) | Gemini & Cloudinary (dev) -> Azure OpenAI, Azure Speech & Azure Blob (prod) | Apache Superset (read-only `crm_report`) | Brevo (links-only email) | Judge0 + Monaco
+
+> **Migration Note (Phase 0):** The current codebase on `main` (`65ea0e9`) still runs MySQL 8, Celery/Redis, and email OTP challenges from the prior brief. See [UPDATED_REQUIREMENTS_GAP_ANALYSIS.md](file:///d:/Rv/IQ/CRM/docs/UPDATED_REQUIREMENTS_GAP_ANALYSIS.md) and [POSTGRES_MIGRATION_PLAN.md](file:///d:/Rv/IQ/CRM/docs/POSTGRES_MIGRATION_PLAN.md) for the phased migration plan.
 
 ---
 

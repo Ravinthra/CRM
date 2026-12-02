@@ -675,10 +675,12 @@ class ClientPortalOffersView(APIView):
 
 
 def _candidate_offers_queryset(request):
+    from apps.candidates.models import Candidate
+
     return (
         OfferLetter.objects.filter(
+            Candidate.owner_q(request.user),
             company_id=request.user.company_id,
-            candidate__email=request.user.email,
             status__in=[
                 OfferStatus.SENT,
                 OfferStatus.ACCEPTED,
@@ -810,10 +812,12 @@ class CandidateOnboardingChecklistView(APIView):
         responses={200: OnboardingRecordSerializer(many=True)},
     )
     def get(self, request):
+        from apps.candidates.models import Candidate
+
         records = (
             OnboardingRecord.objects.filter(
+                Candidate.owner_q(request.user),
                 company_id=request.user.company_id,
-                candidate__email=request.user.email,
             )
             .select_related("application", "application__job", "candidate", "offer", "confirmed_by")
             .order_by("-created_at")
@@ -834,11 +838,12 @@ class CandidateOnboardingDocUploadView(APIView):
         responses={200: OnboardingDocumentSerializer},
     )
     def post(self, request, doc_id):
+        from apps.candidates.models import Candidate
+
         doc = get_object_or_404(
-            OnboardingDocument,
+            OnboardingDocument.objects.filter(Candidate.owner_q(request.user)),
             id=doc_id,
             company_id=request.user.company_id,
-            candidate__email=request.user.email,
         )
         serializer = OnboardingDocUploadSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)

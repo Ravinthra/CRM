@@ -248,7 +248,8 @@ def test_pdf_docx_scanned_parsing_weighted_scoring_and_cutoffs(client, phase3_te
     assert scr_scan.status_code == 200
     assert scr_scan.json()["match_score"] < 40.0
     assert scr_scan.json()["recommended_outcome"] == "not_qualified"
-    cand_scan = Candidate.objects.get(email="meera.scan@synth-crm.invalid", company=company_a)
+    cand_scan = Candidate.find_by_email(company_a, "meera.scan@synth-crm.invalid")
+    assert cand_scan is not None
     assert cand_scan.parsed_cv_source == "azure_doc_intel_mock"
 
 

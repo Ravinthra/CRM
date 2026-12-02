@@ -171,7 +171,8 @@ def test_web_chatbot_complete_intake_all_three_languages(
     assert cv_data["screening"]["match_score"] > 0
 
     # Verify DB persistence across Candidate, CandidateSkill, Application, ScreeningResult, AI
-    candidate = Candidate.objects.get(company=company, email=candidate_email)
+    candidate = Candidate.find_by_email(company, candidate_email)
+    assert candidate is not None
     assert "B.Tech" in candidate.highest_qualification
     assert (
         cv_data["session"]["collected_data_json"]["education"]

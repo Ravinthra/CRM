@@ -93,3 +93,28 @@ def compute_phone_hmac(company_id: str, normalized_phone: str) -> str:
     secret = getattr(settings, "OTP_HASH_SECRET", settings.SECRET_KEY).encode("utf-8")
     msg = f"{company_id}:phone:{normalized_phone}".encode()
     return hmac.new(secret, msg, hashlib.sha256).hexdigest()
+
+
+def normalize_email(raw_email: str) -> str:
+    """Normalize an email address for deterministic hashing and encryption."""
+    return (raw_email or "").strip().lower()
+
+
+def mask_email(raw_email: str) -> str:
+    """Return a masked display string preserving only the first 1-2 chars and domain."""
+    email = normalize_email(raw_email)
+    local, sep, domain = email.partition("@")
+    if not sep or not local or not domain:
+        return "***"
+    prefix = local[:2] if len(local) > 2 else local[:1]
+    return f"{prefix}***@{domain}"
+
+
+def compute_email_hmac(company_id: str, raw_email: str) -> str:
+    """Compute a tenant-scoped keyed HMAC-SHA256 blind index for candidate email lookup."""
+    normalized = normalize_email(raw_email)
+    if not normalized:
+        return ""
+    secret = getattr(settings, "OTP_HASH_SECRET", settings.SECRET_KEY).encode("utf-8")
+    msg = f"{company_id}:email:{normalized}".encode()
+    return hmac.new(secret, msg, hashlib.sha256).hexdigest()

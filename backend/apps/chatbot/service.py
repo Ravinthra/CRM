@@ -15,7 +15,7 @@ from django.db import transaction
 
 from apps.accounts.models import ConsentRecord, PortalType, User
 from apps.ai_gateway.service import get_ai_gateway
-from apps.candidates.models import Candidate, CandidateSkill
+from apps.candidates.models import Candidate, CandidateSkill, TalentPoolEntry
 from apps.candidates.screening_service import run_application_screening
 from apps.chatbot.localization import get_localized_text
 from apps.chatbot.models import (
@@ -26,7 +26,15 @@ from apps.chatbot.models import (
     ChatbotState,
     WhatsAppWebhookEvent,
 )
-from apps.core.crypto import compute_phone_hmac, normalize_indian_phone
+from apps.core.crypto import (
+    compute_email_hmac,
+    compute_phone_hmac,
+    decrypt_pii,
+    encrypt_pii,
+    mask_email,
+    normalize_email,
+    normalize_indian_phone,
+)
 from apps.core.messaging import dispatch_message
 from apps.jobs.models import Application, Job, JobStatus
 from apps.jobs.services import DuplicateJobApplicationError, submit_application
@@ -135,30 +143,30 @@ def _sync_candidate_and_application(
     cv_file=None,
     actor_user: User | None = None,
 ) -> tuple[Candidate, Application | None, Any | None]:
-    """Persist all 9 chatbot-collected profile fields + DPDP consent + Application/Screening."""
+    """Persist all 9 chatbot-collected profile fields + DPDP consent + Application/TalentPool."""
     data = session.collected_data_json or {}
     company = session.company
-    email = (data.get("email") or "").strip().lower()
+    raw_enc_email = data.get("email_encrypted") or ""
+    email = (
+        normalize_email(decrypt_pii(raw_enc_email))
+        if raw_enc_email
+        else normalize_email(data.get("email") or "")
+    )
     full_name = (data.get("full_name") or "Chatbot Applicant").strip()[:160]
     raw_phone = (data.get("phone") or "").strip()
     normalized_phone = normalize_indian_phone(raw_phone) if raw_phone else ""
     consent_ok = bool(data.get("consent_accepted", False))
     source_code = "whatsapp" if session.channel == ChatbotChannel.WHATSAPP else "career_page"
 
+    # PR1-002: Never auto-select an arbitrary open job when session.job is None.
     job = session.job
-    if job is None:
-        job = (
-            Job.objects.filter(company=company, status=JobStatus.OPEN)
-            .order_by("-published_at", "-created_at")
-            .first()
-        )
-        if job is not None:
-            session.job = job
+    if job is not None and (job.company_id != company.id or job.status != JobStatus.OPEN):
+        job = None
 
     application: Application | None = None
     screening_result = None
 
-    if job is not None and job.status == JobStatus.OPEN:
+    if job is not None:
         try:
             application = submit_application(
                 job=job,
@@ -204,7 +212,7 @@ def _sync_candidate_and_application(
                 )
     else:
         phone_hmac = compute_phone_hmac(str(company.id), normalized_phone) if normalized_phone else ""  # noqa: E501
-        candidate = Candidate.objects.filter(company=company, email=email).first() or (
+        candidate = Candidate.find_by_email(company, email) or (
             Candidate.objects.filter(company=company, phone_hmac=phone_hmac).first()
             if phone_hmac
             else None
@@ -215,11 +223,25 @@ def _sync_candidate_and_application(
                 full_name=full_name,
                 email=email,
                 primary_source_code=source_code,
+                is_talent_pool=True,
             )
             if normalized_phone:
                 candidate.set_phone(normalized_phone)
             candidate.full_clean()
             candidate.save()
+        elif not candidate.is_talent_pool:
+            candidate.is_talent_pool = True
+            candidate.save(update_fields=["is_talent_pool", "updated_at"])
+
+        TalentPoolEntry.objects.get_or_create(
+            company=company,
+            candidate=candidate,
+            category="General Bench",
+            defaults={
+                "is_active": True,
+                "notes": "General talent pool intake via chatbot (no explicit job selected).",
+            },
+        )
 
     # Apply all 9 chatbot-collected profile details onto Candidate
     candidate.highest_qualification = (
@@ -285,7 +307,6 @@ def _sync_candidate_and_application(
 
     session.candidate = candidate
     session.application = application
-    session.identity_verified = True
     session.save()
 
     return candidate, application, screening_result
@@ -309,13 +330,16 @@ def create_chatbot_session(
     ext_ref = external_user_ref
 
     if user is not None and user.portal_type == PortalType.CANDIDATE and user.company_id == company.id:  # noqa: E501
-        ext_ref = user.email
+        ext_ref = str(user.id)
         verified = True
-        cand = Candidate.objects.filter(company=company, email=user.email).first()
+        cand = Candidate.find_by_email(company, user.email)
+        norm_email = normalize_email(user.email)
         collected.update(
             {
                 "full_name": user.full_name,
-                "email": user.email,
+                "email_encrypted": encrypt_pii(norm_email),
+                "email_hmac": compute_email_hmac(str(company.id), norm_email),
+                "email_masked": mask_email(norm_email),
                 "phone": user.get_phone_decrypted() or "",
                 "consent_accepted": True,
             }
@@ -393,7 +417,7 @@ def process_chatbot_turn(
         user_display = text or (
             f"Uploaded CV: {getattr(cv_file, 'name', 'resume')}"
             if cv_file
-            else str(identity_payload.get("email", "Profile details"))
+            else "Profile details submitted"
         )
         ChatbotMessage.objects.create(
             company=company,
@@ -438,7 +462,7 @@ def process_chatbot_turn(
         record_audit_event(
             company=company,
             actor_user=actor_user,
-            actor_email=(data.get("email") or session.external_user_ref or "chatbot@candidate"),
+            actor_email=(data.get("email_masked") or session.external_user_ref or "chatbot@candidate"),  # noqa: E501
             portal_scope="chatbot",
             action="chatbot.handoff_requested",
             module="chatbot",
@@ -448,28 +472,25 @@ def process_chatbot_turn(
         )
         reply_text = get_localized_text(lang, "handoff_done", company_name=company.name)
 
-    # 2. Application Status Check (tenant + verified identity scoped)
+    # 2. Application Status Check (PR1-003: authenticated Candidate Portal session required)
     elif resolved_intent == "status_check":
-        cand = session.candidate
-        if cand is None and session.identity_verified and data.get("email"):
-            cand = Candidate.objects.filter(company=company, email=data["email"].lower()).first()
-        if cand is None and not session.identity_verified:
-            if data.get("email") and data.get("phone"):
-                hmac_val = compute_phone_hmac(
-                    str(company.id), normalize_indian_phone(str(data["phone"]))
-                )
-                cand = Candidate.objects.filter(
-                    company=company,
-                    email=str(data["email"]).strip().lower(),
-                    phone_hmac=hmac_val,
-                ).first()
-                if cand is not None:
-                    session.candidate = cand
-                    session.identity_verified = True
-                    session.save(update_fields=["candidate", "identity_verified", "updated_at"])
-        if not session.identity_verified and cand is None:
-            reply_text = get_localized_text(lang, "status_need_verify")
-        elif cand is not None:
+        is_authenticated_candidate = (
+            actor_user is not None
+            and actor_user.portal_type == PortalType.CANDIDATE
+            and actor_user.company_id == company.id
+        )
+        cand = None
+        if is_authenticated_candidate:
+            cand = session.candidate or Candidate.find_by_email(company, actor_user.email)
+        elif session.identity_verified and session.candidate_id:
+            cand = session.candidate
+
+        if not (is_authenticated_candidate or session.identity_verified) or cand is None:
+            if not (is_authenticated_candidate or session.identity_verified):
+                reply_text = get_localized_text(lang, "status_need_verify")
+            else:
+                reply_text = get_localized_text(lang, "status_not_found", company_name=company.name)
+        else:
             latest_app = (
                 Application.objects.filter(company=company, candidate=cand)
                 .select_related("job", "source")
@@ -486,8 +507,6 @@ def process_chatbot_turn(
                     status=latest_app.status,
                     source=latest_app.source.name if latest_app.source_id else "career_page",
                 )
-        else:
-            reply_text = get_localized_text(lang, "status_not_found", company_name=company.name)
 
     # 3. Slot Booking Inquiry / Preference
     elif resolved_intent == "slot_booking":
@@ -500,11 +519,16 @@ def process_chatbot_turn(
         if session.candidate_id:
             session.candidate.availability = slot_val[:160]
             session.candidate.save(update_fields=["availability", "updated_at"])
-        if data.get("email"):
+        email_val = (
+            decrypt_pii(data["email_encrypted"])
+            if data.get("email_encrypted")
+            else data.get("email", "")
+        )
+        if email_val or (session.channel == ChatbotChannel.WHATSAPP and data.get("phone")):
             dispatch_message(
                 company=company,
                 channel="whatsapp" if session.channel == ChatbotChannel.WHATSAPP else "email",
-                recipient=(data.get("phone") if session.channel == ChatbotChannel.WHATSAPP else data["email"]) or data["email"],  # noqa: E501
+                recipient=(data.get("phone") if session.channel == ChatbotChannel.WHATSAPP else email_val) or email_val,  # noqa: E501
                 subject="Preferred Interview Slot Saved",
                 body=get_localized_text(lang, "slot_confirmed", slot=slot_val),
                 template_code="chatbot_slot_preference",
@@ -525,7 +549,11 @@ def process_chatbot_turn(
     else:
         reply_intent = "intake"
         if session.state == ChatbotState.GREETING or resolved_intent == "start_intake":
-            if session.identity_verified and data.get("email") and data.get("consent_accepted"):
+            if (
+                session.identity_verified
+                and (data.get("email_encrypted") or data.get("email"))
+                and data.get("consent_accepted")
+            ):
                 session.state = ChatbotState.COLLECT_EDUCATION
                 reply_text = get_localized_text(lang, "ask_education")
             else:
@@ -559,13 +587,15 @@ def process_chatbot_turn(
                     data.update(
                         {
                             "full_name": str(parsed_id.get("full_name", "")).strip() or "Candidate",
-                            "email": email_val,
+                            "email_encrypted": encrypt_pii(email_val),
+                            "email_hmac": compute_email_hmac(str(company.id), email_val),
+                            "email_masked": mask_email(email_val),
                             "phone": norm_phone,
                             "consent_accepted": True,
                         }
                     )
+                    data.pop("email", None)
                     session.collected_data_json = data
-                    session.identity_verified = True
                     session.state = ChatbotState.COLLECT_EDUCATION
                     session.save()
                     reply_text = get_localized_text(lang, "ask_education")
@@ -684,10 +714,18 @@ def process_chatbot_turn(
     }
 
 
+_WA_PLACEHOLDER_MARKERS = ("dev-only", "change-me", "replace-with-", "placeholder")
+
+
 def verify_whatsapp_signature(*, raw_body: bytes, signature_header: str) -> bool:
-    """Verify Meta X-Hub-Signature-256 HMAC-SHA256 strictly in constant time."""
+    """Verify Meta X-Hub-Signature-256 HMAC-SHA256 strictly in constant time (fail-closed)."""
     secret = (getattr(settings, "WHATSAPP_APP_SECRET", "") or "").strip()
-    if not secret or not signature_header or not signature_header.startswith("sha256="):
+    if (
+        not secret
+        or any(marker in secret.lower() for marker in _WA_PLACEHOLDER_MARKERS)
+        or not signature_header
+        or not signature_header.startswith("sha256=")
+    ):
         return False
     expected = "sha256=" + hmac.new(secret.encode("utf-8"), raw_body, hashlib.sha256).hexdigest()
     return hmac.compare_digest(expected, signature_header.strip())

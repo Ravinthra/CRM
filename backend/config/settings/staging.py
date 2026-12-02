@@ -61,6 +61,20 @@ if (
         "OTP_HASH_SECRET must be a strong non-placeholder secret in staging."
     )
 
+if os.getenv("WHATSAPP_MODE", "mock").strip().lower() == "live":
+    _wa_secret = os.getenv("WHATSAPP_APP_SECRET", "").strip()
+    _wa_verify = os.getenv("WHATSAPP_VERIFY_TOKEN", "").strip()
+    if (
+        not _wa_secret
+        or any(marker in _wa_secret.lower() for marker in _WEAK_SECRET_MARKERS)
+        or not _wa_verify
+        or any(marker in _wa_verify.lower() for marker in _WEAK_SECRET_MARKERS)
+    ):
+        raise ImproperlyConfigured(
+            "WHATSAPP_APP_SECRET and WHATSAPP_VERIFY_TOKEN must be strong non-placeholder "
+            "secrets when WHATSAPP_MODE=live."
+        )
+
 # Optional Azure Flexible Server MySQL TLS CA certificate
 DB_SSL_CA = os.getenv("DB_SSL_CA", "").strip()
 if DB_SSL_CA:

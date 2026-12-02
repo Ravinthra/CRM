@@ -36,7 +36,7 @@ from apps.offers.models import (
 from apps.offers.pdf import render_offer_letter_pdf
 from apps.offers.tasks import send_offer_notification_task
 from apps.tenants.models import Company, Notification
-from apps.tenants.services import record_audit_event
+from apps.tenants.services import _client_ip, record_audit_event
 
 MAX_ONBOARDING_DOC_BYTES = 10 * 1024 * 1024
 ALLOWED_ONBOARDING_EXTS: dict[str, tuple[str, ...]] = {
@@ -46,15 +46,6 @@ ALLOWED_ONBOARDING_EXTS: dict[str, tuple[str, ...]] = {
     ".jpeg": ("image/jpeg", "image/jpg"),
 }
 OFFER_OTP_TTL_SECONDS = 600
-
-
-def _client_ip(request) -> str | None:
-    if request is None:
-        return None
-    forwarded = request.META.get("HTTP_X_FORWARDED_FOR", "")
-    if forwarded:
-        return forwarded.split(",")[0].strip()
-    return request.META.get("REMOTE_ADDR")
 
 
 def ensure_default_offer_template(company: Company, *, created_by: User | None = None) -> OfferTemplate:  # noqa: E501

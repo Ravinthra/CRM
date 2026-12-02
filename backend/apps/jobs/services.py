@@ -279,8 +279,8 @@ def submit_application(
     sources = ensure_default_sources(company)
     source = sources.get(source_code) or sources["career_page"]
 
-    # Duplicate check within the same company by email OR +91 phone HMAC
-    email_match = Candidate.objects.filter(company=company, email=normalized_email).first()
+    # Duplicate check within the same company by email HMAC OR +91 phone HMAC
+    email_match = Candidate.find_by_email(company, normalized_email)
     phone_match = (
         Candidate.objects.filter(company=company, phone_hmac=phone_hmac).first()
         if phone_hmac
