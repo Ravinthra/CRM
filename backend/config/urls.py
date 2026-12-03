@@ -1,16 +1,38 @@
-"""Root URL configuration including OpenAPI 3 / Swagger UI and API v1 routes."""
+"""Root URL configuration including OpenAPI 3 / Swagger UI, API v1 & /jobs/* routes."""
 
-from django.urls import include, path
+from django.urls import include, path, re_path
 from drf_spectacular.views import (
     SpectacularAPIView,
     SpectacularRedocView,
     SpectacularSwaggerView,
 )
 
+from apps.core.job_views import (
+    ScheduledNoShowJobView,
+    ScheduledOfferExpiryJobView,
+    ScheduledRecordingCleanupJobView,
+    ScheduledRemindersJobView,
+    ScheduledScreeningJobView,
+)
+
 urlpatterns = [
     path("api/schema/", SpectacularAPIView.as_view(), name="schema"),
     path("api/docs/", SpectacularSwaggerView.as_view(url_name="schema"), name="swagger-ui"),
     path("api/redoc/", SpectacularRedocView.as_view(url_name="schema"), name="redoc"),
+    # Protected pg_cron / Azure cron endpoints (accept optional trailing slash without 301)
+    re_path(r"^jobs/screening/?$", ScheduledScreeningJobView.as_view(), name="job-screening"),
+    re_path(r"^jobs/reminders/?$", ScheduledRemindersJobView.as_view(), name="job-reminders"),
+    re_path(r"^jobs/no-show/?$", ScheduledNoShowJobView.as_view(), name="job-no-show"),
+    re_path(
+        r"^jobs/offer-expiry/?$",
+        ScheduledOfferExpiryJobView.as_view(),
+        name="job-offer-expiry",
+    ),
+    re_path(
+        r"^jobs/recording-cleanup/?$",
+        ScheduledRecordingCleanupJobView.as_view(),
+        name="job-recording-cleanup",
+    ),
     path("api/v1/", include("apps.core.urls")),
     path("api/v1/", include("apps.accounts.urls")),
     path("api/v1/", include("apps.rbac.urls")),

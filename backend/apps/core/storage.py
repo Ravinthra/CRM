@@ -2,18 +2,31 @@
 
 from __future__ import annotations
 
-import hashlib
-import io
-import zipfile
 from dataclasses import dataclass
 from pathlib import Path
-from uuid import uuid4
 
 from django.core.exceptions import ValidationError
-from django.core.signing import BadSignature, SignatureExpired, TimestampSigner
 
-from apps.core.adapters import AzureBlobAdapter, IntegrationMode
-from apps.tenants.services import get_tenant_storage_root
+from apps.core import file_service
+from apps.tenants.services import get_tenant_storage_root as get_tenant_storage_root
+
+__all__ = [
+    "ALLOWED_CV_EXTENSIONS",
+    "MAX_CV_SIZE_BYTES",
+    "OLE2_MAGIC",
+    "StoredCVResult",
+    "delete_tenant_private_bytes",
+    "get_tenant_storage_root",
+    "issue_cv_download_token",
+    "issue_scoped_download_token",
+    "read_cv_bytes",
+    "read_tenant_private_bytes",
+    "store_cv_bytes",
+    "store_tenant_private_bytes",
+    "validate_cv_upload",
+    "verify_cv_download_token",
+    "verify_scoped_download_token",
+]
 
 MAX_CV_SIZE_BYTES = 10 * 1024 * 1024  # 10 MB
 
@@ -41,6 +54,9 @@ class StoredCVResult:
 
 
 def _detect_magic_format(raw_bytes: bytes) -> str | None:
+    import io
+    import zipfile
+
     if raw_bytes.startswith(b"%PDF-"):
         return ".pdf"
     if raw_bytes.startswith(OLE2_MAGIC):
@@ -88,55 +104,41 @@ def store_cv_bytes(
     content_type: str,
     raw_bytes: bytes,
 ) -> StoredCVResult:
-    """Validate and persist a CV under company_id/cvs/ using the Blob Storage adapter."""
+    """Validate and persist a CV under company_id/cvs/ using the shared file_service."""
     ext = validate_cv_upload(filename, content_type, raw_bytes)
-    digest = hashlib.sha256(raw_bytes).hexdigest()
-    safe_original = Path(filename or f"resume{ext}").name[:255]
-    adapter_status = AzureBlobAdapter().get_status()
-    storage_mode = adapter_status.effective_mode
-
-    if storage_mode == IntegrationMode.LIVE.value:
-        # Azure Blob SDK upload path is deferred until Azure credentials are provisioned.
-        raise RuntimeError("Azure Blob live storage requires provisioned credentials.")
-
-    tenant_root = get_tenant_storage_root(company_id)
-    target_dir = tenant_root / "cvs" / str(application_id)
-    target_dir.mkdir(parents=True, exist_ok=True)
-    blob_name = f"{uuid4()}{ext}"
-    target_file = (target_dir / blob_name).resolve()
-    if tenant_root not in target_file.parents:
-        raise ValidationError("Invalid tenant CV storage path.")
-    target_file.write_bytes(raw_bytes)
-
-    rel_path = f"{company_id}/cvs/{application_id}/{blob_name}"
     resolved_ct = ALLOWED_CV_EXTENSIONS[ext][0]
-    return StoredCVResult(
-        relative_path=rel_path,
-        original_filename=safe_original,
+    stored = file_service.upload(
+        company_id=company_id,
+        subdir="cvs",
+        record_id=application_id,
+        filename=filename or f"resume{ext}",
+        raw_bytes=raw_bytes,
         content_type=resolved_ct,
-        size_bytes=len(raw_bytes),
-        sha256=digest,
-        storage_mode=storage_mode,
+    )
+    return StoredCVResult(
+        relative_path=stored.relative_path,
+        original_filename=stored.original_filename,
+        content_type=stored.content_type,
+        size_bytes=stored.size_bytes,
+        sha256=stored.sha256,
+        storage_mode=stored.storage_mode,
     )
 
 
 def read_cv_bytes(*, company_id: str, relative_path: str) -> bytes:
     """Safely read private CV bytes verifying strict company_id path ownership."""
-    expected_prefix = f"{company_id}/"
-    if not relative_path or not relative_path.startswith(expected_prefix):
-        raise PermissionError("Cross-tenant CV read blocked.")
-    tenant_root = get_tenant_storage_root(company_id)
-    inner = relative_path[len(expected_prefix) :]
-    target = (tenant_root / inner).resolve()
-    if tenant_root not in target.parents or not target.exists():
-        raise FileNotFoundError("Stored CV file not found.")
-    return target.read_bytes()
+    return file_service.read(company_id=company_id, relative_path=relative_path)
 
 
 def issue_cv_download_token(*, company_id: str, application_id: str, user_id: str) -> str:
     """Create a short-lived signed download token bound to company, application, and actor."""
-    signer = TimestampSigner(salt="crm-private-cv-download")
-    return signer.sign(f"{company_id}:{application_id}:{user_id}")
+    return file_service.get_url(
+        company_id=company_id,
+        relative_path=f"{company_id}/cvs/{application_id}",
+        record_id=application_id,
+        user_id=user_id,
+        salt="crm-private-cv-download",
+    )
 
 
 def verify_cv_download_token(
@@ -147,12 +149,14 @@ def verify_cv_download_token(
     user_id: str,
     max_age_seconds: int = 300,
 ) -> bool:
-    signer = TimestampSigner(salt="crm-private-cv-download")
-    try:
-        value = signer.unsign(token, max_age=max_age_seconds)
-    except (BadSignature, SignatureExpired):
-        return False
-    return value == f"{company_id}:{application_id}:{user_id}"
+    return file_service.verify_download_token(
+        token,
+        company_id=company_id,
+        record_id=application_id,
+        user_id=user_id,
+        salt="crm-private-cv-download",
+        max_age_seconds=max_age_seconds,
+    )
 
 
 def store_tenant_private_bytes(
@@ -163,34 +167,24 @@ def store_tenant_private_bytes(
     ext: str,
     raw_bytes: bytes,
 ) -> tuple[str, str]:
-    """Store binary bytes under company_id/<subdir>/<record_id>/ enforcing path safety."""
-    adapter_status = AzureBlobAdapter().get_status()
-    storage_mode = adapter_status.effective_mode
-    if storage_mode == IntegrationMode.LIVE.value:
-        raise RuntimeError("Azure Blob live storage requires provisioned credentials.")
-
-    tenant_root = get_tenant_storage_root(company_id)
-    target_dir = tenant_root / subdir / str(record_id)
-    target_dir.mkdir(parents=True, exist_ok=True)
-    blob_name = f"{uuid4()}{ext}"
-    target_file = (target_dir / blob_name).resolve()
-    if tenant_root not in target_file.parents:
-        raise ValidationError(f"Invalid tenant storage path for {subdir}.")
-    target_file.write_bytes(raw_bytes)
-    return f"{company_id}/{subdir}/{record_id}/{blob_name}", storage_mode
+    """Store binary bytes under company_id/<subdir>/<record_id>/ via shared file_service."""
+    stored = file_service.upload(
+        company_id=company_id,
+        subdir=subdir,
+        record_id=record_id,
+        filename=f"asset{ext}",
+        raw_bytes=raw_bytes,
+    )
+    return stored.relative_path, stored.storage_mode
 
 
 def read_tenant_private_bytes(*, company_id: str, subdir: str, relative_path: str) -> bytes:
     """Read private tenant bytes verifying strict company_id and subdir ownership."""
-    expected_prefix = f"{company_id}/{subdir}/"
-    if not relative_path or not relative_path.startswith(expected_prefix):
-        raise PermissionError(f"Cross-tenant {subdir} read blocked.")
-    tenant_root = get_tenant_storage_root(company_id)
-    inner = relative_path[len(f"{company_id}/") :]
-    target = (tenant_root / inner).resolve()
-    if tenant_root not in target.parents or not target.exists():
-        raise FileNotFoundError(f"Stored {subdir} file not found.")
-    return target.read_bytes()
+    return file_service.read(
+        company_id=company_id,
+        subdir=subdir,
+        relative_path=relative_path,
+    )
 
 
 def issue_scoped_download_token(
@@ -200,8 +194,13 @@ def issue_scoped_download_token(
     record_id: str,
     user_id: str,
 ) -> str:
-    signer = TimestampSigner(salt=salt)
-    return signer.sign(f"{company_id}:{record_id}:{user_id}")
+    return file_service.get_url(
+        company_id=company_id,
+        relative_path=f"{company_id}/{record_id}",
+        record_id=record_id,
+        user_id=user_id,
+        salt=salt,
+    )
 
 
 def verify_scoped_download_token(
@@ -213,27 +212,16 @@ def verify_scoped_download_token(
     user_id: str,
     max_age_seconds: int = 300,
 ) -> bool:
-    signer = TimestampSigner(salt=salt)
-    try:
-        value = signer.unsign(token, max_age=max_age_seconds)
-    except (BadSignature, SignatureExpired):
-        return False
-    return value == f"{company_id}:{record_id}:{user_id}"
+    return file_service.verify_download_token(
+        token,
+        company_id=company_id,
+        record_id=record_id,
+        user_id=user_id,
+        salt=salt,
+        max_age_seconds=max_age_seconds,
+    )
 
 
 def delete_tenant_private_bytes(*, company_id: str, relative_path: str) -> bool:
-    """Safely remove a stored private asset inside local_storage verifying company_id prefix."""
-    if not relative_path:
-        return False
-    expected_prefix = f"{company_id}/"
-    if not relative_path.startswith(expected_prefix):
-        raise PermissionError("Cross-tenant storage deletion blocked.")
-    tenant_root = get_tenant_storage_root(company_id)
-    inner = relative_path[len(expected_prefix) :]
-    target = (tenant_root / inner).resolve()
-    if tenant_root not in target.parents:
-        raise ValidationError("Invalid tenant storage deletion path.")
-    if target.exists() and target.is_file():
-        target.unlink()
-        return True
-    return False
+    """Safely remove a stored private asset via shared file_service verifying company_id."""
+    return file_service.delete(company_id=company_id, relative_path=relative_path)

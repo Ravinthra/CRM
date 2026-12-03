@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from django.core.exceptions import ValidationError as DjangoValidationError
+from django.db import transaction
 from django.db.models import Q
 from django.shortcuts import get_object_or_404
 from drf_spectacular.types import OpenApiTypes
@@ -11,6 +12,7 @@ from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from apps.accounts.models import PortalType, User
 from apps.assessments.models import AssessmentAttempt
 from apps.candidates.models import ScreeningResult
 from apps.hiring.models import (
@@ -326,6 +328,78 @@ class ClientOrganizationListCreateView(APIView):
             allow_recording_access=bool(data.get("allow_recording_access", False)),
         )
         return Response(ClientOrganizationSerializer(client).data, status=status.HTTP_201_CREATED)
+
+
+class RecruiterClientUserProvisionView(APIView):
+    """Recruiter/Staff: create a Client Portal user and return a 24h direct setup code/QR."""
+
+    permission_classes = [HasDynamicRBACPermission]
+    required_permission = "jobs.create"
+
+    @extend_schema(
+        tags=["Hiring & Client Review"],
+        summary="Create Client Portal login account and generate 24-hour direct setup code + QR",
+        request={
+            "application/json": {
+                "type": "object",
+                "properties": {
+                    "email": {"type": "string", "format": "email"},
+                    "full_name": {"type": "string"},
+                    "title": {"type": "string"},
+                },
+                "required": ["email", "full_name"],
+            }
+        },
+        responses={201: OpenApiTypes.OBJECT},
+    )
+    @transaction.atomic
+    def post(self, request, client_id):
+        from apps.accounts.services import issue_setup_code
+        from apps.rbac.models import Role, UserRole
+
+        company = get_object_or_404(Company, id=request.user.company_id)
+        client_org = get_object_or_404(ClientOrganization, id=client_id, company=company)
+        email = str(request.data.get("email") or "").strip().lower()
+        full_name = str(request.data.get("full_name") or "").strip()
+        title = str(request.data.get("title") or "Hiring Stakeholder").strip()[:120]
+        if not email or "@" not in email or not full_name:
+            return Response(
+                {"detail": "Valid email and full_name are required."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        user = User.objects.filter(
+            company=company, email=email, portal_type=PortalType.CLIENT
+        ).first()
+        if user is None:
+            user = User.objects.create_user(
+                email=email,
+                full_name=full_name,
+                password=None,
+                company=company,
+                portal_type=PortalType.CLIENT,
+            )
+            client_role = Role.objects.filter(company=company, name="Client").first()
+            if client_role is not None:
+                UserRole.objects.get_or_create(company=company, user=user, role=client_role)
+
+        ClientUser.objects.get_or_create(
+            company=company,
+            client=client_org,
+            user=user,
+            defaults={"title": title},
+        )
+        setup_handoff = issue_setup_code(user=user, issued_by=request.user, request=request)
+        return Response(
+            {
+                "user_id": str(user.id),
+                "client_id": str(client_org.id),
+                "email": user.email,
+                "full_name": user.full_name,
+                "setup_handoff": setup_handoff,
+            },
+            status=status.HTTP_201_CREATED,
+        )
 
 
 class StaffClientJobRequestsView(APIView):

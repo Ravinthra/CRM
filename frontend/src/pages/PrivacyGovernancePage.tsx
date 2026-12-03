@@ -133,8 +133,7 @@ export function PrivacyGovernancePage() {
                     </CardTitle>
                   </CardHeader>
                   <CardContent className="text-xs text-ink-secondary">
-                    Manual and scheduled Celery runs (<code>privacy.purge_expired_recordings</code>
-                    ).
+                    Manual and scheduled runs (<code>/jobs/recording-cleanup</code>).
                   </CardContent>
                 </Card>
 
@@ -188,7 +187,7 @@ export function PrivacyGovernancePage() {
                           <td className="py-2 pr-3">{run.id_photos_purged}</td>
                           <td className="py-2 pr-3 font-medium text-primary">{run.bytes_freed}</td>
                           <td className="py-2 text-ink-secondary">
-                            {run.triggered_by_name || "Celery Retention Job"}
+                            {run.triggered_by_name || "Scheduler Retention Job"}
                           </td>
                         </tr>
                       ))}

@@ -79,7 +79,7 @@ export function JobsPage() {
   const [qualification, setQualification] = useState("B.Tech / B.E. / MCA");
   const [salaryMinInr, setSalaryMinInr] = useState("1200000");
   const [salaryMaxInr, setSalaryMaxInr] = useState("2000000");
-  const [skillsCsv, setSkillsCsv] = useState("Python, Django, MySQL 8, React");
+  const [skillsCsv, setSkillsCsv] = useState("Python, Django, PostgreSQL, React");
   const [description, setDescription] = useState("");
   const [cutoffScore, setCutoffScore] = useState("60");
   const [isAgencyJob, setIsAgencyJob] = useState(false);

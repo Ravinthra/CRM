@@ -9,7 +9,6 @@ from typing import Any
 
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
-from django.db.models import Q
 from django.utils import timezone
 
 from apps.accounts.models import User
@@ -697,9 +696,11 @@ def save_round2_reviewer_notes(
 
 
 def candidate_assessments_queryset_for_user(user: User):
+    from apps.candidates.models import Candidate
+
     return (
         AssessmentAttempt.objects.filter(company_id=user.company_id)
-        .filter(Q(candidate__portal_user=user) | Q(candidate__email__iexact=user.email))
+        .filter(Candidate.owner_q(user))
         .select_related("assessment", "job", "candidate", "application")
         .prefetch_related("submissions__execution_results", "submissions__plagiarism_findings")
         .order_by("-created_at")

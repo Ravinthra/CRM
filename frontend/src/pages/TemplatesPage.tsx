@@ -25,7 +25,7 @@ export function TemplatesPage() {
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
-  const [channel, setChannel] = useState<"email" | "sms" | "whatsapp">("email");
+  const [channel, setChannel] = useState<"email" | "whatsapp">("email");
   const [code, setCode] = useState("");
   const [name, setName] = useState("");
   const [language, setLanguage] = useState<"en" | "ta" | "hi">("en");
@@ -91,9 +91,10 @@ export function TemplatesPage() {
     <div className="space-y-6">
       <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
         <div>
-          <h1 className="text-xl font-bold text-ink">Email, SMS &amp; WhatsApp Templates</h1>
+          <h1 className="text-xl font-bold text-ink">Email &amp; WhatsApp Templates</h1>
           <p className="text-sm text-ink-secondary">
-            Supports English (en), Tamil (ta), and Hindi (hi) per company tenant.
+            Brevo links-only emails &amp; WhatsApp inbound replies in English (en), Tamil (ta), and
+            Hindi (hi). OTPs &amp; passwords prohibited.
           </p>
         </div>
 
@@ -104,8 +105,7 @@ export function TemplatesPage() {
           className="h-9 rounded-md border border-border bg-surface px-3 text-sm text-ink"
         >
           <option value="">All Channels</option>
-          <option value="email">Email</option>
-          <option value="sms">SMS (MSG91)</option>
+          <option value="email">Email (Brevo Links-Only)</option>
           <option value="whatsapp">WhatsApp</option>
         </select>
       </div>
@@ -133,11 +133,10 @@ export function TemplatesPage() {
                 <select
                   id="tpl-channel"
                   value={channel}
-                  onChange={(e) => setChannel(e.target.value as "email" | "sms" | "whatsapp")}
+                  onChange={(e) => setChannel(e.target.value as "email" | "whatsapp")}
                   className="h-9 w-full rounded-md border border-border bg-surface px-3 text-sm text-ink"
                 >
-                  <option value="email">Email</option>
-                  <option value="sms">SMS</option>
+                  <option value="email">Email (Links Only)</option>
                   <option value="whatsapp">WhatsApp</option>
                 </select>
               </div>

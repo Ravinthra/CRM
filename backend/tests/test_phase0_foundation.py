@@ -1,23 +1,21 @@
-"""Phase 0 baseline foundation tests (health, OpenAPI, Celery, AI gateway, adapters, seed)."""
+"""Phase 0 baseline foundation tests (health, OpenAPI, scheduler, AI gateway, adapters, seed)."""
 
 from __future__ import annotations
 
 from io import StringIO
-from unittest.mock import patch
 
 import pytest
 from django.conf import settings
 from django.core.management import call_command
 from django.test import override_settings
 
-from apps.core.adapters import AzureOpenAIAdapter, get_integration_statuses
+from apps.core.adapters import AzureOpenAIAdapter, GeminiAdapter, get_integration_statuses
 from apps.core.ai_gateway import (
     get_ai_gateway,
     strip_protected_attributes,
     wrap_untrusted_text,
 )
 from apps.core.management.commands.seed_synthetic_data import validate_synthetic_identity
-from apps.core.tasks import ping_task
 
 
 @pytest.mark.django_db
@@ -33,53 +31,50 @@ def test_health_live_endpoint(client) -> None:
 
 @pytest.mark.django_db
 def test_system_diagnostics_reports_honest_offline_fallback(client) -> None:
-    with (
-        override_settings(
-            DATABASES={"default": {"ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"}},
-            DB_FALLBACK_ACTIVE=True,
-        ),
-        patch("apps.core.views._probe_redis", return_value={"reachable": False, "error": "down"}),
+    with override_settings(
+        DATABASES={"default": {"ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"}},
+        DB_FALLBACK_ACTIVE=True,
     ):
         response = client.get("/api/v1/system/status/")
     assert response.status_code == 200
     data = response.json()
-    assert data["phase"] == "phase-0"
+    assert data["phase"] == "phase-4"
     assert data["database"]["fallback_active"] is True
+    assert data["database"]["is_postgres"] is False
     assert data["database"]["is_mysql"] is False
     assert data["status"] == "degraded"
+    assert data["scheduler"]["mode"] == "pg_cron_http"
+    assert len(data["scheduler"]["scheduled_jobs"]) == 5
+    assert data["providers"]["ai_provider"] == "gemini"
+    assert data["providers"]["file_storage"] == "cloudinary"
     assert data["ai_gateway"]["shared_gateway_enforced"] is True
     assert "gender" in data["ai_gateway"]["protected_attributes_filtered"]
-    assert len(data["integrations"]) >= 11
+    assert len(data["integrations"]) >= 14
 
 
 @pytest.mark.django_db
-def test_health_ready_returns_503_when_mysql_or_redis_not_live(client) -> None:
-    with patch(
-        "apps.core.views._probe_redis",
-        return_value={"reachable": False, "error": "Redis unavailable"},
-    ):
+def test_health_ready_returns_503_when_postgres_not_live(client) -> None:
+    with override_settings(DB_FALLBACK_ACTIVE=True):
         response = client.get("/api/v1/health/ready/")
     assert response.status_code == 503
     assert response.json()["status"] in {"degraded", "unavailable"}
 
 
 @pytest.mark.django_db
-def test_health_ready_returns_200_when_mysql_and_redis_reachable(client) -> None:
-    with (
-        patch(
-            "apps.core.views._probe_database",
-            return_value={
-                "engine": "django.db.backends.mysql",
-                "is_mysql": True,
-                "fallback_active": False,
-                "reachable": True,
-                "error": None,
-            },
-        ),
-        patch(
-            "apps.core.views._probe_redis",
-            return_value={"reachable": True, "error": None},
-        ),
+def test_health_ready_returns_200_when_postgres_reachable(client) -> None:
+    from unittest.mock import patch
+
+    with patch(
+        "apps.core.views._probe_database",
+        return_value={
+            "engine": "django.db.backends.postgresql",
+            "vendor": "postgresql",
+            "is_postgres": True,
+            "is_mysql": False,
+            "fallback_active": False,
+            "reachable": True,
+            "error": None,
+        },
     ):
         response = client.get("/api/v1/health/ready/")
     assert response.status_code == 200
@@ -159,10 +154,13 @@ def test_shared_ai_gateway_fairness_and_injection_guards(monkeypatch) -> None:
         gateway.ensure_ready_for_live_call()
 
 
-def test_celery_ping_task_eager() -> None:
-    result = ping_task.apply(kwargs={"company_id": "comp-synth-001"}).get()
-    assert result["status"] == "pong"
-    assert result["company_id"] == "comp-synth-001"
+def test_provider_adapters_downgrade_and_report_live(monkeypatch) -> None:
+    assert GeminiAdapter().get_status().effective_mode == "mock"
+    monkeypatch.setenv("GEMINI_MODE", "live")
+    monkeypatch.setenv("GEMINI_API_KEY", "replace-with-gemini-api-key")
+    assert GeminiAdapter().get_status().effective_mode == "mock"
+    monkeypatch.setenv("GEMINI_API_KEY", "test-configured-gemini-key-123456")
+    assert GeminiAdapter().get_status().effective_mode == "live"
 
 
 def test_synthetic_seed_strategy_command_and_validation() -> None:

@@ -12,6 +12,7 @@ from django.utils import timezone
 
 from apps.accounts.models import ConsentRecord, PortalType, User
 from apps.accounts.tokens import issue_portal_tokens
+from apps.aptitude.jobs import send_aptitude_invite_reminder
 from apps.aptitude.models import (
     AptitudeTest,
     AttemptStatus,
@@ -20,7 +21,6 @@ from apps.aptitude.models import (
     Question,
     TestAttempt,
 )
-from apps.aptitude.tasks import send_aptitude_invite_reminder_task
 from apps.core.messaging import TEST_OUTBOX
 from apps.jobs.models import Application, ApplicationStatus, Job
 from apps.jobs.services import submit_application
@@ -555,7 +555,7 @@ def test_proctoring_3_strike_freeze_eye_gaze_protection_evidence_and_review(
     assert any(e["event_type"] == "proctoring_review" for e in tl_r.json()["events"])
 
     with pytest.raises(PermissionError, match="Cross-tenant"):
-        send_aptitude_invite_reminder_task(company_id=str(horizon.id), attempt_id=str(attempt_id))
+        send_aptitude_invite_reminder(company_id=str(horizon.id), attempt_id=str(attempt_id))
 
     # Candidate expired invite rejected cleanly
     att_exp = TestAttempt.objects.create(

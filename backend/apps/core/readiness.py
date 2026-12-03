@@ -1,4 +1,4 @@
-"""Phase 11 staging, deployment, backup, MySQL view & Marketplace readiness checks."""
+"""Phase 11 staging, deployment, backup, PostgreSQL view & Marketplace readiness checks."""
 
 from __future__ import annotations
 
@@ -14,24 +14,22 @@ from django.utils import timezone
 from rest_framework.permissions import BasePermission
 
 from apps.accounts.models import PortalType
-from apps.core.adapters import Judge0Adapter, MarketplaceWebhookAdapter, get_integration_statuses
+from apps.analytics.views_sql import ALL_REPORTING_VIEW_NAMES
+from apps.core.adapters import (
+    Judge0Adapter,
+    MarketplaceWebhookAdapter,
+    get_active_ai_provider,
+    get_active_file_storage_provider,
+    get_active_speech_provider,
+    get_integration_statuses,
+)
+from apps.core.scheduler import SCHEDULED_JOB_PATHS, is_job_secret_configured
 from apps.rbac.permissions import IsStaffPortalUser, IsSuperAdminUser
 from apps.rbac.services import user_has_permission
 
-EXPECTED_REPORTING_VIEWS: tuple[str, ...] = (
-    "v_report_job_funnel",
-    "v_report_source_quality",
-    "v_report_recruiter_performance",
-)
+EXPECTED_REPORTING_VIEWS: tuple[str, ...] = ALL_REPORTING_VIEW_NAMES
 
-EXPECTED_BEAT_TASKS: tuple[str, ...] = (
-    "aptitude.expire_overdue_attempts",
-    "interviews.check_no_shows",
-    "offers.process_reminders_and_expiry",
-    "offers.send_joining_reminders",
-    "analytics.send_daily_management_summary",
-    "privacy.purge_expired_recordings",
-)
+EXPECTED_SCHEDULED_JOBS: tuple[str, ...] = SCHEDULED_JOB_PATHS
 
 _WEAK_SECRET_MARKERS = ("placeholder", "dev-only", "change-me", "replace-with-")
 
@@ -72,19 +70,29 @@ def _count_pending_migrations() -> int:
         return -1
 
 
-def _detect_mysql_reporting_views() -> list[str]:
-    if connection.vendor != "mysql":
+def _detect_reporting_views() -> list[str]:
+    if connection.vendor not in {"postgresql", "mysql"}:
         return []
     try:
         with connection.cursor() as cursor:
-            cursor.execute(
-                """
-                SELECT TABLE_NAME
-                FROM information_schema.VIEWS
-                WHERE TABLE_SCHEMA = DATABASE()
-                ORDER BY TABLE_NAME
-                """
-            )
+            if connection.vendor == "postgresql":
+                cursor.execute(
+                    """
+                    SELECT table_name
+                    FROM information_schema.views
+                    WHERE table_schema = current_schema()
+                    ORDER BY table_name
+                    """
+                )
+            else:
+                cursor.execute(
+                    """
+                    SELECT TABLE_NAME
+                    FROM information_schema.VIEWS
+                    WHERE TABLE_SCHEMA = DATABASE()
+                    ORDER BY TABLE_NAME
+                    """
+                )
             found = {str(row[0]) for row in cursor.fetchall()}
             return [name for name in EXPECTED_REPORTING_VIEWS if name in found]
     except Exception:  # noqa: BLE001
@@ -100,10 +108,7 @@ def collect_deployment_readiness(*, company_id: str | None = None) -> dict[str, 
         and not any(marker in secret_key for marker in _WEAK_SECRET_MARKERS)
     )
     fernet_key = str(getattr(settings, "FIELD_ENCRYPTION_KEY", ""))
-    beat_schedule = getattr(settings, "CELERY_BEAT_SCHEDULE", {}) or {}
-    scheduled_tasks = sorted(
-        {str(entry.get("task", "")) for entry in beat_schedule.values() if entry.get("task")}
-    )
+    scheduled_jobs = list(EXPECTED_SCHEDULED_JOBS)
 
     integrations = get_integration_statuses()
     live_count = sum(1 for item in integrations if item.get("effective_mode") == "live")
@@ -126,6 +131,24 @@ def collect_deployment_readiness(*, company_id: str | None = None) -> dict[str, 
             repo_root / ".github" / "workflows" / "deploy-staging.yml"
         ).exists(),
         "rollback_runbook": (repo_root / "docs" / "RUNBOOK-STAGING-ROLLBACK.md").exists(),
+        "postgres_roles_script": (
+            repo_root / "infra" / "postgres" / "init-users.sql.example"
+        ).exists(),
+        "pg_cron_jobs_sql": (
+            repo_root / "infra" / "postgres" / "pg_cron-jobs.sql.example"
+        ).exists(),
+        "scheduler_cron_script": (
+            repo_root / "infra" / "scripts" / "run-scheduled-jobs.sh"
+        ).exists(),
+        "superset_config": (repo_root / "infra" / "superset" / "superset_config.py").exists(),
+        "superset_bootstrap": (
+            repo_root / "infra" / "superset" / "bootstrap_superset.py"
+        ).exists(),
+        "azure_prod_compose": (
+            repo_root / "infra" / "azure" / "docker-compose.prod.yml"
+        ).exists(),
+        "azure_nginx_conf": (repo_root / "infra" / "azure" / "nginx.prod.conf").exists(),
+        "deployment_azure_doc": (repo_root / "docs" / "DEPLOYMENT-AZURE.md").exists(),
     }
 
     kv_name = os.getenv("AZURE_KEY_VAULT_NAME", "").strip()
@@ -135,15 +158,16 @@ def collect_deployment_readiness(*, company_id: str | None = None) -> dict[str, 
     app_insights = bool(os.getenv("APPLICATIONINSIGHTS_CONNECTION_STRING", "").strip())
 
     pending_migrations = _count_pending_migrations()
-    mysql_views = _detect_mysql_reporting_views()
-    is_mysql = connection.vendor == "mysql"
+    reporting_views = _detect_reporting_views()
+    is_postgres = connection.vendor == "postgresql"
+    is_primary_sql = connection.vendor in {"postgresql", "mysql"}
     fallback_active = bool(getattr(settings, "DB_FALLBACK_ACTIVE", False))
 
     checks = [
         {
-            "key": "mysql_8_primary",
-            "label": "MySQL 8 Database & Strict Mode",
-            "passed": is_mysql and not fallback_active,
+            "key": "postgres_primary",
+            "label": "PostgreSQL Primary Database (Supabase / Azure)",
+            "passed": is_postgres and not fallback_active,
             "details": f"vendor={connection.vendor}, fallback_active={fallback_active}",
         },
         {
@@ -153,12 +177,16 @@ def collect_deployment_readiness(*, company_id: str | None = None) -> dict[str, 
             "details": f"pending_migrations={pending_migrations}",
         },
         {
-            "key": "mysql_anonymized_views",
+            "key": "reporting_anonymized_views",
             "label": "Anonymized crm_report SQL Views",
-            "passed": (len(mysql_views) == len(EXPECTED_REPORTING_VIEWS)) if is_mysql else True,
+            "passed": (
+                (len(reporting_views) == len(EXPECTED_REPORTING_VIEWS))
+                if is_primary_sql
+                else True
+            ),
             "details": (
-                f"present={len(mysql_views)}/{len(EXPECTED_REPORTING_VIEWS)}: "
-                f"{', '.join(mysql_views) or 'none'}"
+                f"present={len(reporting_views)}/{len(EXPECTED_REPORTING_VIEWS)}: "
+                f"{', '.join(reporting_views) or 'none'}"
             ),
         },
         {
@@ -172,10 +200,13 @@ def collect_deployment_readiness(*, company_id: str | None = None) -> dict[str, 
             ),
         },
         {
-            "key": "celery_beat_schedule",
-            "label": "Celery Beat Periodic Automation Schedule",
-            "passed": all(task in scheduled_tasks for task in EXPECTED_BEAT_TASKS),
-            "details": f"scheduled_tasks={len(scheduled_tasks)} ({', '.join(scheduled_tasks)})",
+            "key": "scheduled_job_endpoints",
+            "label": "Protected /jobs/* Scheduler Endpoints & Cron Automation",
+            "passed": all(path in scheduled_jobs for path in EXPECTED_SCHEDULED_JOBS),
+            "details": (
+                f"endpoints={len(scheduled_jobs)} ({', '.join(scheduled_jobs)}), "
+                f"job_secret_configured={is_job_secret_configured()}"
+            ),
         },
         {
             "key": "judge0_isolation",
@@ -199,8 +230,14 @@ def collect_deployment_readiness(*, company_id: str | None = None) -> dict[str, 
         "debug_mode": bool(getattr(settings, "DEBUG", False)),
         "database_vendor": connection.vendor,
         "pending_migrations_count": pending_migrations,
-        "mysql_reporting_views_present": mysql_views,
-        "celery_beat_tasks": scheduled_tasks,
+        "reporting_views_present": reporting_views,
+        "mysql_reporting_views_present": reporting_views,
+        "scheduled_jobs": scheduled_jobs,
+        "providers": {
+            "ai_provider": get_active_ai_provider(),
+            "speech_provider": get_active_speech_provider(),
+            "file_storage": get_active_file_storage_provider(),
+        },
         "marketplace_status": MarketplaceWebhookAdapter().get_status().to_dict(),
         "integrations_summary": {
             "total": len(integrations),

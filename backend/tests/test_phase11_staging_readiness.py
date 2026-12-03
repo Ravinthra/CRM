@@ -1,4 +1,4 @@
-"""Phase 11 Staging Settings, Celery Beat, Readiness Checks & Marketplace Governance tests."""
+"""Phase 11 Staging Settings, /jobs/* Cron Endpoints, Readiness Checks & Marketplace tests."""
 
 from __future__ import annotations
 
@@ -12,16 +12,16 @@ from io import StringIO
 from pathlib import Path
 
 import pytest
-from celery import current_app as celery_app
 from cryptography.fernet import Fernet
 from django.conf import settings
 from django.core.management import call_command
 from rest_framework.test import APIClient
 
 from apps.accounts.models import PortalType, User
-from apps.analytics.tasks import send_daily_management_summary_task
-from apps.aptitude.tasks import expire_overdue_attempts_task
-from apps.interviews.tasks import check_interview_no_shows_task
+from apps.analytics.jobs import send_daily_management_summary
+from apps.aptitude.jobs import expire_overdue_attempts
+from apps.core.scheduler import SCHEDULED_JOB_PATHS
+from apps.interviews.jobs import check_interview_no_shows
 from apps.rbac.services import seed_permissions_catalog
 from apps.tenants.models import AuditLog, Company, MarketplaceWebhookEvent
 from apps.tenants.services import create_company_with_defaults
@@ -32,9 +32,10 @@ def test_staging_and_prod_settings_enforce_security_invariants() -> None:
     backend_dir = str(Path(settings.BASE_DIR))
     valid_fernet = Fernet.generate_key().decode("utf-8")
 
-    # Reject SQLite fallback + weak SECRET_KEY in staging
+    # Reject SQLite fallback + weak SECRET_KEY + legacy MySQL in staging
     bad_env = {
         **os.environ,
+        "DATABASE_URL": "",
         "DJANGO_SETTINGS_MODULE": "config.settings.staging",
         "DJANGO_SECRET_KEY": "placeholder-too-short",
         "DB_ENGINE": "django.db.backends.sqlite3",
@@ -54,14 +55,40 @@ def test_staging_and_prod_settings_enforce_security_invariants() -> None:
     assert bad_proc.returncode != 0
     assert "ImproperlyConfigured" in bad_proc.stderr
 
-    # Reject localhost CORS origin in prod settings
-    bad_prod_env = {
+    # Reject legacy MySQL engine in staging (PostgreSQL is mandatory in Phase 3+)
+    bad_mysql_env = {
         **os.environ,
-        "DJANGO_SETTINGS_MODULE": "config.settings.prod",
-        "DJANGO_SECRET_KEY": "s3cr3t-k3y-v4lid-random-long-string-for-prod-testing-998877",
+        "DATABASE_URL": "",
+        "DJANGO_SETTINGS_MODULE": "config.settings.staging",
+        "DJANGO_SECRET_KEY": "s3cr3t-k3y-v4lid-random-long-string-for-staging-testing-112233",
         "DB_ENGINE": "django.db.backends.mysql",
         "FIELD_ENCRYPTION_KEY": valid_fernet,
         "OTP_HASH_SECRET": "otp-hmac-secret-strong-value-001122",
+        "CRM_JOB_SECRET": "cron-job-secret-strong-random-value-min-32-chars",
+        "DJANGO_ALLOWED_HOSTS": "staging.synth-crm.invalid",
+        "CORS_ALLOWED_ORIGINS": "https://staging.synth-crm.invalid",
+    }
+    bad_mysql_proc = subprocess.run(
+        [sys.executable, "-c", "import django; django.setup()"],
+        cwd=backend_dir,
+        env=bad_mysql_env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert bad_mysql_proc.returncode != 0
+    assert "PostgreSQL" in bad_mysql_proc.stderr
+
+    # Reject localhost CORS origin in prod settings
+    bad_prod_env = {
+        **os.environ,
+        "DATABASE_URL": "",
+        "DJANGO_SETTINGS_MODULE": "config.settings.prod",
+        "DJANGO_SECRET_KEY": "s3cr3t-k3y-v4lid-random-long-string-for-prod-testing-998877",
+        "DB_ENGINE": "django.db.backends.postgresql",
+        "FIELD_ENCRYPTION_KEY": valid_fernet,
+        "OTP_HASH_SECRET": "otp-hmac-secret-strong-value-001122",
+        "CRM_JOB_SECRET": "cron-job-secret-strong-random-value-min-32-chars",
         "DJANGO_ALLOWED_HOSTS": "app.synth-crm.invalid",
         "CORS_ALLOWED_ORIGINS": "http://localhost:5173",
     }
@@ -76,14 +103,44 @@ def test_staging_and_prod_settings_enforce_security_invariants() -> None:
     assert bad_prod_proc.returncode != 0
     assert "localhost" in bad_prod_proc.stderr
 
-    # Accept hardened staging settings cleanly
-    good_env = {
+    # Reject weak/missing CRM_JOB_SECRET in staging
+    bad_job_env = {
         **os.environ,
+        "DATABASE_URL": "",
         "DJANGO_SETTINGS_MODULE": "config.settings.staging",
         "DJANGO_SECRET_KEY": "s3cr3t-k3y-v4lid-random-long-string-for-staging-testing-112233",
-        "DB_ENGINE": "django.db.backends.mysql",
+        "DB_ENGINE": "django.db.backends.postgresql",
+        "DB_HOST": "postgres.internal.synth-crm.invalid",
+        "DB_PORT": "5432",
         "FIELD_ENCRYPTION_KEY": valid_fernet,
         "OTP_HASH_SECRET": "otp-hmac-secret-strong-value-001122",
+        "CRM_JOB_SECRET": "weak-short-job-secret",
+        "DJANGO_ALLOWED_HOSTS": "staging.synth-crm.invalid",
+        "CORS_ALLOWED_ORIGINS": "https://staging.synth-crm.invalid",
+    }
+    bad_job_proc = subprocess.run(
+        [sys.executable, "-c", "import django; django.setup()"],
+        cwd=backend_dir,
+        env=bad_job_env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert bad_job_proc.returncode != 0
+    assert "CRM_JOB_SECRET" in bad_job_proc.stderr
+
+    # Accept hardened staging settings cleanly with PostgreSQL
+    good_env = {
+        **os.environ,
+        "DATABASE_URL": "",
+        "DJANGO_SETTINGS_MODULE": "config.settings.staging",
+        "DJANGO_SECRET_KEY": "s3cr3t-k3y-v4lid-random-long-string-for-staging-testing-112233",
+        "DB_ENGINE": "django.db.backends.postgresql",
+        "DB_HOST": "postgres.internal.synth-crm.invalid",
+        "DB_PORT": "5432",
+        "FIELD_ENCRYPTION_KEY": valid_fernet,
+        "OTP_HASH_SECRET": "otp-hmac-secret-strong-value-001122",
+        "CRM_JOB_SECRET": "cron-job-secret-strong-random-value-min-32-chars",
         "DJANGO_ALLOWED_HOSTS": "staging.synth-crm.invalid",
         "CORS_ALLOWED_ORIGINS": "https://staging.synth-crm.invalid",
     }
@@ -114,22 +171,18 @@ def test_staging_and_prod_settings_enforce_security_invariants() -> None:
 
 
 @pytest.mark.django_db
-def test_celery_beat_periodic_tasks_registered_and_tenant_safe() -> None:
-    celery_app.autodiscover_tasks(force=True)
-    schedule = settings.CELERY_BEAT_SCHEDULE
-    assert len(schedule) >= 6
-    for entry in schedule.values():
-        assert entry["task"] in celery_app.tasks
+def test_scheduled_job_runners_and_tenant_safety() -> None:
+    assert len(SCHEDULED_JOB_PATHS) == 5
 
     seed_permissions_catalog()
     company, _ = create_company_with_defaults(
-        name="Phase 11 Beat Co", slug="p11-beat-co"
+        name="Phase 11 Scheduler Co", slug="p11-scheduler-co"
     )
-    exp_res = expire_overdue_attempts_task()
+    exp_res = expire_overdue_attempts()
     assert exp_res["companies_processed"] >= 1
-    ns_res = check_interview_no_shows_task()
+    ns_res = check_interview_no_shows()
     assert ns_res["companies_processed"] >= 1
-    digest_res = send_daily_management_summary_task(company_id=str(company.id))
+    digest_res = send_daily_management_summary(company_id=str(company.id))
     assert digest_res["company_id"] == str(company.id)
 
 
@@ -191,8 +244,11 @@ def test_deployment_readiness_endpoint_rbac_and_artifacts() -> None:
     assert payload["pending_migrations_count"] == 0
     assert all(payload["artifacts"].values()) is True
     assert settings.SECRET_KEY not in json.dumps(payload)
-    if payload["database_vendor"] == "mysql":
-        assert len(payload["mysql_reporting_views_present"]) == 3
+    if payload["database_vendor"] in {"postgresql", "mysql"}:
+        from apps.analytics.views_sql import ALL_REPORTING_VIEW_NAMES
+
+        assert len(payload["reporting_views_present"]) == len(ALL_REPORTING_VIEW_NAMES)
+        assert len(payload["mysql_reporting_views_present"]) == len(ALL_REPORTING_VIEW_NAMES)
 
     api_client.force_authenticate(user=super_admin)
     sa_res = api_client.get("/api/v1/system/deployment-readiness/")
@@ -203,6 +259,9 @@ def test_deployment_readiness_endpoint_rbac_and_artifacts() -> None:
     call_command("verify_staging_readiness", json=True, stdout=out)
     cli_json = json.loads(out.getvalue())
     assert cli_json["artifacts"]["azure_staging_bicep"] is True
+    assert cli_json["artifacts"]["azure_prod_compose"] is True
+    assert cli_json["artifacts"]["azure_nginx_conf"] is True
+    assert cli_json["artifacts"]["deployment_azure_doc"] is True
 
 
 @pytest.mark.django_db

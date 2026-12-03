@@ -15,8 +15,8 @@ from apps.accounts.tokens import issue_portal_tokens
 from apps.ai_gateway.models import AIEvaluation
 from apps.core.ai_gateway import compute_round1_weighted_score
 from apps.core.messaging import TEST_OUTBOX
+from apps.interviews.jobs import check_interview_no_shows, send_interview_reminder
 from apps.interviews.models import Interview, InterviewStatus
-from apps.interviews.tasks import check_interview_no_shows_task, send_interview_reminder_task
 from apps.jobs.models import Application, ApplicationStatus, Job
 from apps.jobs.services import submit_application
 from apps.tenants.models import AuditLog, Company
@@ -198,8 +198,21 @@ def test_round1_scheduling_bounds_calendar_sync_slot_booking_and_reschedule_once
     assert "teams.microsoft.com" in book_res.json()["meeting_link"]
     app.refresh_from_db()
     assert app.status == ApplicationStatus.ROUND_1_SCHEDULED
-    assert any(m["channel"] == "whatsapp" for m in TEST_OUTBOX)
+    # Inbound-first rule: no unsolicited WhatsApp before candidate initiates WhatsApp contact
     assert any(m["channel"] == "email" for m in TEST_OUTBOX)
+    assert not any(m["channel"] == "whatsapp" for m in TEST_OUTBOX)
+
+    # Once candidate has an inbound WhatsApp conversation, reschedule DOES also notify on WhatsApp
+    from apps.chatbot.models import ChatbotChannel, ChatbotSession
+
+    cand_phone = app.candidate.get_phone_decrypted()
+    ChatbotSession.objects.create(
+        company=acme,
+        candidate=app.candidate,
+        channel=ChatbotChannel.WHATSAPP,
+        external_user_ref=cand_phone,
+    )
+    TEST_OUTBOX.clear()
 
     # 5. Candidate reschedules ONCE -> succeeds cleanly & switches to Google Meet/Calendar
     rs_ok = client.post(
@@ -213,6 +226,7 @@ def test_round1_scheduling_bounds_calendar_sync_slot_booking_and_reschedule_once
     assert rs_ok.json()["can_reschedule"] is False
     assert rs_ok.json()["calendar_provider"] == "google_calendar"
     assert "meet.google.com" in rs_ok.json()["meeting_link"]
+    assert any(m["channel"] == "whatsapp" for m in TEST_OUTBOX)
 
     # Second candidate reschedule MUST be rejected (max once per Brief Section 6.3)
     rs_second = client.post(
@@ -251,15 +265,15 @@ def test_no_show_retry_then_final_no_show_and_celery_guards(client, phase6_tenan
     assert sched_res.status_code == 201
     iv_id = sched_res.json()["id"]
 
-    # Celery cross-tenant reminder guard + real no-show evaluator
+    # Cross-tenant reminder guard + real no-show evaluator
     with pytest.raises(PermissionError):
-        send_interview_reminder_task(company_id=str(horizon.id), interview_id=iv_id)
+        send_interview_reminder(company_id=str(horizon.id), interview_id=iv_id)
 
-    rem_res = send_interview_reminder_task(company_id=str(acme.id), interview_id=iv_id)
+    rem_res = send_interview_reminder(company_id=str(acme.id), interview_id=iv_id)
     assert "dispatch_log_id" in rem_res
 
-    # Automated Celery overdue check triggers 1st no-show -> no_show_retry (1 retry slot allowed)
-    task_out = check_interview_no_shows_task(company_id=str(acme.id), grace_minutes=15)
+    # Automated overdue check triggers 1st no-show -> no_show_retry (1 retry slot allowed)
+    task_out = check_interview_no_shows(company_id=str(acme.id), grace_minutes=15)
     assert task_out["processed"] == 1
     iv = Interview.objects.get(id=iv_id)
     assert iv.status == InterviewStatus.NO_SHOW_RETRY

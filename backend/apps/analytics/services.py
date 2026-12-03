@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 from typing import Any
+from uuid import UUID
 
 from django.db import connection
 from django.db.models import Avg, Q, Sum
@@ -22,7 +23,13 @@ from apps.assessments.models import AssessmentAttempt
 from apps.assessments.models import AttemptStatus as R2AttemptStatus
 from apps.candidates.models import ScreeningResult
 from apps.core.pdf import render_html_with_pdf_fallback
-from apps.hiring.models import HireConfidenceReport, HRInterview, SharedCandidateRecord
+from apps.hiring.models import (
+    ClientJobRequest,
+    ClientOrganization,
+    HireConfidenceReport,
+    HRInterview,
+    SharedCandidateRecord,
+)
 from apps.interviews.models import Interview, InterviewScorecard
 from apps.jobs.models import Application, ApplicationStatus, Job, JobSource, JobStatus
 from apps.offers.models import OfferLetter, OfferStatus, OnboardingRecord
@@ -89,12 +96,21 @@ def parse_analytics_filters(params: Any) -> AnalyticsFilters:
         except ValueError:
             return None
 
+    def _parse_uuid(raw: str | None) -> str | None:
+        val = (raw or "").strip()
+        if not val:
+            return None
+        try:
+            return str(UUID(val))
+        except ValueError:
+            return None
+
     return AnalyticsFilters(
         date_from=_parse_date(params.get("date_from") if params else None),
         date_to=_parse_date(params.get("date_to") if params else None),
-        job_id=(params.get("job_id") or "").strip() or None if params else None,
-        recruiter_id=(params.get("recruiter_id") or "").strip() or None if params else None,
-        client_id=(params.get("client_id") or "").strip() or None if params else None,
+        job_id=_parse_uuid(params.get("job_id") if params else None),
+        recruiter_id=_parse_uuid(params.get("recruiter_id") if params else None),
+        client_id=_parse_uuid(params.get("client_id") if params else None),
         source_code=(params.get("source_code") or "").strip() or None if params else None,
     )
 
@@ -145,12 +161,28 @@ def _apply_scope_and_filters(
     if filters.source_code:
         apps_qs = apps_qs.filter(source__code=filters.source_code)
     if filters.client_id:
-        shared_ids = list(
+        shared_app_ids = list(
             SharedCandidateRecord.objects.filter(
                 company=company, client_id=filters.client_id
             ).values_list("application_id", flat=True)
         )
-        apps_qs = apps_qs.filter(id__in=shared_ids)
+        shared_job_ids = set(
+            SharedCandidateRecord.objects.filter(
+                company=company, client_id=filters.client_id
+            ).values_list("job_id", flat=True)
+        )
+        converted_job_ids = set(
+            ClientJobRequest.objects.filter(
+                company=company,
+                client_id=filters.client_id,
+                converted_job_id__isnull=False,
+            ).values_list("converted_job_id", flat=True)
+        )
+        client_job_ids = list(shared_job_ids | converted_job_ids)
+        jobs_qs = jobs_qs.filter(id__in=client_job_ids)
+        apps_qs = apps_qs.filter(
+            Q(id__in=shared_app_ids) | Q(job_id__in=converted_job_ids)
+        )
     if filters.date_from:
         start_dt = timezone.make_aware(
             datetime.combine(filters.date_from, datetime.min.time()),
@@ -484,11 +516,68 @@ def compute_analytics_dashboard(
         reverse=True,
     )
 
+    # Anonymized tenant/scope-safe dropdown options for UI filters (no PII)
+    scope_jobs_base = Job.objects.filter(company=company).select_related("created_by")
+    if agency_only:
+        scope_jobs_base = scope_jobs_base.filter(is_agency_job=True)
+    if scope == "own" and actor_user is not None:
+        scope_jobs_base = scope_jobs_base.filter(created_by=actor_user)
+    elif scope == "assigned" and actor_user is not None:
+        scope_jobs_base = scope_jobs_base.filter(
+            id__in=Interview.objects.filter(
+                company=company, interviewer=actor_user
+            ).values_list("job_id", flat=True)
+        )
+    elif scope == "team" and actor_user is not None and getattr(actor_user, "department", ""):
+        scope_jobs_base = scope_jobs_base.filter(
+            created_by__department=actor_user.department
+        )
+
+    job_options = [
+        {"id": str(row.id), "title": row.title}
+        for row in scope_jobs_base.order_by("title")
+    ]
+    rec_opts_map: dict[str, str] = {}
+    for row in scope_jobs_base:
+        if row.created_by_id:
+            rec_opts_map[str(row.created_by_id)] = row.created_by.full_name
+    recruiter_options = [
+        {"id": uid, "name": name}
+        for uid, name in sorted(rec_opts_map.items(), key=lambda kv: kv[1])
+    ]
+    client_qs = ClientOrganization.objects.filter(company=company, is_active=True)
+    if scope in {"own", "assigned"} and actor_user is not None:
+        allowed_job_ids = list(scope_jobs_base.values_list("id", flat=True))
+        shared_cids = set(
+            SharedCandidateRecord.objects.filter(
+                company=company, job_id__in=allowed_job_ids
+            ).values_list("client_id", flat=True)
+        )
+        req_cids = set(
+            ClientJobRequest.objects.filter(
+                company=company, converted_job_id__in=allowed_job_ids
+            ).values_list("client_id", flat=True)
+        )
+        client_qs = client_qs.filter(id__in=shared_cids | req_cids)
+    client_options = [
+        {"id": str(c.id), "name": c.name} for c in client_qs.order_by("name")
+    ]
+    source_options = [
+        {"code": s.code, "name": s.name}
+        for s in JobSource.objects.filter(company=company, is_active=True).order_by("name")
+    ]
+
     return {
         "company_id": str(company.id),
         "company_name": company.name,
         "scope": scope,
         "filters": active_filters.to_dict(),
+        "filter_options": {
+            "jobs": job_options,
+            "recruiters": recruiter_options,
+            "clients": client_options,
+            "sources": source_options,
+        },
         "generated_at": now.isoformat(),
         "kpis": {
             "open_jobs": open_jobs,
@@ -572,28 +661,28 @@ def reconcile_analytics_with_sql(
     )
 
     if is_full_unfiltered:
-        co_hex = company.id.hex
+        co_param = company.id if connection.vendor == "postgresql" else company.id.hex
         with connection.cursor() as cursor:
             cursor.execute(
                 "SELECT COUNT(*) FROM jobs WHERE company_id = %s AND status = %s",
-                [co_hex, JobStatus.OPEN],
+                [co_param, JobStatus.OPEN],
             )
             sql_open_jobs = int(cursor.fetchone()[0] or 0)
-            cursor.execute("SELECT COUNT(*) FROM applications WHERE company_id = %s", [co_hex])
+            cursor.execute("SELECT COUNT(*) FROM applications WHERE company_id = %s", [co_param])
             sql_total_apps = int(cursor.fetchone()[0] or 0)
             cursor.execute(
                 "SELECT COUNT(*) FROM onboarding_records WHERE company_id = %s AND joining_status = %s",  # noqa: E501
-                [co_hex, OnboardingRecord.JoiningStatus.JOINED],
+                [co_param, OnboardingRecord.JoiningStatus.JOINED],
             )
             sql_joined = int(cursor.fetchone()[0] or 0)
             cursor.execute(
                 "SELECT COUNT(*) FROM offers WHERE company_id = %s AND status = %s",
-                [co_hex, OfferStatus.DECLINED],
+                [co_param, OfferStatus.DECLINED],
             )
             sql_declined = int(cursor.fetchone()[0] or 0)
             cursor.execute(
                 "SELECT COALESCE(SUM(amount_inr), 0) FROM recruitment_costs WHERE company_id = %s",
-                [co_hex],
+                [co_param],
             )
             sql_cost = int(cursor.fetchone()[0] or 0)
 
@@ -632,18 +721,26 @@ def reconcile_analytics_with_sql(
                 ]
             )
 
-            if connection.vendor == "mysql":
-                cursor.execute(
-                    "SELECT COUNT(*) FROM information_schema.VIEWS "
-                    "WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'v_report_job_funnel'"
-                )
-                has_view = bool(cursor.fetchone()[0])
-                if has_view:
+            if connection.vendor in {"postgresql", "mysql"}:
+                if connection.vendor == "postgresql":
+                    cursor.execute(
+                        "SELECT table_name FROM information_schema.views "
+                        "WHERE table_schema = current_schema()"
+                    )
+                    present_views = {str(r[0]) for r in cursor.fetchall()}
+                else:
+                    cursor.execute(
+                        "SELECT TABLE_NAME FROM information_schema.VIEWS "
+                        "WHERE TABLE_SCHEMA = DATABASE()"
+                    )
+                    present_views = {str(r[0]) for r in cursor.fetchall()}
+
+                if "v_report_job_funnel" in present_views:
                     cursor.execute(
                         "SELECT COALESCE(SUM(total_applications), 0), "
                         "COALESCE(SUM(joined_count), 0) "
                         "FROM v_report_job_funnel WHERE company_id = %s",
-                        [co_hex],
+                        [co_param],
                     )
                     view_row = cursor.fetchone()
                     view_apps = int(view_row[0] or 0)
@@ -653,7 +750,7 @@ def reconcile_analytics_with_sql(
                     ).count()
                     checks.append(
                         {
-                            "metric": "mysql_view_v_report_job_funnel_apps",
+                            "metric": "sql_view_v_report_job_funnel_apps",
                             "dashboard_value": dashboard["kpis"]["total_applications"],
                             "source_value": view_apps,
                             "matched": dashboard["kpis"]["total_applications"] == view_apps,
@@ -661,10 +758,74 @@ def reconcile_analytics_with_sql(
                     )
                     checks.append(
                         {
-                            "metric": "mysql_view_v_report_job_funnel_joined",
+                            "metric": "sql_view_v_report_job_funnel_joined",
                             "dashboard_value": app_joined_count,
                             "source_value": view_joined,
                             "matched": app_joined_count == view_joined,
+                        }
+                    )
+                if "v_report_offers_joinings_kpi" in present_views:
+                    cursor.execute(
+                        "SELECT COALESCE(SUM(offers_sent_total), 0), "
+                        "COALESCE(SUM(offers_accepted), 0), "
+                        "COALESCE(SUM(joined_count), 0) "
+                        "FROM v_report_offers_joinings_kpi WHERE company_id = %s",
+                        [co_param],
+                    )
+                    off_row = cursor.fetchone()
+                    checks.extend(
+                        [
+                            {
+                                "metric": "sql_view_v_report_offers_sent",
+                                "dashboard_value": dashboard["offers"]["sent_total"],
+                                "source_value": int(off_row[0] or 0),
+                                "matched": dashboard["offers"]["sent_total"]
+                                == int(off_row[0] or 0),
+                            },
+                            {
+                                "metric": "sql_view_v_report_offers_accepted",
+                                "dashboard_value": dashboard["offers"]["accepted"],
+                                "source_value": int(off_row[1] or 0),
+                                "matched": dashboard["offers"]["accepted"] == int(off_row[1] or 0),
+                            },
+                            {
+                                "metric": "sql_view_v_report_offers_joined",
+                                "dashboard_value": dashboard["joinings"]["joined"],
+                                "source_value": int(off_row[2] or 0),
+                                "matched": dashboard["joinings"]["joined"] == int(off_row[2] or 0),
+                            },
+                        ]
+                    )
+                if "v_report_round_scores" in present_views:
+                    cursor.execute(
+                        "SELECT COALESCE(SUM(pending_integrity_reviews), 0) "
+                        "FROM v_report_round_scores WHERE company_id = %s",
+                        [co_param],
+                    )
+                    pending_flags = int(cursor.fetchone()[0] or 0)
+                    checks.append(
+                        {
+                            "metric": "sql_view_v_report_round_scores_pending_integrity",
+                            "dashboard_value": dashboard["kpis"]["integrity_flags_pending_review"],
+                            "source_value": pending_flags,
+                            "matched": dashboard["kpis"]["integrity_flags_pending_review"]
+                            == pending_flags,
+                        }
+                    )
+                if "v_report_cost_per_hire" in present_views:
+                    cursor.execute(
+                        "SELECT COALESCE(SUM(ledger_cost_inr), 0) "
+                        "FROM v_report_cost_per_hire WHERE company_id = %s",
+                        [co_param],
+                    )
+                    view_ledger_cost = int(cursor.fetchone()[0] or 0)
+                    checks.append(
+                        {
+                            "metric": "sql_view_v_report_cost_per_hire_ledger",
+                            "dashboard_value": dashboard["cost_per_hire"]["ledger_cost_inr"],
+                            "source_value": view_ledger_cost,
+                            "matched": dashboard["cost_per_hire"]["ledger_cost_inr"]
+                            == view_ledger_cost,
                         }
                     )
     else:

@@ -1,4 +1,4 @@
-"""Phase 1 M1 verification: multi-tenancy, dynamic RBAC, portal isolation, OTP, encryption, exports."""  # noqa: E501
+"""Phase 1/2 M1 verification: multi-tenancy, dynamic RBAC, passkey/TOTP/setup-code auth, encryption."""  # noqa: E501
 
 from __future__ import annotations
 
@@ -7,13 +7,21 @@ import hmac
 import json
 from datetime import timedelta
 
+import pyotp
 import pytest
 from django.core.management import call_command
 from django.utils import timezone
 
-from apps.accounts.models import ConsentRecord, EmailOTPChallenge, PortalType, User
-from apps.core.messaging import TEST_OUTBOX
+from apps.accounts.models import (
+    ConsentRecord,
+    PortalType,
+    SetupCodeChallenge,
+    User,
+)
+from apps.core.messaging import TEST_OUTBOX, dispatch_message
+from apps.hiring.models import ClientOrganization
 from apps.rbac.models import Role, RolePermission
+from apps.tenants.jobs import export_audit_logs, send_notification
 from apps.tenants.models import (
     AuditLog,
     Company,
@@ -22,7 +30,7 @@ from apps.tenants.models import (
     TenantExportArtifact,
 )
 from apps.tenants.services import create_company_with_defaults
-from apps.tenants.tasks import export_audit_logs_task, send_notification_task
+from tests.webauthn_test_helpers import SoftwareWebAuthnAuthenticator
 
 
 def _auth_headers(token: str) -> dict[str, str]:
@@ -162,23 +170,19 @@ def test_cross_tenant_isolation_api_idor_export_and_celery(client, dual_tenants)
     assert client.get(f"/api/v1/exports/{export_id}/download/", **headers_a).status_code == 200
     assert client.get(f"/api/v1/exports/{export_id}/download/", **headers_b).status_code == 404
 
-    # Direct Celery task tenant mismatch protection
+    # Direct job runner tenant mismatch protection
     artifact = TenantExportArtifact.objects.get(id=export_id)
     with pytest.raises(PermissionError):
-        export_audit_logs_task.apply(
-            kwargs={
-                "company_id": str(company_b.id),
-                "requested_by_user_id": str(artifact.requested_by_id),
-                "export_id": str(artifact.id),
-            }
-        ).get()
+        export_audit_logs(
+            company_id=str(company_b.id),
+            requested_by_user_id=str(artifact.requested_by_id),
+            export_id=str(artifact.id),
+        )
 
     notif_a = Notification.objects.filter(company=company_a).first()
     assert notif_a is not None
     with pytest.raises(PermissionError):
-        send_notification_task.apply(
-            kwargs={"company_id": str(company_b.id), "notification_id": str(notif_a.id)}
-        ).get()
+        send_notification(company_id=str(company_b.id), notification_id=str(notif_a.id))
 
 
 @pytest.mark.django_db
@@ -221,11 +225,11 @@ def test_dynamic_rbac_role_matrix_and_live_db_mutation(client, dual_tenants) -> 
             "/api/v1/templates/",
             data=json.dumps(
                 {
-                    "channel": "sms",
+                    "channel": "email",
                     "code": "rec_test",
                     "name": "Rec Test",
                     "language": "en",
-                    "body": "Hi",
+                    "body": "Portal update link",
                 }
             ),
             content_type="application/json",
@@ -256,7 +260,7 @@ def test_dynamic_rbac_role_matrix_and_live_db_mutation(client, dual_tenants) -> 
         f"/api/v1/rbac/roles/{recruiter_role.id}/permissions/",
         data=json.dumps(
             {
-                "reason": "Allow recruiters to draft SMS templates",
+                "reason": "Allow recruiters to draft email templates",
                 "assignments": updated_assignments,
             }
         ),
@@ -270,7 +274,7 @@ def test_dynamic_rbac_role_matrix_and_live_db_mutation(client, dual_tenants) -> 
         "/api/v1/templates/",
         data=json.dumps(
             {
-                "channel": "sms",
+                "channel": "email",
                 "code": "rec_dynamic_tpl",
                 "name": "Rec Dynamic",
                 "language": "en",
@@ -284,105 +288,104 @@ def test_dynamic_rbac_role_matrix_and_live_db_mutation(client, dual_tenants) -> 
     assert AuditLog.objects.filter(
         company=company_a,
         action="rbac.role_permissions_updated",
-        reason="Allow recruiters to draft SMS templates",
+        reason="Allow recruiters to draft email templates",
     ).exists()
 
 
 @pytest.mark.django_db
-def test_client_and_candidate_otp_portals_isolation_and_security(client, dual_tenants) -> None:
+def test_client_setup_code_candidate_register_passkey_totp_and_portal_isolation(
+    client, dual_tenants
+) -> None:
     company_a = dual_tenants["company_a"]
-
-    # Client OTP request -> hashed in DB, outbox delivers code, verify issues client scope JWT
+    pw = dual_tenants["password"]
     TEST_OUTBOX.clear()
-    req_client = client.post(
+
+    # Legacy OTP routes must be permanently absent (404)
+    for gone in (
         "/api/v1/auth/client/otp/request/",
-        data=json.dumps(
-            {"company_slug": company_a.slug, "email": "client@acme.example.test"}
-        ),
-        content_type="application/json",
-    )
-    assert req_client.status_code == 200
-    assert "otp" not in req_client.json()
+        "/api/v1/auth/client/otp/verify/",
+        "/api/v1/auth/candidate/otp/request/",
+        "/api/v1/auth/candidate/otp/verify/",
+    ):
+        assert client.post(gone, data=json.dumps({}), content_type="application/json").status_code == 404  # noqa: E501
 
-    challenge = EmailOTPChallenge.objects.filter(
-        company=company_a, email="client@acme.example.test", portal_scope="client"
-    ).first()
-    assert challenge is not None
-    otp_code = TEST_OUTBOX[-1]["metadata"]["otp"]
-    assert challenge.otp_hash != otp_code
-    assert len(challenge.otp_hash) == 64
-
-    # Wrong OTP increments attempts; max_attempts (5) locks challenge
-    for _ in range(5):
-        bad = client.post(
-            "/api/v1/auth/client/otp/verify/",
-            data=json.dumps(
-                {
-                    "company_slug": company_a.slug,
-                    "email": "client@acme.example.test",
-                    "otp": "000000" if otp_code != "000000" else "999999",
-                }
-            ),
-            content_type="application/json",
+    # SMS and outbound OTP/password messages must be rejected structurally
+    with pytest.raises(ValueError):
+        dispatch_message(
+            company=company_a,
+            channel="sms",
+            recipient="+919000012345",
+            body="Blocked SMS",
         )
-        assert bad.status_code == 401
+    with pytest.raises(ValueError):
+        dispatch_message(
+            company=company_a,
+            channel="email",
+            recipient="user@synth-crm.invalid",
+            subject="Login",
+            body="Your one-time verification code is 123456",
+        )
 
-    # Even right code fails once locked
-    locked = client.post(
-        "/api/v1/auth/client/otp/verify/",
+    # Recruiter provisions a Client user -> receives direct 24h setup code + QR (NOT emailed)
+    rec_tok = _login_staff(client, "recruiter@acme.example.test", pw)
+    h_rec = _auth_headers(rec_tok["access"])
+    org = ClientOrganization.objects.create(
+        company=company_a,
+        name="Direct Setup Client Org",
+        contact_email="stakeholder@client.invalid",
+    )
+    prov = client.post(
+        f"/api/v1/hiring/clients/{org.id}/users/",
+        data=json.dumps(
+            {
+                "email": "new.client@synth-crm.invalid",
+                "full_name": "New Client Stakeholder",
+            }
+        ),
+        content_type="application/json",
+        **h_rec,
+    )
+    assert prov.status_code == 201, prov.content
+    handoff = prov.json()["setup_handoff"]
+    assert handoff["expires_in_hours"] == 24
+    assert handoff["qr_data_uri"].startswith("data:image/svg+xml;base64,")
+    assert len(TEST_OUTBOX) == 0  # Setup code is NEVER emailed/SMS/WhatsApp
+
+    # Client redeems setup code, sets Argon2/bcrypt password, and gets Client Portal JWT
+    redeem = client.post(
+        "/api/v1/auth/setup/complete/",
         data=json.dumps(
             {
                 "company_slug": company_a.slug,
-                "email": "client@acme.example.test",
-                "otp": otp_code,
+                "email": "new.client@synth-crm.invalid",
+                "portal_scope": "client",
+                "setup_code": handoff["setup_code"],
+                "new_password": "ClientPass#2026Strong",
             }
         ),
         content_type="application/json",
     )
-    assert locked.status_code == 401
+    assert redeem.status_code == 200, redeem.content
+    assert redeem.json()["portal_scope"] == "client"
+    client_token = redeem.json()["access"]
 
-    # Fresh OTP succeeds and enforces single-use
-    TEST_OUTBOX.clear()
-    client.post(
-        "/api/v1/auth/client/otp/request/",
-        data=json.dumps(
-            {"company_slug": company_a.slug, "email": "client@acme.example.test"}
-        ),
-        content_type="application/json",
-    )
-    fresh_otp = TEST_OUTBOX[-1]["metadata"]["otp"]
-    verify_client = client.post(
-        "/api/v1/auth/client/otp/verify/",
+    # Replay of consumed setup code must fail
+    replay = client.post(
+        "/api/v1/auth/setup/complete/",
         data=json.dumps(
             {
                 "company_slug": company_a.slug,
-                "email": "client@acme.example.test",
-                "otp": fresh_otp,
+                "email": "new.client@synth-crm.invalid",
+                "portal_scope": "client",
+                "setup_code": handoff["setup_code"],
+                "new_password": "ClientPass#2026Strong",
             }
         ),
         content_type="application/json",
     )
-    assert verify_client.status_code == 200
-    client_token = verify_client.json()["access"]
-    assert verify_client.json()["portal_scope"] == "client"
+    assert replay.status_code == 400
 
-    # Single-use replay rejected
-    assert (
-        client.post(
-            "/api/v1/auth/client/otp/verify/",
-            data=json.dumps(
-                {
-                    "company_slug": company_a.slug,
-                    "email": "client@acme.example.test",
-                    "otp": fresh_otp,
-                }
-            ),
-            content_type="application/json",
-        ).status_code
-        == 401
-    )
-
-    # Client token accesses client portal only; blocked from staff and candidate routes
+    # Client token accesses client portal only; blocked from staff & candidate routes
     assert (
         client.get("/api/v1/client/portal/summary/", **_auth_headers(client_token)).status_code
         == 200
@@ -397,29 +400,16 @@ def test_client_and_candidate_otp_portals_isolation_and_security(client, dual_te
     ):
         assert client.get(blocked, **_auth_headers(client_token)).status_code == 403
 
-    # Candidate OTP requires DPDP consent on first portal login
-    TEST_OUTBOX.clear()
-    client.post(
-        "/api/v1/auth/candidate/otp/request/",
+    # Candidate registers with email + password + mandatory DPDP consent
+    no_consent = client.post(
+        "/api/v1/auth/candidate/register/",
         data=json.dumps(
             {
                 "company_slug": company_a.slug,
                 "email": "candidate.new@synth-crm.invalid",
                 "full_name": "Priya Synth",
                 "phone": "9000012345",
-            }
-        ),
-        content_type="application/json",
-    )
-    cand_otp = TEST_OUTBOX[-1]["metadata"]["otp"]
-
-    no_consent = client.post(
-        "/api/v1/auth/candidate/otp/verify/",
-        data=json.dumps(
-            {
-                "company_slug": company_a.slug,
-                "email": "candidate.new@synth-crm.invalid",
-                "otp": cand_otp,
+                "password": "CandidatePass#2026!",
                 "consent_accepted": False,
             }
         ),
@@ -427,20 +417,73 @@ def test_client_and_candidate_otp_portals_isolation_and_security(client, dual_te
     )
     assert no_consent.status_code == 400
 
-    with_consent = client.post(
-        "/api/v1/auth/candidate/otp/verify/",
+    reg_ok = client.post(
+        "/api/v1/auth/candidate/register/",
         data=json.dumps(
             {
                 "company_slug": company_a.slug,
                 "email": "candidate.new@synth-crm.invalid",
-                "otp": cand_otp,
+                "full_name": "Priya Synth",
+                "phone": "9000012345",
+                "password": "CandidatePass#2026!",
                 "consent_accepted": True,
             }
         ),
         content_type="application/json",
     )
-    assert with_consent.status_code == 200
-    cand_token = with_consent.json()["access"]
+    assert reg_ok.status_code == 201, reg_ok.content
+    cand_token = reg_ok.json()["access"]
+    assert reg_ok.json()["portal_scope"] == "candidate"
+
+    # Register a real WebAuthn passkey and sign in with Passkey
+    cand_auth_dev = SoftwareWebAuthnAuthenticator()
+    reg_opts = client.post(
+        "/api/v1/auth/passkey/register/options/",
+        **_auth_headers(cand_token),
+    )
+    assert reg_opts.status_code == 200
+    reg_cred = cand_auth_dev.create_registration_credential(reg_opts.json()["options"])
+    reg_ver = client.post(
+        "/api/v1/auth/passkey/register/verify/",
+        data=json.dumps(
+            {
+                "challenge_id": reg_opts.json()["challenge_id"],
+                "credential": reg_cred,
+                "device_label": "Candidate Phone Biometric",
+            }
+        ),
+        content_type="application/json",
+        **_auth_headers(cand_token),
+    )
+    assert reg_ver.status_code == 201, reg_ver.content
+
+    login_opts = client.post(
+        "/api/v1/auth/passkey/login/options/",
+        data=json.dumps(
+            {
+                "portal_scope": "candidate",
+                "company_slug": company_a.slug,
+                "email": "candidate.new@synth-crm.invalid",
+            }
+        ),
+        content_type="application/json",
+    )
+    assert login_opts.status_code == 200
+    assert_cred = cand_auth_dev.create_assertion_credential(login_opts.json()["options"])
+    pk_login = client.post(
+        "/api/v1/auth/passkey/login/verify/",
+        data=json.dumps(
+            {
+                "challenge_id": login_opts.json()["challenge_id"],
+                "credential": assert_cred,
+            }
+        ),
+        content_type="application/json",
+    )
+    assert pk_login.status_code == 200, pk_login.content
+    assert pk_login.json()["portal_scope"] == "candidate"
+
+    # Candidate isolated from client & staff routes; phone normalized & encrypted; Argon2 hashed
     assert (
         client.get("/api/v1/candidate/portal/summary/", **_auth_headers(cand_token)).status_code
         == 200
@@ -456,47 +499,123 @@ def test_client_and_candidate_otp_portals_isolation_and_security(client, dual_te
         email="candidate.new@synth-crm.invalid",
         portal_type=PortalType.CANDIDATE,
     )
+    assert cand_user.password.startswith("argon2$") or cand_user.password.startswith("bcrypt")
     assert ConsentRecord.objects.filter(
         company=company_a, user=cand_user, consent_type="data_use", accepted=True
     ).exists()
-    # Phone normalized to +91 and encrypted at rest
     assert cand_user.phone_encrypted != "+919000012345"
     assert "9000012345" not in cand_user.phone_encrypted
     assert cand_user.get_phone_decrypted() == "+919000012345"
 
 
 @pytest.mark.django_db
-def test_expired_otp_rejected_super_admin_distinct_and_marketplace_webhook(client, dual_tenants):
+def test_staff_setup_totp_mfa_expiry_super_admin_and_marketplace_webhook(client, dual_tenants):
     company_a = dual_tenants["company_a"]
     pw = dual_tenants["password"]
 
-    # Expired OTP check
-    TEST_OUTBOX.clear()
-    client.post(
-        "/api/v1/auth/client/otp/request/",
+    # Admin creates Staff user without password -> gets 24h direct setup code + QR
+    admin_tok = _login_staff(client, "admin@acme.example.test", pw)
+    h_adm = _auth_headers(admin_tok["access"])
+    rec_role = Role.objects.get(company=company_a, name="Recruiter")
+    staff_create = client.post(
+        "/api/v1/users/",
         data=json.dumps(
-            {"company_slug": company_a.slug, "email": "client@acme.example.test"}
+            {
+                "email": "mfa.staff@acme.example.test",
+                "full_name": "MFA Staff Synth",
+                "portal_type": "staff",
+                "role_ids": [str(rec_role.id)],
+            }
         ),
         content_type="application/json",
+        **h_adm,
     )
-    otp = TEST_OUTBOX[-1]["metadata"]["otp"]
-    challenge = EmailOTPChallenge.objects.filter(
-        company=company_a, email="client@acme.example.test", consumed_at__isnull=True
-    ).first()
-    challenge.expires_at = timezone.now() - timedelta(minutes=1)
-    challenge.save(update_fields=["expires_at"])
+    assert staff_create.status_code == 201, staff_create.content
+    setup_info = staff_create.json()["setup_handoff"]
+    assert setup_info["qr_data_uri"].startswith("data:image/svg+xml;base64,")
 
+    # Expired setup code (> 24h) is rejected
+    chal = SetupCodeChallenge.objects.get(
+        company=company_a, user__email="mfa.staff@acme.example.test"
+    )
+    chal.expires_at = timezone.now() - timedelta(minutes=1)
+    chal.save(update_fields=["expires_at"])
     exp_resp = client.post(
-        "/api/v1/auth/client/otp/verify/",
+        "/api/v1/auth/setup/complete/",
         data=json.dumps(
-            {"company_slug": company_a.slug, "email": "client@acme.example.test", "otp": otp}
+            {
+                "company_slug": company_a.slug,
+                "email": "mfa.staff@acme.example.test",
+                "portal_scope": "staff",
+                "setup_code": setup_info["setup_code"],
+                "new_password": "StaffStrong#2026!",
+            }
         ),
         content_type="application/json",
     )
-    assert exp_resp.status_code == 401
+    assert exp_resp.status_code == 400
+
+    # Admin issues fresh setup code -> staff redeems & enables pyotp authenticator backup
+    fresh_code = client.post(
+        f"/api/v1/users/{staff_create.json()['id']}/setup-code/",
+        **h_adm,
+    ).json()["setup_code"]
+    redeem_ok = client.post(
+        "/api/v1/auth/setup/complete/",
+        data=json.dumps(
+            {
+                "company_slug": company_a.slug,
+                "email": "mfa.staff@acme.example.test",
+                "portal_scope": "staff",
+                "setup_code": fresh_code,
+                "new_password": "StaffStrong#2026!",
+            }
+        ),
+        content_type="application/json",
+    )
+    assert redeem_ok.status_code == 200
+    s_token = redeem_ok.json()["access"]
+
+    totp_setup = client.post("/api/v1/auth/totp/setup/", **_auth_headers(s_token)).json()
+    assert totp_setup["qr_data_uri"].startswith("data:image/svg+xml;base64,")
+    totp_code = pyotp.TOTP(totp_setup["manual_secret"]).now()
+    confirm = client.post(
+        "/api/v1/auth/totp/confirm/",
+        data=json.dumps({"code": totp_code}),
+        content_type="application/json",
+        **_auth_headers(s_token),
+    )
+    assert confirm.status_code == 200
+
+    # Staff password login now requires MFA second factor (returns mfa_required=True)
+    step1 = client.post(
+        "/api/v1/auth/staff/login/",
+        data=json.dumps(
+            {
+                "email": "mfa.staff@acme.example.test",
+                "password": "StaffStrong#2026!",
+                "company_slug": company_a.slug,
+            }
+        ),
+        content_type="application/json",
+    ).json()
+    assert step1["mfa_required"] is True
+    assert "totp" in step1["mfa_methods"]
+
+    step2 = client.post(
+        "/api/v1/auth/totp/login/verify/",
+        data=json.dumps(
+            {
+                "mfa_token": step1["mfa_token"],
+                "code": pyotp.TOTP(totp_setup["manual_secret"]).now(),
+            }
+        ),
+        content_type="application/json",
+    )
+    assert step2.status_code == 200
+    assert step2.json()["portal_scope"] == "staff"
 
     # Super Admin is distinct from tenant Admin
-    admin_tok = _login_staff(client, "admin@acme.example.test", pw)
     assert (
         client.get(
             "/api/v1/superadmin/companies/", **_auth_headers(admin_tok["access"])
@@ -577,3 +696,57 @@ def test_expired_otp_rejected_super_admin_distinct_and_marketplace_webhook(clien
 
     # Cleanup unused MessageTemplate count sanity check
     assert MessageTemplate.objects.filter(company=company_a).exists()
+
+
+@pytest.mark.django_db
+def test_jwt_refresh_rotation_replay_and_logout_blacklist(client, dual_tenants):
+    """CRM-008: verify refresh rotation, replay rejection after rotation, and logout revocation."""
+    login_resp = client.post(
+        "/api/v1/auth/staff/login/",
+        data=json.dumps(
+            {
+                "email": "recruiter@acme.example.test",
+                "password": dual_tenants["password"],
+                "company_slug": "acme-staffing-synth",
+            }
+        ),
+        content_type="application/json",
+    )
+    assert login_resp.status_code == 200, login_resp.content
+    tokens_1 = login_resp.json()
+    refresh_1 = tokens_1["refresh"]
+
+    # Rotate refresh_1 -> refresh_2
+    rot_resp = client.post(
+        "/api/v1/auth/token/refresh/",
+        data=json.dumps({"refresh": refresh_1}),
+        content_type="application/json",
+    )
+    assert rot_resp.status_code == 200, rot_resp.content
+    tokens_2 = rot_resp.json()
+    refresh_2 = tokens_2["refresh"]
+    assert refresh_2 != refresh_1
+
+    # Replay of rotated refresh_1 must be rejected (401 blacklisted)
+    replay_resp = client.post(
+        "/api/v1/auth/token/refresh/",
+        data=json.dumps({"refresh": refresh_1}),
+        content_type="application/json",
+    )
+    assert replay_resp.status_code == 401
+
+    # Logout blacklists refresh_2 so subsequent refresh attempts fail (401)
+    logout_resp = client.post(
+        "/api/v1/auth/logout/",
+        data=json.dumps({"refresh": refresh_2}),
+        content_type="application/json",
+        **_auth_headers(tokens_2["access"]),
+    )
+    assert logout_resp.status_code == 200
+    assert logout_resp.json()["detail"] == "Logged out successfully."
+    post_logout_refresh = client.post(
+        "/api/v1/auth/token/refresh/",
+        data=json.dumps({"refresh": refresh_2}),
+        content_type="application/json",
+    )
+    assert post_logout_refresh.status_code == 401

@@ -11,6 +11,7 @@ from rest_framework.permissions import BasePermission
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from apps.analytics.jobs import send_daily_management_summary
 from apps.analytics.models import RecruitmentCost
 from apps.analytics.serializers import RecruitmentCostCreateSerializer, RecruitmentCostSerializer
 from apps.analytics.services import (
@@ -20,7 +21,7 @@ from apps.analytics.services import (
     parse_analytics_filters,
     reconcile_analytics_with_sql,
 )
-from apps.analytics.tasks import send_daily_management_summary_task
+from apps.analytics.superset import build_superset_embed_payload
 from apps.jobs.models import Job
 from apps.rbac.permissions import (
     HasDynamicRBACPermission,
@@ -83,14 +84,14 @@ class AnalyticsDashboardView(APIView):
 
 
 class AnalyticsReconcileView(APIView):
-    """Cross-verify analytics totals directly against raw SQL tables and MySQL views."""
+    """Cross-verify analytics totals directly against raw SQL tables and reporting views."""
 
     permission_classes = [HasDynamicRBACPermission]
     required_permission = "dashboards.read"
 
     @extend_schema(
         tags=["Analytics & Reports"],
-        summary="Reconcile dashboard metrics against source MySQL tables & reporting views",
+        summary="Reconcile dashboard metrics against source SQL tables & reporting views",
         parameters=_FILTER_PARAMS,
         responses={200: OpenApiTypes.OBJECT},
     )
@@ -253,8 +254,30 @@ class TriggerDailyManagementSummaryView(APIView):
         responses={200: OpenApiTypes.OBJECT},
     )
     def post(self, request):
-        res = send_daily_management_summary_task(company_id=str(request.user.company_id))
+        res = send_daily_management_summary(company_id=str(request.user.company_id))
         return Response(res, status=status.HTTP_200_OK)
+
+
+class AnalyticsSupersetEmbedView(APIView):
+    """Issue read-only Superset guest-token embed config locked strictly to tenant/role."""
+
+    permission_classes = [HasDynamicRBACPermission]
+    required_permission = "dashboards.read"
+
+    @extend_schema(
+        tags=["Analytics & Reports"],
+        summary="Fetch Superset embed metadata & RLS-enforced guest token for staff session",
+        responses={200: OpenApiTypes.OBJECT},
+    )
+    def get(self, request):
+        scope = getattr(request, "rbac_scope", "all")
+        try:
+            payload = build_superset_embed_payload(user=request.user, scope=scope)
+        except PermissionError as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_403_FORBIDDEN)
+        except ValueError as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+        return Response(payload, status=status.HTTP_200_OK)
 
 
 class ClientAnalyticsDashboardView(APIView):
@@ -277,4 +300,24 @@ class ClientAnalyticsDashboardView(APIView):
             actor_user=request.user,
             agency_only=True,
         )
+        return Response(payload, status=status.HTTP_200_OK)
+
+
+class ClientSupersetEmbedView(APIView):
+    """Client Portal: issue Superset embed config locked strictly to client_id + agency jobs."""
+
+    permission_classes = [IsClientPortalUser]
+
+    @extend_schema(
+        tags=["Client Portal"],
+        summary="Fetch Superset embed metadata & RLS-enforced guest token for client session",
+        responses={200: OpenApiTypes.OBJECT},
+    )
+    def get(self, request):
+        try:
+            payload = build_superset_embed_payload(user=request.user, scope="own")
+        except PermissionError as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_403_FORBIDDEN)
+        except ValueError as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
         return Response(payload, status=status.HTTP_200_OK)

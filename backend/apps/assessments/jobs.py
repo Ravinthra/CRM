@@ -1,18 +1,15 @@
-"""Tenant-scoped Celery background tasks for M6 Round 2 invites and plagiarism checks."""
+"""Tenant-scoped Round 2 invite & intra-tenant plagiarism audit runners."""
 
 from __future__ import annotations
 
 import hashlib
-
-from celery import shared_task
 
 from apps.assessments.models import AssessmentAttempt, CodeSubmission
 from apps.assessments.plagiarism import detect_code_plagiarism
 from apps.core.messaging import dispatch_message
 
 
-@shared_task(name="assessments.send_round2_invite")
-def send_round2_invite_task(*, company_id: str, attempt_id: str) -> dict:
+def send_round2_invite(*, company_id: str, attempt_id: str) -> dict:
     """Idempotently dispatch Round 2 invite notification within strict tenant boundary."""
     attempt = AssessmentAttempt.objects.select_related(
         "company",
@@ -21,7 +18,7 @@ def send_round2_invite_task(*, company_id: str, attempt_id: str) -> dict:
         "assessment",
     ).get(id=attempt_id)
     if str(attempt.company_id) != str(company_id):
-        raise PermissionError("Cross-tenant Celery Round 2 invite task rejected.")
+        raise PermissionError("Cross-tenant Round 2 invite job rejected.")
 
     digest = hashlib.sha256(f"{attempt.id}:{attempt.assessment_id}".encode()).hexdigest()[:12]
     log = dispatch_message(
@@ -40,12 +37,11 @@ def send_round2_invite_task(*, company_id: str, attempt_id: str) -> dict:
     return {"dispatch_log_id": str(log.id), "status": log.status}
 
 
-@shared_task(name="assessments.process_plagiarism_audit")
-def process_plagiarism_audit_task(*, company_id: str, attempt_id: str) -> dict:
+def process_plagiarism_audit(*, company_id: str, attempt_id: str) -> dict:
     """Run/verify intra-company code plagiarism detection for finalized attempt submissions."""
     attempt = AssessmentAttempt.objects.select_related("company").get(id=attempt_id)
     if str(attempt.company_id) != str(company_id):
-        raise PermissionError("Cross-tenant Celery plagiarism audit task rejected.")
+        raise PermissionError("Cross-tenant plagiarism audit job rejected.")
 
     subs = CodeSubmission.objects.filter(
         company=attempt.company,

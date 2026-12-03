@@ -8,6 +8,7 @@ from django.db import transaction
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
+from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import status
 from rest_framework.permissions import AllowAny, IsAuthenticated
@@ -17,6 +18,7 @@ from rest_framework.views import APIView
 from apps.accounts.models import PortalType, User
 from apps.core.adapters import MarketplaceWebhookAdapter
 from apps.rbac.permissions import HasDynamicRBACPermission, IsSuperAdminUser
+from apps.tenants.jobs import export_audit_logs
 from apps.tenants.models import (
     AuditLog,
     Company,
@@ -48,7 +50,6 @@ from apps.tenants.services import (
     record_audit_event,
     verify_marketplace_signature,
 )
-from apps.tenants.tasks import export_audit_logs_task
 
 
 class CompanyDetailView(APIView):
@@ -127,12 +128,10 @@ class CompanyUsersListCreateView(APIView):
         data = serializer.validated_data
         email = data["email"].strip().lower()
         portal_type = data["portal_type"]
-
-        if portal_type == PortalType.STAFF and not data.get("password"):
-            return Response(
-                {"password": ["Password is required when creating a staff account."]},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
+        raw_password = data.get("password") or ""
+        wants_setup_code = bool(data.get("issue_setup_code")) or (
+            portal_type in {PortalType.STAFF, PortalType.CLIENT} and not raw_password
+        )
 
         if User.objects.filter(
             company_id=request.user.company_id,
@@ -148,7 +147,7 @@ class CompanyUsersListCreateView(APIView):
         user = User.objects.create_user(
             email=email,
             full_name=data["full_name"],
-            password=data.get("password") or None,
+            password=raw_password or None,
             company=request.user.company,
             portal_type=portal_type,
             department=data.get("department", ""),
@@ -156,6 +155,12 @@ class CompanyUsersListCreateView(APIView):
         )
         if roles:
             assign_user_roles(user, roles, request.user)
+
+        setup_handoff = None
+        if wants_setup_code:
+            from apps.accounts.services import issue_setup_code
+
+            setup_handoff = issue_setup_code(user=user, issued_by=request.user, request=request)
 
         record_audit_event(
             company=request.user.company,
@@ -167,7 +172,35 @@ class CompanyUsersListCreateView(APIView):
             metadata={"portal_type": portal_type, "roles": [r.name for r in roles]},
             request=request,
         )
-        return Response(TenantUserSerializer(user).data, status=status.HTTP_201_CREATED)
+        payload = TenantUserSerializer(user).data
+        if setup_handoff is not None:
+            payload["setup_handoff"] = setup_handoff
+        return Response(payload, status=status.HTTP_201_CREATED)
+
+
+class CompanyUserSetupCodeView(APIView):
+    """Admin: generate a fresh 24-hour direct setup code / QR for a Staff or Client user."""
+
+    permission_classes = [HasDynamicRBACPermission]
+    required_permission = "users_roles_settings.update"
+
+    @extend_schema(
+        tags=["Users"],
+        summary="Issue a fresh 24-hour direct setup code and QR for a user (never emailed)",
+        request=None,
+        responses={200: OpenApiTypes.OBJECT},
+    )
+    def post(self, request, user_id):
+        from apps.accounts.services import issue_setup_code
+
+        target = get_object_or_404(User, id=user_id, company_id=request.user.company_id)
+        if target.portal_type not in {PortalType.STAFF, PortalType.CLIENT}:
+            return Response(
+                {"detail": "Direct setup codes are issued for Staff and Client accounts only."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        handoff = issue_setup_code(user=target, issued_by=request.user, request=request)
+        return Response(handoff, status=status.HTTP_200_OK)
 
 
 class CompanyUserDetailView(APIView):
@@ -491,14 +524,14 @@ class AuditLogExportCSVView(APIView):
 
 
 class AuditLogAsyncExportView(APIView):
-    """Trigger background Celery audit export strictly scoped to current company."""
+    """Trigger background tenant-scoped CSV export strictly scoped to current company."""
 
     permission_classes = [HasDynamicRBACPermission]
     required_permission = "audit_logs.export"
 
     @extend_schema(
         tags=["Audit Logs"],
-        summary="Queue background tenant-scoped CSV export via Celery",
+        summary="Queue background tenant-scoped CSV export",
         request=None,
         responses={202: TenantExportArtifactSerializer},
     )
@@ -508,7 +541,7 @@ class AuditLogAsyncExportView(APIView):
             requested_by=request.user,
             export_type="audit_logs_csv",
         )
-        export_audit_logs_task.delay(
+        export_audit_logs(
             company_id=str(request.user.company_id),
             requested_by_user_id=str(request.user.id),
             export_id=str(artifact.id),

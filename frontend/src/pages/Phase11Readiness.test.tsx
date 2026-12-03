@@ -11,21 +11,30 @@ const sampleReadiness: api.DeploymentReadinessResponse = {
   portal_scope: "staff",
   settings_module: "config.settings.staging",
   debug_mode: false,
-  database_vendor: "mysql",
+  database_vendor: "postgresql",
   pending_migrations_count: 0,
+  reporting_views_present: [
+    "v_report_job_funnel",
+    "v_report_source_quality",
+    "v_report_recruiter_performance",
+  ],
   mysql_reporting_views_present: [
     "v_report_job_funnel",
     "v_report_source_quality",
     "v_report_recruiter_performance",
   ],
-  celery_beat_tasks: [
-    "analytics.send_daily_management_summary",
-    "aptitude.expire_overdue_attempts",
-    "interviews.check_no_shows",
-    "offers.process_reminders_and_expiry",
-    "offers.send_joining_reminders",
-    "privacy.purge_expired_recordings",
+  scheduled_jobs: [
+    "/jobs/screening",
+    "/jobs/reminders",
+    "/jobs/no-show",
+    "/jobs/offer-expiry",
+    "/jobs/recording-cleanup",
   ],
+  providers: {
+    ai_provider: "gemini",
+    speech_provider: "gemini_audio",
+    file_storage: "cloudinary",
+  },
   marketplace_status: {
     name: "microsoft_marketplace",
     category: "billing_webhook",
@@ -78,13 +87,16 @@ const sampleReadiness: api.DeploymentReadinessResponse = {
     backup_restore_script_sh: true,
     staging_deploy_workflow: true,
     rollback_runbook: true,
+    azure_prod_compose: true,
+    azure_nginx_conf: true,
+    deployment_azure_doc: true,
   },
   checks: [
     {
-      key: "mysql_8_primary",
-      label: "MySQL 8 Database & Strict Mode",
+      key: "postgres_primary",
+      label: "PostgreSQL Primary Database (Supabase / Azure)",
       passed: true,
-      details: "vendor=mysql, fallback_active=False",
+      details: "vendor=postgresql, fallback_active=False",
     },
     {
       key: "staging_artifacts_complete",
@@ -104,7 +116,7 @@ describe("Phase 11 Staging, Backup & Marketplace Release Readiness UI", () => {
     vi.clearAllMocks();
   });
 
-  it("renders pre-flight checks, 8/8 infra artifacts, Celery Beat jobs & honest mock modes", async () => {
+  it("renders pre-flight checks, 8/8 infra artifacts, Scheduler jobs & honest mock modes", async () => {
     const spy = vi
       .spyOn(api, "fetchDeploymentReadinessApi")
       .mockResolvedValue(sampleReadiness);
@@ -118,10 +130,12 @@ describe("Phase 11 Staging, Backup & Marketplace Release Readiness UI", () => {
     expect(
       await screen.findByRole("heading", { name: /Azure Staging, Backup & Release Readiness/i })
     ).toBeInTheDocument();
-    expect(screen.getByText(/MYSQL · 0 pending/i)).toBeInTheDocument();
-    expect(screen.getByText(/6 Periodic Jobs/i)).toBeInTheDocument();
-    expect(screen.getByText(/Azure Container Apps Bicep Stack/i)).toBeInTheDocument();
-    expect(screen.getByText("privacy.purge_expired_recordings")).toBeInTheDocument();
+    expect(screen.getByText(/POSTGRESQL · 0 pending/i)).toBeInTheDocument();
+    expect(screen.getByText(/5 Protected Jobs/i)).toBeInTheDocument();
+    expect(
+      screen.getByText(/Azure PostgreSQL B1MS & Linux VM Bicep Stack/i)
+    ).toBeInTheDocument();
+    expect(screen.getByText("/jobs/recording-cleanup")).toBeInTheDocument();
     expect(screen.getAllByText("MOCK").length).toBeGreaterThanOrEqual(2);
 
     fireEvent.click(screen.getByRole("button", { name: "Refresh Readiness" }));

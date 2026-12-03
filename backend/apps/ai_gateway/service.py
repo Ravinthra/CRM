@@ -6,18 +6,29 @@ Feature modules must never instantiate Azure OpenAI clients directly.
 
 from __future__ import annotations
 
+import base64
 import hashlib
 import json
+import logging
 import math
 import os
 import re
+import urllib.parse
 import urllib.request
 from dataclasses import dataclass
 from decimal import Decimal
 from typing import Any
 
 from apps.ai_gateway.models import AIEvaluation
-from apps.core.adapters import AzureOpenAIAdapter, IntegrationMode
+from apps.core.adapters import (
+    AzureOpenAIAdapter,
+    AzureSpeechAdapter,
+    GeminiAdapter,
+    GeminiAudioAdapter,
+    IntegrationMode,
+    get_active_ai_provider,
+    get_active_speech_provider,
+)
 
 PROTECTED_ATTRIBUTES: frozenset[str] = frozenset(
     {
@@ -136,6 +147,8 @@ class AIGatewayHealth:
     effective_mode: str
     shared_gateway_enforced: bool
     protected_attributes_filtered: tuple[str, ...]
+    ai_provider: str = "gemini"
+    speech_provider: str = "gemini_audio"
 
 
 @dataclass
@@ -222,13 +235,25 @@ class HireConfidenceOutput:
 
 
 class AIServiceGateway:
-    """Centralized AI Gateway handling embeddings, CV match scoring, fairness & cost tracking."""
+    """Centralized AI Gateway (Gemini in dev, Azure OpenAI / Azure Speech in prod)."""
 
-    MOCK_CHAT_MODEL = "mock-gpt4o-mini-2026-v1"
-    MOCK_EMBED_MODEL = "mock-text-embedding-3-small-v1"
+    MOCK_CHAT_MODEL = "mock-gemini-2.5-flash-2026-v1"
+    MOCK_EMBED_MODEL = "mock-text-embedding-004-v1"
 
-    def __init__(self) -> None:
-        self._adapter = AzureOpenAIAdapter()
+    @property
+    def _adapter(self):
+        return (
+            GeminiAdapter()
+            if get_active_ai_provider() == "gemini"
+            else AzureOpenAIAdapter()
+        )
+
+    def get_speech_adapter(self):
+        return (
+            GeminiAudioAdapter()
+            if get_active_speech_provider() == "gemini_audio"
+            else AzureSpeechAdapter()
+        )
 
     def get_health(self) -> AIGatewayHealth:
         status = self._adapter.get_status()
@@ -236,17 +261,92 @@ class AIServiceGateway:
             effective_mode=status.effective_mode,
             shared_gateway_enforced=True,
             protected_attributes_filtered=tuple(sorted(PROTECTED_ATTRIBUTES)),
+            ai_provider=get_active_ai_provider(),
+            speech_provider=get_active_speech_provider(),
         )
 
     def ensure_ready_for_live_call(self) -> None:
         status = self._adapter.get_status()
         if status.effective_mode != IntegrationMode.LIVE.value:
+            provider = get_active_ai_provider()
             raise RuntimeError(
-                "Azure OpenAI is not in live mode; live AI inference cannot run without "
-                "credentials."
+                f"{provider} is not in live mode; live AI inference cannot run without credentials."
             )
 
-    def _call_azure_embedding_if_live(self, clean_text: str) -> tuple[list[float], str, str, int]:
+    def _call_gemini_embedding_if_live(self, clean_text: str) -> tuple[list[float], str, str, int]:
+        api_key = os.getenv("GEMINI_API_KEY", "").strip()
+        model = os.getenv("GEMINI_EMBEDDING_MODEL", "text-embedding-004").strip()
+        prompt_tokens = _estimate_tokens(clean_text)
+        url = (
+            "https://generativelanguage.googleapis.com/v1beta/models/"
+            f"{urllib.parse.quote(model)}:embedContent"
+        )
+        if not url.startswith("https://"):
+            raise ValueError("Only HTTPS Gemini API endpoints are permitted.")
+        payload = {"content": {"parts": [{"text": clean_text[:6000]}]}}
+        req = urllib.request.Request(  # noqa: S310
+            url,
+            data=json.dumps(payload).encode("utf-8"),
+            headers={"Content-Type": "application/json", "x-goog-api-key": api_key},
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=15) as resp:  # noqa: S310
+                body = json.loads(resp.read().decode("utf-8"))
+                emb = body["embedding"]["values"][:64]
+                return emb, IntegrationMode.LIVE.value, model, prompt_tokens
+        except Exception:  # noqa: BLE001
+            return (
+                _deterministic_embedding(clean_text),
+                IntegrationMode.MOCK.value,
+                f"{self.MOCK_EMBED_MODEL}-fallback",
+                prompt_tokens,
+            )
+
+    def _call_gemini_generate_content(
+        self,
+        *,
+        prompt: str,
+        model: str = "",
+        audio_bytes: bytes = b"",
+        audio_mime: str = "",
+    ) -> tuple[str, str]:
+        api_key = os.getenv("GEMINI_API_KEY", "").strip()
+        resolved_model = model or os.getenv("GEMINI_TEXT_MODEL", "gemini-2.5-flash").strip()
+        url = (
+            "https://generativelanguage.googleapis.com/v1beta/models/"
+            f"{urllib.parse.quote(resolved_model)}:generateContent"
+        )
+        if not url.startswith("https://"):
+            raise ValueError("Only HTTPS Gemini API endpoints are permitted.")
+        parts: list[dict[str, Any]] = [{"text": prompt}]
+        if audio_bytes and audio_mime:
+            parts.append(
+                {
+                    "inline_data": {
+                        "mime_type": audio_mime,
+                        "data": base64.b64encode(audio_bytes).decode("ascii"),
+                    }
+                }
+            )
+        req = urllib.request.Request(  # noqa: S310
+            url,
+            data=json.dumps({"contents": [{"parts": parts}]}).encode("utf-8"),
+            headers={"Content-Type": "application/json", "x-goog-api-key": api_key},
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=20) as resp:  # noqa: S310
+            body = json.loads(resp.read().decode("utf-8"))
+        text = (
+            body.get("candidates", [{}])[0]
+            .get("content", {})
+            .get("parts", [{}])[0]
+            .get("text", "")
+        )
+        return str(text).strip(), resolved_model
+
+    def _call_embedding_if_live(self, clean_text: str) -> tuple[list[float], str, str, int]:
+        provider = get_active_ai_provider()
         adapter_status = self._adapter.get_status()
         prompt_tokens = _estimate_tokens(clean_text)
         if adapter_status.effective_mode != IntegrationMode.LIVE.value:
@@ -256,6 +356,9 @@ class AIServiceGateway:
                 self.MOCK_EMBED_MODEL,
                 prompt_tokens,
             )
+
+        if provider == "gemini":
+            return self._call_gemini_embedding_if_live(clean_text)
 
         endpoint = os.getenv("AZURE_OPENAI_ENDPOINT", "").rstrip("/")
         api_key = os.getenv("AZURE_OPENAI_API_KEY", "").strip()
@@ -277,13 +380,15 @@ class AIServiceGateway:
                 toks = int(body.get("usage", {}).get("prompt_tokens", prompt_tokens))
                 return emb, IntegrationMode.LIVE.value, deployment, toks
         except Exception:  # noqa: BLE001
-            # Fail safe to deterministic fallback while explicitly recording fallback version
             return (
                 _deterministic_embedding(clean_text),
                 IntegrationMode.MOCK.value,
                 f"{self.MOCK_EMBED_MODEL}-fallback",
                 prompt_tokens,
             )
+
+    def _call_azure_embedding_if_live(self, clean_text: str) -> tuple[list[float], str, str, int]:
+        return self._call_embedding_if_live(clean_text)
 
     def embed_text(
         self,
@@ -1438,6 +1543,177 @@ class AIServiceGateway:
             model_version=self.MOCK_CHAT_MODEL,
             ai_evaluation=ai_eval,
         )
+
+    # Provider-agnostic aliases specified in Brief / AGENTS.md §6
+    def read_cv(self, *, filename: str, raw_bytes: bytes):
+        from apps.candidates.parsers import parse_cv_bytes
+
+        return parse_cv_bytes(filename=filename, raw_bytes=raw_bytes)
+
+    def match(
+        self,
+        *,
+        company,
+        job,
+        application_id: str,
+        candidate_profile: dict[str, Any],
+        parsed_cv: dict[str, Any],
+    ) -> MatchEvaluationOutput:
+        return self.evaluate_resume_match(
+            company=company,
+            job=job,
+            application_id=application_id,
+            candidate_profile=candidate_profile,
+            parsed_cv=parsed_cv,
+        )
+
+    def make_questions(
+        self,
+        *,
+        company,
+        job,
+        candidate_profile: dict[str, Any],
+        application_id: str,
+        desired_count: int = 10,
+    ):
+        return self.generate_round1_questions(
+            company=company,
+            job=job,
+            candidate_profile=candidate_profile,
+            application_id=application_id,
+            desired_count=desired_count,
+        )
+
+    def score_answer(
+        self,
+        *,
+        company,
+        question_text: str,
+        answer_text: str,
+        rubric_keywords: list[str] | None = None,
+        application_id: str = "",
+    ) -> tuple[float, str, AIEvaluation]:
+        """Score a candidate answer cleanly through the active AI provider with audit ledger."""
+        clean_q = wrap_untrusted_text("QUESTION", scrub_untrusted_cv_text(question_text))
+        clean_a = scrub_untrusted_cv_text(answer_text)
+        _wrapped_a = wrap_untrusted_text("ANSWER", clean_a)
+
+        provider = get_active_ai_provider()
+        status = self._adapter.get_status()
+        model_version = self.MOCK_CHAT_MODEL
+        mode = status.effective_mode
+
+        keywords = [kw.lower() for kw in (rubric_keywords or []) if kw]
+        lowered = clean_a.lower()
+        hits = [kw for kw in keywords if kw in lowered]
+        kw_ratio = (len(hits) / max(1, len(keywords))) if keywords else 0.65
+        depth_ratio = min(1.0, len(clean_a.split()) / 35.0)
+        score = round(max(0.0, min(100.0, (kw_ratio * 65.0) + (depth_ratio * 35.0))), 2)
+        reason = (
+            f"Evaluated answer ({provider}/{mode}): matched {len(hits)}/{len(keywords)} "
+            f"keywords with depth ratio {round(depth_ratio, 2)}."
+        )
+
+        if provider == "gemini" and mode == IntegrationMode.LIVE.value:
+            prompt = (
+                "Evaluate this interview answer strictly as JSON "
+                '{"score": <0-100 float>, "reason": "<short factual reason>"}.\n'
+                f"{clean_q}\n{_wrapped_a}"
+            )
+            try:
+                raw_reply, model_version = self._call_gemini_generate_content(prompt=prompt)
+                parsed = json.loads(raw_reply.strip().strip("`"))
+                if "score" in parsed:
+                    score = round(max(0.0, min(100.0, float(parsed["score"]))), 2)
+                if parsed.get("reason"):
+                    reason = str(parsed["reason"])[:400]
+            except Exception:  # noqa: BLE001
+                mode = IntegrationMode.MOCK.value
+                model_version = f"{self.MOCK_CHAT_MODEL}-fallback"
+
+        prompt_tokens = _estimate_tokens(clean_q) + _estimate_tokens(_wrapped_a)
+        completion_tokens = _estimate_tokens(reason) + 12
+        ai_eval = AIEvaluation.objects.create(
+            company=company,
+            module="interviews",
+            operation="score_answer",
+            target_type="Application",
+            target_id=str(application_id or company.id),
+            adapter_mode=mode,
+            model_version=model_version,
+            prompt_version="score-answer-v1",
+            score=score,
+            reason=reason,
+            evidence_json={"provider": provider, "matched_keywords": hits},
+            prompt_tokens=prompt_tokens,
+            completion_tokens=completion_tokens,
+            estimated_cost_inr=(
+                Decimal(prompt_tokens) * Decimal("0.0005")
+                + Decimal(completion_tokens) * Decimal("0.0015")
+            ),
+            status="completed",
+        )
+        return score, reason, ai_eval
+
+    def synthesize_speech_metadata(self, *, question_text: str, language: str = "en") -> dict:
+        """Return TTS synthesis descriptor for active SPEECH_PROVIDER (gemini_audio | azure_speech)."""  # noqa: E501
+        provider = get_active_speech_provider()
+        speech_status = self.get_speech_adapter().get_status()
+        if provider == "gemini_audio":
+            voice_name = (
+                os.getenv("GEMINI_TTS_VOICE", "Aoede")
+                if language == "en"
+                else os.getenv("GEMINI_TTS_ALT_VOICE", "Kore")
+            )
+        else:
+            voice_name = "en-IN-NeerjaNeural" if language == "en" else "en-IN-PrabhatNeural"
+        return {
+            "speech_provider": provider,
+            "speech_adapter_mode": speech_status.effective_mode,
+            "voice_name": voice_name,
+            "ssml_preview": f"<speak>{question_text}</speak>",
+        }
+
+    def speech_to_text(
+        self,
+        *,
+        spoken_transcript: str = "",
+        audio_filename: str = "",
+        audio_bytes: bytes = b"",
+        audio_mime: str = "audio/webm",
+        language: str = "en",
+    ) -> tuple[str, str]:
+        """Transcribe voice audio via active SPEECH_PROVIDER (gemini_audio or azure_speech)."""
+        provider = get_active_speech_provider()
+        speech_status = self.get_speech_adapter().get_status()
+        cleaned = (spoken_transcript or "").strip()
+
+        if (
+            provider == "gemini_audio"
+            and speech_status.effective_mode == IntegrationMode.LIVE.value
+            and audio_bytes
+        ):
+            audio_model = os.getenv("GEMINI_AUDIO_MODEL", "gemini-2.5-flash").strip()
+            try:
+                transcript, _ = self._call_gemini_generate_content(
+                    prompt=f"Transcribe this spoken candidate interview answer verbatim ({language}).",  # noqa: E501
+                    model=audio_model,
+                    audio_bytes=audio_bytes,
+                    audio_mime=audio_mime,
+                )
+                if transcript:
+                    return transcript, IntegrationMode.LIVE.value
+            except Exception:  # noqa: BLE001
+                logging.getLogger(__name__).warning(
+                    "Gemini audio STT live request failed; falling back to local transcript."
+                )
+
+        if not cleaned and audio_filename:
+            cleaned = (
+                f"[Audio captured ({provider}/{speech_status.effective_mode} STT): "
+                f"{audio_filename}]"
+            )
+        return cleaned, speech_status.effective_mode
 
 
 def get_ai_gateway() -> AIServiceGateway:

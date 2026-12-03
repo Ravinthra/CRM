@@ -1,4 +1,4 @@
-"""REST API views for M7 Offers, WeasyPrint PDF, Email OTP Acceptance & Onboarding."""
+"""REST API views for M7 Offers, WeasyPrint PDF, Passkey Acceptance & Onboarding."""
 
 from __future__ import annotations
 
@@ -15,6 +15,10 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.jobs.models import Application, Job
+from apps.offers.jobs import (
+    process_offer_reminders_and_expiry,
+    send_joining_reminders,
+)
 from apps.offers.models import (
     OfferLetter,
     OfferStatus,
@@ -30,7 +34,6 @@ from apps.offers.serializers import (
     OfferCreateSerializer,
     OfferLetterCandidateSerializer,
     OfferLetterStaffSerializer,
-    OfferOTPRequestSerializer,
     OfferRespondSerializer,
     OfferTemplateCreateSerializer,
     OfferTemplateSerializer,
@@ -42,6 +45,7 @@ from apps.offers.serializers import (
 )
 from apps.offers.services import (
     approve_and_optionally_send_offer,
+    begin_offer_passkey_challenge,
     confirm_joining_outcome,
     create_offer_draft,
     ensure_default_offer_template,
@@ -50,8 +54,7 @@ from apps.offers.services import (
     normalize_ctc_breakup,
     read_offer_pdf_bytes,
     read_onboarding_doc_bytes,
-    request_offer_acceptance_otp,
-    respond_to_offer_with_otp,
+    respond_to_offer_with_passkey,
     review_onboarding_document,
     send_approved_offer,
     submit_offer_for_approval,
@@ -59,10 +62,6 @@ from apps.offers.services import (
     upload_onboarding_document_file,
     verify_offer_pdf_download_token,
     verify_onboarding_doc_download_token,
-)
-from apps.offers.tasks import (
-    process_offer_reminders_and_expiry_task,
-    send_joining_reminders_task,
 )
 from apps.rbac.permissions import (
     HasDynamicRBACPermission,
@@ -444,7 +443,7 @@ class OfferExpirySweepView(APIView):
         responses={200: OpenApiTypes.OBJECT},
     )
     def post(self, request):
-        res = process_offer_reminders_and_expiry_task(company_id=str(request.user.company_id))
+        res = process_offer_reminders_and_expiry(company_id=str(request.user.company_id))
         return Response(res, status=status.HTTP_200_OK)
 
 
@@ -592,7 +591,7 @@ class StaffSendJoiningReminderView(APIView):
         responses={200: OpenApiTypes.OBJECT},
     )
     def post(self, request):
-        res = send_joining_reminders_task(company_id=str(request.user.company_id))
+        res = send_joining_reminders(company_id=str(request.user.company_id))
         return Response(res, status=status.HTTP_200_OK)
 
 
@@ -670,15 +669,17 @@ class ClientPortalOffersView(APIView):
 
 
 # -------------------------------------------------------------------------
-# Candidate Portal Offer Acceptance (OTP) & 7-Doc Onboarding Views
+# Candidate Portal Offer Acceptance (Passkey) & 7-Doc Onboarding Views
 # -------------------------------------------------------------------------
 
 
 def _candidate_offers_queryset(request):
+    from apps.candidates.models import Candidate
+
     return (
         OfferLetter.objects.filter(
+            Candidate.owner_q(request.user),
             company_id=request.user.company_id,
-            candidate__email=request.user.email,
             status__in=[
                 OfferStatus.SENT,
                 OfferStatus.ACCEPTED,
@@ -729,49 +730,39 @@ class CandidateOfferPDFDownloadView(APIView):
         return resp
 
 
-class CandidateOfferOTPRequestView(APIView):
-    """Candidate Portal: request hashed single-use email OTP to accept or decline an offer."""
+class CandidateOfferPasskeyOptionsView(APIView):
+    """Candidate Portal: generate WebAuthn passkey challenge for formal offer acceptance."""
 
     permission_classes = [IsCandidatePortalUser]
-    throttle_scope = "otp_request"
+    throttle_scope = "passkey_auth"
 
     @extend_schema(
         tags=["Candidate Portal"],
-        summary="Request single-use email OTP for offer acceptance or decline",
-        request=OfferOTPRequestSerializer,
+        summary="Begin WebAuthn passkey confirmation for offer acceptance",
+        request=None,
         responses={200: OpenApiTypes.OBJECT},
     )
     def post(self, request, offer_id):
         offer = get_object_or_404(_candidate_offers_queryset(request), id=offer_id)
-        serializer = OfferOTPRequestSerializer(data=request.data or {})
-        serializer.is_valid(raise_exception=True)
         try:
-            challenge = request_offer_acceptance_otp(
+            opts = begin_offer_passkey_challenge(
                 offer=offer,
                 candidate_user=request.user,
-                action_intended=serializer.validated_data["action_intended"],
-                request=request,
             )
         except DjangoValidationError as exc:
             return Response({"detail": exc.messages}, status=status.HTTP_400_BAD_REQUEST)
-        return Response(
-            {
-                "detail": "Verification code dispatched to your registered email.",
-                "expires_at": challenge.expires_at.isoformat(),
-            },
-            status=status.HTTP_200_OK,
-        )
+        return Response(opts, status=status.HTTP_200_OK)
 
 
 class CandidateOfferRespondView(APIView):
-    """Candidate Portal: accept or decline offer using email OTP (records time & IP)."""
+    """Candidate Portal: accept offer with passkey (saving time, device & IP) or decline with reason."""  # noqa: E501
 
     permission_classes = [IsCandidatePortalUser]
-    throttle_scope = "otp_verify"
+    throttle_scope = "passkey_auth"
 
     @extend_schema(
         tags=["Candidate Portal"],
-        summary="Accept or decline sent offer via email OTP",
+        summary="Accept sent offer via passkey or decline with written reason",
         request=OfferRespondSerializer,
         responses={200: OpenApiTypes.OBJECT},
     )
@@ -780,11 +771,12 @@ class CandidateOfferRespondView(APIView):
         serializer = OfferRespondSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         try:
-            updated, suggestions = respond_to_offer_with_otp(
+            updated, suggestions = respond_to_offer_with_passkey(
                 offer=offer,
                 candidate_user=request.user,
                 action=serializer.validated_data["action"],
-                otp_code=serializer.validated_data["otp"],
+                challenge_id=serializer.validated_data.get("challenge_id"),
+                credential=serializer.validated_data.get("credential"),
                 decline_reason=serializer.validated_data.get("decline_reason", ""),
                 request=request,
             )
@@ -810,10 +802,12 @@ class CandidateOnboardingChecklistView(APIView):
         responses={200: OnboardingRecordSerializer(many=True)},
     )
     def get(self, request):
+        from apps.candidates.models import Candidate
+
         records = (
             OnboardingRecord.objects.filter(
+                Candidate.owner_q(request.user),
                 company_id=request.user.company_id,
-                candidate__email=request.user.email,
             )
             .select_related("application", "application__job", "candidate", "offer", "confirmed_by")
             .order_by("-created_at")
@@ -834,11 +828,12 @@ class CandidateOnboardingDocUploadView(APIView):
         responses={200: OnboardingDocumentSerializer},
     )
     def post(self, request, doc_id):
+        from apps.candidates.models import Candidate
+
         doc = get_object_or_404(
-            OnboardingDocument,
+            OnboardingDocument.objects.filter(Candidate.owner_q(request.user)),
             id=doc_id,
             company_id=request.user.company_id,
-            candidate__email=request.user.email,
         )
         serializer = OnboardingDocUploadSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)

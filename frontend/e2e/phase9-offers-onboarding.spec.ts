@@ -1,18 +1,4 @@
 import { expect, test } from "@playwright/test";
-import fs from "node:fs";
-import path from "node:path";
-
-const MOCK_MAILBOX = path.resolve("../backend/tmp_mock_mailbox.json");
-
-function readLatestOtpFor(email: string): string {
-  const raw = fs.readFileSync(MOCK_MAILBOX, "utf-8");
-  const entries = JSON.parse(raw) as Array<{ to: string; otp?: string }>;
-  const match = [...entries].reverse().find((item) => item.to === email && item.otp);
-  if (!match || !match.otp) {
-    throw new Error(`No mock OTP found in ${MOCK_MAILBOX} for ${email}`);
-  }
-  return match.otp;
-}
 
 function makePdfBuffer(lines: string[]): Buffer {
   const ops = ["BT", "/F1 12 Tf", "50 750 Td", "14 TL"];
@@ -63,11 +49,22 @@ const MINIMAL_PNG = Buffer.from(
   "base64"
 );
 
-test.describe("Phase 9 M7 Offers, Email OTP Acceptance & 7-Doc Onboarding", () => {
-  test("Offer Draft -> HR Approval -> PDF -> Client Summary -> OTP Accept/Decline -> 7-Doc Rejection & Re-upload -> Joined", async ({
+test.describe("Phase 9 M7 Offers, Passkey Acceptance & 7-Doc Onboarding", () => {
+  test("Offer Draft -> HR Approval -> PDF -> Client Summary -> Passkey Accept/Decline -> 7-Doc Rejection & Re-upload -> Joined", async ({
     page,
   }) => {
     test.setTimeout(300000);
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send("WebAuthn.enable");
+    await cdp.send("WebAuthn.addVirtualAuthenticator", {
+      options: {
+        protocol: "ctap2",
+        transport: "internal",
+        hasResidentKey: true,
+        hasUserVerification: true,
+        isUserVerified: true,
+      },
+    });
     const consoleErrors: string[] = [];
     const pageErrors: string[] = [];
     page.on("console", (msg) => {
@@ -86,12 +83,8 @@ test.describe("Phase 9 M7 Offers, Email OTP Acceptance & 7-Doc Onboarding", () =
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto("/client/login", { waitUntil: "networkidle" });
     await page.getByLabel("Client Email").fill("client@acme.example.test");
-    await page.getByRole("button", { name: "Send 6-Digit OTP" }).click();
-    await expect(page.getByLabel(/6-Digit Email Verification Code/i)).toBeVisible({ timeout: 15000 });
-    await page
-      .getByLabel(/6-Digit Email Verification Code/i)
-      .fill(readLatestOtpFor("client@acme.example.test"));
-    await page.getByRole("button", { name: "Verify & Enter" }).click();
+    await page.getByLabel("Password").fill("SynthDemo@2026!");
+    await page.getByRole("button", { name: "Sign In to Client Portal" }).click();
     await expect(page.getByText("Raise Job Requisition Request")).toBeVisible({ timeout: 15000 });
 
     await page.getByLabel("Job Title").fill(jobTitle);
@@ -122,12 +115,8 @@ test.describe("Phase 9 M7 Offers, Email OTP Acceptance & 7-Doc Onboarding", () =
 
     await page.goto("/client/login", { waitUntil: "networkidle" });
     await page.getByLabel("Client Email").fill("client@acme.example.test");
-    await page.getByRole("button", { name: "Send 6-Digit OTP" }).click();
-    await expect(page.getByLabel(/6-Digit Email Verification Code/i)).toBeVisible({ timeout: 15000 });
-    await page
-      .getByLabel(/6-Digit Email Verification Code/i)
-      .fill(readLatestOtpFor("client@acme.example.test"));
-    await page.getByRole("button", { name: "Verify & Enter" }).click();
+    await page.getByLabel("Password").fill("SynthDemo@2026!");
+    await page.getByRole("button", { name: "Sign In to Client Portal" }).click();
     await page
       .locator("div")
       .filter({ hasText: jobTitle })
@@ -138,7 +127,7 @@ test.describe("Phase 9 M7 Offers, Email OTP Acceptance & 7-Doc Onboarding", () =
     await expect(page.getByText(/approved and published/i)).toBeVisible({ timeout: 15000 });
     await page.getByRole("button", { name: "Sign Out" }).click();
 
-    // 3. Two synthetic candidates apply on the Career Page
+    // 3. Two synthetic candidates apply on the Career Page (creating Portal Password cleanly)
     const phoneBase = Number(suffix.slice(-5)) % 90000;
     const phone1 = `90000${String(10000 + phoneBase).slice(-5)}`;
     const phone2 = `90000${String(10002 + phoneBase).slice(-5)}`;
@@ -156,6 +145,7 @@ test.describe("Phase 9 M7 Offers, Email OTP Acceptance & 7-Doc Onboarding", () =
       await page.getByLabel("Full Name").fill(name);
       await page.getByLabel("Email Address").fill(email);
       await page.getByLabel(/Indian Mobile/i).fill(phone);
+      await page.getByLabel(/Candidate Portal Password/i).fill("SynthDemo@2026!");
       await page.getByLabel(/Resume \/ CV/i).setInputFiles({
         name: `${name.replace(/\s+/g, "_")}.pdf`,
         mimeType: "application/pdf",
@@ -260,12 +250,8 @@ test.describe("Phase 9 M7 Offers, Email OTP Acceptance & 7-Doc Onboarding", () =
     // 7. Client sees read-only Agency Offers without salary CTC or personal IP
     await page.goto("/client/login", { waitUntil: "networkidle" });
     await page.getByLabel("Client Email").fill("client@acme.example.test");
-    await page.getByRole("button", { name: "Send 6-Digit OTP" }).click();
-    await expect(page.getByLabel(/6-Digit Email Verification Code/i)).toBeVisible({ timeout: 15000 });
-    await page
-      .getByLabel(/6-Digit Email Verification Code/i)
-      .fill(readLatestOtpFor("client@acme.example.test"));
-    await page.getByRole("button", { name: "Verify & Enter" }).click();
+    await page.getByLabel("Password").fill("SynthDemo@2026!");
+    await page.getByRole("button", { name: "Sign In to Client Portal" }).click();
 
     const offersSection = page
       .locator("div.shadow-card")
@@ -276,48 +262,36 @@ test.describe("Phase 9 M7 Offers, Email OTP Acceptance & 7-Doc Onboarding", () =
     await expect(offersSection.getByText("24,00,000")).toHaveCount(0);
     await page.getByRole("button", { name: "Sign Out" }).click();
 
-    // 8. Candidate 2 declines Offer via Email OTP (written reason mandatory)
+    // 8. Candidate 2 declines Offer with mandatory written reason (no OTP)
     await page.goto("/candidate/login", { waitUntil: "networkidle" });
     await page.getByLabel("Candidate Email").fill(declineEmail);
-    await page.getByRole("button", { name: "Send 6-Digit OTP" }).click();
-    await expect(page.getByLabel(/6-Digit Email Verification Code/i)).toBeVisible({ timeout: 15000 });
-    await page
-      .getByLabel(/6-Digit Email Verification Code/i)
-      .fill(readLatestOtpFor(declineEmail));
-    await page.getByLabel(/India DPDP Act 2023/i).check();
-    await page.getByRole("button", { name: "Verify & Continue" }).click();
+    await page.getByLabel("Password").fill("SynthDemo@2026!");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Sign In to Candidate Portal" }).click();
 
     await page.getByRole("link", { name: /Open Offers & Onboarding/i }).click();
     await expect(page.getByText("Lead Reliability Engineer").first()).toBeVisible({
       timeout: 15000,
     });
-    await page.getByRole("button", { name: "Request Email OTP" }).first().click();
-    await expect(page.getByText(/Check your email inbox/i)).toBeVisible({ timeout: 15000 });
-    const declineOtp = readLatestOtpFor(declineEmail);
-    await page.getByPlaceholder("6-digit OTP").first().fill(declineOtp);
     await page.getByRole("button", { name: "Decline Offer" }).first().click();
-    await page.getByRole("button", { name: "Confirm Decline with OTP" }).first().click();
+    await page.getByRole("button", { name: "Confirm Decline Offer" }).first().click();
     await expect(page.getByRole("alert")).toContainText(/written reason/i);
 
     await page
       .getByLabel(/Written Reason for Declining Offer/i)
       .first()
       .fill("Accepted competing remote role.");
-    await page.getByRole("button", { name: "Confirm Decline with OTP" }).first().click();
+    await page.getByRole("button", { name: "Confirm Decline Offer" }).first().click();
     await expect(page.getByText(/Offer declined and recorded/i)).toBeVisible({ timeout: 15000 });
     await page.getByRole("button", { name: "Sign Out" }).click();
 
-    // 9. Candidate 1 accepts Offer via Email OTP on Phone (390x844) & uploads ID + Bank Proof
+    // 9. Candidate 1 enrolls Passkey & accepts Offer via Passkey on Phone (390x844), then uploads ID + Bank Proof
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto("/candidate/login", { waitUntil: "networkidle" });
     await page.getByLabel("Candidate Email").fill(acceptEmail);
-    await page.getByRole("button", { name: "Send 6-Digit OTP" }).click();
-    await expect(page.getByLabel(/6-Digit Email Verification Code/i)).toBeVisible({ timeout: 15000 });
-    await page
-      .getByLabel(/6-Digit Email Verification Code/i)
-      .fill(readLatestOtpFor(acceptEmail));
-    await page.getByLabel(/India DPDP Act 2023/i).check();
-    await page.getByRole("button", { name: "Verify & Continue" }).click();
+    await page.getByLabel("Password").fill("SynthDemo@2026!");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Sign In to Candidate Portal" }).click();
 
     await page.getByRole("link", { name: /Open Offers & Onboarding/i }).click();
     await expect(page.getByText("Senior Platform Engineer").first()).toBeVisible({
@@ -330,11 +304,12 @@ test.describe("Phase 9 M7 Offers, Email OTP Acceptance & 7-Doc Onboarding", () =
     ]);
     expect(candPdfDl.suggestedFilename()).toMatch(/\.pdf$/);
 
-    await page.getByRole("button", { name: "Request Email OTP" }).first().click();
-    await expect(page.getByText(/Check your email inbox/i)).toBeVisible({ timeout: 15000 });
-    await page.getByPlaceholder("6-digit OTP").first().fill(readLatestOtpFor(acceptEmail));
-    await page.getByRole("button", { name: "Accept Offer with OTP" }).first().click();
-    await expect(page.getByText(/Offer accepted cleanly/i)).toBeVisible({ timeout: 15000 });
+    await page.getByRole("button", { name: /Register New Passkey/i }).click();
+    await expect(page.getByText(/registered cleanly/i)).toBeVisible({ timeout: 15000 });
+    await page.getByRole("button", { name: /Accept Offer with Passkey/i }).first().click();
+    await expect(page.getByText(/Offer accepted cleanly with Passkey/i)).toBeVisible({
+      timeout: 15000,
+    });
 
     // Upload Government ID Proof + PAN ref & Bank Cancelled Cheque PNG + A/C ref
     await page.getByLabel(/Choose file for Government ID Proof/i).setInputFiles({
@@ -428,17 +403,12 @@ test.describe("Phase 9 M7 Offers, Email OTP Acceptance & 7-Doc Onboarding", () =
     await page.screenshot({ path: "test-results/phase9-onboarding-tablet.png", fullPage: true });
     await page.getByRole("button", { name: "Sign Out" }).click();
 
-    // 11. Candidate re-uploads rejected ID proof
+    // 11. Candidate signs back in via Passkey & re-uploads rejected ID proof
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto("/candidate/login", { waitUntil: "networkidle" });
     await page.getByLabel("Candidate Email").fill(acceptEmail);
-    await page.getByRole("button", { name: "Send 6-Digit OTP" }).click();
-    await expect(page.getByLabel(/6-Digit Email Verification Code/i)).toBeVisible({ timeout: 15000 });
-    await page
-      .getByLabel(/6-Digit Email Verification Code/i)
-      .fill(readLatestOtpFor(acceptEmail));
-    await page.getByLabel(/India DPDP Act 2023/i).check();
-    await page.getByRole("button", { name: "Verify & Continue" }).click();
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Continue with Passkey" }).click();
 
     await page.getByRole("link", { name: /Open Offers & Onboarding/i }).click();
     await expect(page.getByText(/Cropped top corner of PAN card/i)).toBeVisible({ timeout: 15000 });

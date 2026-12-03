@@ -16,6 +16,8 @@ from apps.ai_gateway.service import (
     wrap_untrusted_text,
 )
 
+ai_service = get_ai_gateway()
+
 __all__ = [
     "PROTECTED_ATTRIBUTES",
     "ROUND1_SCORECARD_WEIGHTS",
@@ -24,6 +26,7 @@ __all__ = [
     "HireConfidenceOutput",
     "Round1ScorecardOutput",
     "Round2EvaluationOutput",
+    "ai_service",
     "compute_round1_weighted_score",
     "cosine_similarity",
     "get_ai_gateway",

@@ -1,7 +1,9 @@
 # System Architecture — Recruitment & Staffing CRM
 
-**Last Updated:** 2026-12-02 (Phase 11)  
-**Target Stack:** React + TypeScript + Tailwind CSS | Python + Django + DRF + Celery + Redis | MySQL 8 | Azure Cloud
+**Last Updated:** 2026-12-03 (Phase 8 — Final Acceptance & Release Hardening Verified)  
+**Target Stack (27 Nov 2026 Brief):** React + TypeScript + Tailwind CSS (no Bootstrap CSS) | Python + Django + DRF + SimpleJWT + `py_webauthn` + `pyotp` | Supabase PostgreSQL (dev) / Azure PostgreSQL Flexible Server B1MS (prod) | Protected `/jobs/...` + `pg_cron`/`pg_net` (dev) / Azure cron (prod) | Gemini & Cloudinary (dev) -> Azure OpenAI, Azure Speech & Azure Blob (prod) | Apache Superset (read-only `crm_report`) | Brevo (links-only email) | Judge0 + Monaco
+
+> **Release Acceptance Status (Phase 8 Verified):** All `8` migration phases and all `15` Section 10 acceptance gates are implemented and verified end-to-end (`80/80` backend pytest on SQLite & PostgreSQL 16, `33/33` Vitest unit tests, `vite build`, and **`18/18` Chromium Playwright E2E specs** including a `29`-route `390x844` phone sweep with zero horizontal overflow, reduced-motion checks, and zero console/page errors). Live Azure provisioning (`staging.bicep`) remains gated on explicit approval.
 
 ---
 
@@ -12,27 +14,36 @@ CRM/
 ├── AGENTS.md                       # Persistent engineering, design, and phase-gate rules
 ├── ANTIGRAVITY_MASTER_PROMPT.md    # Master execution prompt
 ├── README.md                       # Local developer setup, test, lint, and docker instructions
-├── docker-compose.yml              # Local/dev MySQL 8, Redis 7, Backend, Celery, Frontend orchestration
+├── docker-compose.yml              # Local/dev Backend, Judge0 sandbox, Superset BI, and Vite Frontend orchestration
 ├── .env.example                    # Placeholder-only environment configuration template
 ├── .gitignore
-├── .github/workflows/ci.yml        # Automated CI lint, typecheck, backend tests, build, Playwright smoke
+├── .github/workflows/ci.yml        # Automated CI lint, typecheck, PostgreSQL 16 backend tests, unit tests & build
 ├── .github/workflows/deploy-staging.yml # Manual approval-gated staging container build & deploy workflow
 ├── docs/
 │   ├── architecture.md
 │   ├── DECISIONS.md
+│   ├── PROVIDER_SWITCHING.md
+│   ├── SUPERSET_ANALYTICS.md
 │   ├── requirements-traceability.md
 │   ├── roadmap.md
 │   ├── RUNBOOK-STAGING-ROLLBACK.md
 │   └── SECURITY.md
 ├── infra/
 │   ├── azure/
-│   │   ├── staging.bicep           # Azure Container Apps, Key Vault, Private Blob, MySQL 8, Redis, internal Judge0
-│   │   └── staging.parameters.example.json
-│   ├── mysql/
-│   │   └── init-users.sql.example  # Least-privilege MySQL 8 users (crm_app, crm_migrate, crm_report, crm_backup, crm_admin)
+│   │   ├── staging.bicep           # Azure PostgreSQL B1MS (32 GB) + 8 GB Linux VM + Key Vault + Blob IaC
+│   │   ├── staging.parameters.example.json
+│   │   ├── docker-compose.prod.yml # Production Linux host Compose (React/Nginx, Django, Judge0, Superset)
+│   │   └── nginx.prod.conf         # Edge reverse proxy locking public /jobs/* -> 403
+│   ├── postgres/
+│   │   ├── init-users.sql.example  # Least-privilege PostgreSQL 16 roles (crm_app, crm_migrate, crm_report, crm_backup, crm_admin)
+│   │   └── pg_cron-jobs.sql.example # Supabase pg_cron + pg_net 1-minute scheduler for /jobs/*
+│   ├── superset/
+│   │   ├── superset_config.py      # Apache Superset SimpleCache 300s, Embedded SDK, no-Redis config
+│   │   └── bootstrap_superset.py   # Read-only crm_report dataset setup & SQL Lab stripping
 │   └── scripts/
 │       ├── backup-restore-drill.ps1
-│       └── backup-restore-drill.sh
+│       ├── backup-restore-drill.sh
+│       └── run-scheduled-jobs.sh   # Production Linux/Azure cron invocation script for /jobs/*
 ├── backend/
 │   ├── Dockerfile                  # Non-root Gunicorn + WeasyPrint GTK/Pango runtime image
 │   ├── manage.py
@@ -40,7 +51,6 @@ CRM/
 │   ├── requirements.txt
 │   ├── requirements-dev.txt
 │   ├── config/
-│   │   ├── celery.py
 │   │   ├── urls.py
 │   │   ├── wsgi.py
 │   │   ├── asgi.py
@@ -79,10 +89,10 @@ The application serves **three isolated user planes** over one REST/OpenAPI back
    - Authentication: Staff JWT (`djangorestframework-simplejwt`) with short-lived access tokens and rotated refresh tokens.
 2. **Client Portal (`/client/*` -> Phase 1 & Phase 8):**
    - Role: `Client` (agency clients).
-   - Authentication: Separate Email OTP session token (`portal_scope = "client"`), completely barred from staff routes and unshared candidates.
+   - Authentication: Recruiter-issued 24-hour direct setup code (`qrcode` SVG) to Password + Passkey / `pyotp` session (`portal_scope = "client"`), barred from staff routes and unshared candidates.
 3. **Candidate Portal & Career Site (`/careers/*`, `/candidate/*` -> Phase 1, 2, 4, 5, 6, 7, 9, 10):**
    - Role: `Candidate`.
-   - Authentication: Public career browsing + Email OTP login (`portal_scope = "candidate"`) for personal profile, chatbot history, tests, interviews, offers, and onboarding documents.
+   - Authentication: Public career browsing + Email/Password registration & Passkey login (`portal_scope = "candidate"`) for personal profile, chatbot history, tests, interviews, Passkey-confirmed offers, and onboarding documents. Zero OTPs.
 
 **API-First Contract Rule:** Every endpoint is registered in OpenAPI 3 via `drf-spectacular` (`/api/schema/`, `/api/docs/`, `/api/redoc/`) with request/response serializers, permission requirements, and error shapes before frontend integration.
 
@@ -98,7 +108,7 @@ The application serves **three isolated user planes** over one REST/OpenAPI back
   1. **JWT / OTP Token Claim:** Active `company_id` and `portal_scope` bound on authentication; server rejects any client-supplied `company_id` overrides.
   2. **Dynamic RBAC (`Phase 1`):** `roles`, `permissions`, `role_permissions` (`scope`: `all`, `team`, `own`, `assigned`), `user_roles` evaluated in DRF permission classes.
   3. **ORM Queryset Filtering:** ViewSets and services filter exclusively through tenant-scoped querysets.
-  4. **Async Workers & Files:** Every Celery task accepts `company_id` explicitly and re-validates object ownership inside the worker; Azure Blob object paths are prefixed by `company_id/<module>/<record_id>/...` and served only via short-lived authorized links after backend RBAC checks.
+  4. **Scheduled Jobs & Files:** Protected `/jobs/*` endpoints accept an optional validated `company_id` filter to isolate sweeps cleanly; private file paths via `apps/core/file_service.py` are strictly prefixed by `company_id/<module>/<record_id>/...` (or `crm/{company_id}/...` for Cloudinary live assets) and served only via short-lived authorized links after backend RBAC checks.
 
 ---
 
@@ -129,25 +139,31 @@ Every external service uses an adapter implementing `BaseIntegrationAdapter` (`a
 
 | Integration | Purpose | Phase | Default Mode in Phase 0 |
 |---|---|---|---|
-| Azure OpenAI (Chat + Embeddings) | CV matching, chatbot, interviews, Hire Confidence | Phase 3+ | `mock` (placeholder credentials) |
-| Azure Document Intelligence | Scanned CV OCR | Phase 3 | `mock` |
-| Azure Speech | Round 1 STT / TTS | Phase 6 | `mock` |
-| Azure Blob Storage | Private CVs, violation clips, recordings, onboarding docs | Phase 2+ | `mock` (local safe storage in dev) |
-| Judge0 (Self-Hosted) | Isolated Round 2 code sandbox | Phase 7 | `mock` (not yet provisioned) |
+| Azure OpenAI & Gemini (`AI_PROVIDER`) | CV matching, chatbot, interviews, Hire Confidence | Phase 3, 4 | `mock` (`gemini` default in dev) |
+| Azure Doc Intelligence (`AI_PROVIDER`) | Scanned CV OCR (`gemini` / `azure_openai`) | Phase 3, 4 | `mock` |
+| Azure Speech & Gemini Audio (`SPEECH_PROVIDER`) | Round 1 STT / TTS (`gemini_audio` dev default) | Phase 4, 6 | `mock` |
+| Cloudinary & Azure Blob (`FILE_STORAGE`) | Private CVs, violation clips, recordings, docs via `file_service` | Phase 4 | `mock` (`cloudinary` dev default) |
+| Judge0 (Self-Hosted) | Isolated Round 2 code sandbox | Phase 7 | `mock` |
 | Microsoft Graph / Outlook & Google Calendar | Calendar sync & Teams/Meet links | Phase 6, 8 | `mock` |
-| Email (SMTP/Outlook), MSG91 SMS, WhatsApp Cloud API | Notifications, OTPs, Chatbot | Phase 1, 2, 4 | `mock` |
-| WeasyPrint | Offer letters & PDF exports | Phase 9, 10 | `sandbox` / local library |
+| Brevo Links-Only Email & WhatsApp Cloud API | Portal link notifications, inbound-first chatbot | Phase 2, 4 | `mock` |
+| Apache Superset (`SUPERSET_MODE`) | Read-only live `crm_report` BI dashboards (5-min refresh, zero SQL Lab) | Phase 5 | `mock` |
+| WeasyPrint | Offer letters & PDF exports | Phase 9, 10 | `mock` / container GTK |
 
 ---
 
-## 6. Background Jobs Architecture (Celery + Redis)
+## 6. Background Jobs Architecture (Protected `/jobs/*` + `pg_cron` / Azure Cron)
 
-- **Broker & Result Backend:** Redis (`CELERY_BROKER_URL`, `CELERY_RESULT_BACKEND`).
-- **Task Design Rules:**
-  - Idempotent execution (safe under retry/webhook replay).
-  - Bounded `time_limit` and `soft_time_limit`.
-  - Explicit `company_id` argument for tenant isolation and logging.
-  - Phase 0 includes `core.ping` diagnostic task to verify Celery worker registration and serialization.
+- **Replaced Legacy Stack:** Celery, `django-celery-beat`, and Redis were removed in Phase 4.
+- **Protected HTTP Endpoints (`apps/core/job_views.py` & `apps/core/scheduler.py`):**
+  - `POST /jobs/screening` — AI screening sweep for pending unscreened applications
+  - `POST /jobs/reminders` — expiring aptitude attempts, upcoming interviews, joining reminders (with 24h cooldown), and evening management digest
+  - `POST /jobs/no-show` — overdue Round 1 no-show evaluator & reschedule/exhaustion alerts
+  - `POST /jobs/offer-expiry` — Day-5 expiring offer reminders and Day-7 expiry transitions
+  - `POST /jobs/recording-cleanup` — configurable 90-day DPDP recording & proctoring clip retention cleanup
+- **Security & Idempotency Rules:**
+  - Constant-time `hmac.compare_digest` verification of `X-CRM-Job-Secret` against `CRM_JOB_SECRET` (`>= 32` chars, non-placeholder, fail-closed `403`).
+  - `X-Idempotency-Key` deduplication recorded in `JobExecutionLog` (`core.0001_initial`).
+  - Invoked every minute by Supabase `pg_cron` + `pg_net` (`infra/postgres/pg_cron-jobs.sql.example`) in dev or Linux/Azure cron (`infra/scripts/run-scheduled-jobs.sh`) in prod.
 
 ---
 

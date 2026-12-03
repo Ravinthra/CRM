@@ -116,11 +116,10 @@ class CompanySettings(TimeStampedModel):
 
 
 class MessageTemplate(TimeStampedModel):
-    """Tenant-scoped email, SMS, and WhatsApp notification templates (EN/TA/HI)."""
+    """Tenant-scoped Brevo email and WhatsApp notification templates (EN/TA/HI)."""
 
     class Channel(models.TextChoices):
-        EMAIL = "email", "Email"
-        SMS = "sms", "SMS (MSG91)"
+        EMAIL = "email", "Email (Brevo)"
         WHATSAPP = "whatsapp", "WhatsApp Cloud API"
 
     class Language(models.TextChoices):
@@ -161,8 +160,7 @@ class Notification(TimeStampedModel):
 
     class Channel(models.TextChoices):
         IN_APP = "in_app", "In-App"
-        EMAIL = "email", "Email"
-        SMS = "sms", "SMS"
+        EMAIL = "email", "Email (Brevo)"
         WHATSAPP = "whatsapp", "WhatsApp"
 
     company = models.ForeignKey(

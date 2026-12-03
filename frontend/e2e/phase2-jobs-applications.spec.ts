@@ -1,24 +1,10 @@
 import { expect, test } from "@playwright/test";
-import fs from "node:fs";
-import path from "node:path";
-
-const MOCK_MAILBOX = path.resolve("../backend/tmp_mock_mailbox.json");
 
 function makeMinimalPdfBuffer(label: string): Buffer {
   return Buffer.from(
     `%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\n% ${label} synthetic resume\n%%EOF\n`,
     "utf-8"
   );
-}
-
-function readLatestOtpFor(email: string): string {
-  const raw = fs.readFileSync(MOCK_MAILBOX, "utf-8");
-  const entries = JSON.parse(raw) as Array<{ to: string; otp?: string }>;
-  const match = [...entries].reverse().find((item) => item.to === email && item.otp);
-  if (!match || !match.otp) {
-    throw new Error(`No mock OTP found in ${MOCK_MAILBOX} for ${email}`);
-  }
-  return match.otp;
 }
 
 test.describe("Phase 2 M2 Jobs, Approval, Public Career Application & Duplicate Linking", () => {
@@ -203,20 +189,15 @@ test.describe("Phase 2 M2 Jobs, Approval, Public Career Application & Duplicate 
     // Sign into Client Portal and approve agency job
     await page.goto("/client/login", { waitUntil: "networkidle" });
     await page.getByLabel("Client Email").fill("client@acme.example.test");
-    await page.getByRole("button", { name: "Send 6-Digit OTP" }).click();
-    await expect(page.getByLabel(/6-Digit Email Verification Code/i)).toBeVisible({
-      timeout: 15000,
-    });
-    const clientOtp = readLatestOtpFor("client@acme.example.test");
-    await page.getByLabel(/6-Digit Email Verification Code/i).fill(clientOtp);
-    await page.getByRole("button", { name: "Verify & Enter" }).click();
+    await page.getByLabel("Password").fill("SynthDemo@2026!");
+    await page.getByRole("button", { name: "Sign In to Client Portal" }).click();
 
     await expect(page.getByText(agencyJobTitle)).toBeVisible({ timeout: 15000 });
     const clientJobRow = page.locator("div").filter({ hasText: agencyJobTitle }).first();
     await clientJobRow.getByRole("button", { name: "Approve Job Post" }).first().click();
     await expect(page.getByText(/approved and published/i)).toBeVisible({ timeout: 15000 });
     await page.getByRole("button", { name: "Sign Out" }).click();
-    await expect(page.getByRole("heading", { name: /Client Portal Login/i })).toBeVisible({
+    await expect(page.getByRole("heading", { name: /Agency Client Portal Sign In/i })).toBeVisible({
       timeout: 10000,
     });
 
@@ -235,17 +216,12 @@ test.describe("Phase 2 M2 Jobs, Approval, Public Career Application & Duplicate 
     await page.getByRole("button", { name: "Submit Application" }).click();
     await expect(page.getByText("Application Received")).toBeVisible({ timeout: 15000 });
 
-    // Verify application appears inside Candidate Portal after OTP login
+    // Verify application appears inside Candidate Portal after password login
     await page.goto("/candidate/login", { waitUntil: "networkidle" });
     await page.getByLabel("Candidate Email").fill("candidate@acme.example.test");
-    await page.getByRole("button", { name: "Send 6-Digit OTP" }).click();
-    await expect(page.getByLabel(/6-Digit Email Verification Code/i)).toBeVisible({
-      timeout: 15000,
-    });
-    const candOtp = readLatestOtpFor("candidate@acme.example.test");
-    await page.getByLabel(/6-Digit Email Verification Code/i).fill(candOtp);
+    await page.getByLabel("Password").fill("SynthDemo@2026!");
     await page.getByRole("checkbox").check();
-    await page.getByRole("button", { name: "Verify & Continue" }).click();
+    await page.getByRole("button", { name: "Sign In to Candidate Portal" }).click();
 
     await expect(page.getByText("My Applications")).toBeVisible({ timeout: 15000 });
     await expect(page.getByText(agencyJobTitle)).toBeVisible();

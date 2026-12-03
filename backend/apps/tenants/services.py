@@ -25,10 +25,17 @@ from apps.tenants.models import (
 def _client_ip(request) -> str | None:
     if request is None:
         return None
+    remote_addr = (request.META.get("REMOTE_ADDR") or "").strip()
+    trusted_proxies = set(getattr(settings, "TRUSTED_PROXY_IPS", []) or [])
     forwarded = request.META.get("HTTP_X_FORWARDED_FOR", "")
-    if forwarded:
-        return forwarded.split(",")[0].strip()
-    return request.META.get("REMOTE_ADDR")
+    if forwarded and remote_addr and remote_addr in trusted_proxies:
+        hops = [hop.strip() for hop in forwarded.split(",") if hop.strip()]
+        for hop in reversed(hops):
+            if hop not in trusted_proxies:
+                return hop
+        if hops:
+            return hops[0]
+    return remote_addr or None
 
 
 def record_audit_event(
@@ -76,11 +83,11 @@ def record_audit_event(
 DEFAULT_TEMPLATES = [
     (
         "email",
-        "otp_login",
-        "Portal Login Verification Code",
+        "portal_link_update",
+        "Portal Update Notification Link",
         "en",
-        "Your CRM Portal Verification Code",
-        "Use your one-time verification code to sign in. It expires in 10 minutes.",
+        "{{company_name}} — Portal Update",
+        "You have a new recruitment update. Sign in to the portal to view details: {{portal_url}}",
     ),
     (
         "whatsapp",

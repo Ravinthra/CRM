@@ -1,15 +1,12 @@
-"""Tenant-scoped Celery retention purge tasks (default 90 days, editable)."""
+"""Tenant-scoped recording retention cleanup runner (/jobs/recording-cleanup)."""
 
 from __future__ import annotations
-
-from celery import shared_task
 
 from apps.privacy.services import purge_expired_company_media
 from apps.tenants.models import Company
 
 
-@shared_task(name="privacy.purge_expired_recordings")
-def purge_expired_recordings_task(*, company_id: str | None = None) -> dict:
+def purge_expired_recordings(*, company_id: str | None = None) -> dict:
     """Purge aged interview recordings and proctoring evidence per company retention settings."""
     qs = Company.objects.filter(is_active=True).select_related("settings")
     if company_id:

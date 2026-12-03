@@ -1,15 +1,12 @@
-"""Tenant-scoped Celery tasks for Chatbot follow-ups and async messaging."""
+"""Tenant-scoped chatbot follow-up messaging runner."""
 
 from __future__ import annotations
-
-from celery import shared_task
 
 from apps.chatbot.models import ChatbotSession
 from apps.core.messaging import dispatch_message
 
 
-@shared_task(name="chatbot.send_followup_message")
-def send_chatbot_followup_task(
+def send_chatbot_followup(
     *,
     company_id: str,
     session_id: str,
@@ -19,7 +16,7 @@ def send_chatbot_followup_task(
 ) -> dict:
     session = ChatbotSession.objects.select_related("company").get(id=session_id)
     if str(session.company_id) != str(company_id):
-        raise PermissionError("Cross-tenant Celery chatbot task rejected.")
+        raise PermissionError("Cross-tenant chatbot job rejected.")
 
     log = dispatch_message(
         company=session.company,

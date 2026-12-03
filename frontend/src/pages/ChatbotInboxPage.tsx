@@ -115,15 +115,21 @@ export function ChatbotInboxPage() {
       setSuccessMsg(
         `WhatsApp dispatched to ${log.recipient_masked} (${waLanguage.toUpperCase()} · ${log.mode}).`
       );
-    } catch {
-      setError("Failed to send WhatsApp message (check +91 10-digit mobile number).");
+    } catch (err: unknown) {
+      const detail = (err as { response?: { data?: { detail?: string | string[] } } })?.response
+        ?.data?.detail;
+      setError(
+        Array.isArray(detail)
+          ? detail.join(" ")
+          : detail || "Failed to send WhatsApp message (check +91 10-digit mobile number)."
+      );
     } finally {
       setSendingWa(false);
     }
   };
 
   return (
-    <div className="space-y-6">
+    <div className="min-w-0 space-y-6">
       <BlurFade delay={0.02}>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -152,8 +158,8 @@ export function ChatbotInboxPage() {
       )}
 
       {/* Session Queue + Transcript Split */}
-      <div className="grid gap-5 lg:grid-cols-12">
-        <Card className="lg:col-span-5">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+        <Card className="min-w-0 lg:col-span-5">
           <CardHeader>
             <CardTitle>Chatbot Sessions</CardTitle>
             <CardDescription>Filter by handoff status, channel, or language.</CardDescription>
@@ -230,7 +236,7 @@ export function ChatbotInboxPage() {
           </CardContent>
         </Card>
 
-        <Card className="lg:col-span-7">
+        <Card className="min-w-0 lg:col-span-7">
           <CardHeader>
             <CardTitle>Session Transcript &amp; Intake Details</CardTitle>
             <CardDescription>
@@ -322,9 +328,9 @@ export function ChatbotInboxPage() {
       </div>
 
       {/* WhatsApp Dispatch + Redacted Logs */}
-      <div className="grid gap-5 lg:grid-cols-12">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
         {canUpdate && (
-          <Card className="lg:col-span-5">
+          <Card className="min-w-0 lg:col-span-5">
             <CardHeader>
               <CardTitle>Dispatch Localized WhatsApp</CardTitle>
               <CardDescription>
@@ -389,7 +395,7 @@ export function ChatbotInboxPage() {
           </Card>
         )}
 
-        <Card className={canUpdate ? "lg:col-span-7" : "lg:col-span-12"}>
+        <Card className={cn("min-w-0", canUpdate ? "lg:col-span-7" : "lg:col-span-12")}>
           <CardHeader>
             <CardTitle>Redacted Messaging Dispatch Log</CardTitle>
             <CardDescription>

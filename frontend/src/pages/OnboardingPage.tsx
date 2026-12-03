@@ -224,7 +224,7 @@ export function OnboardingPage() {
         <Card className="min-w-0 lg:col-span-4">
           <CardHeader>
             <CardTitle>Accepted Candidates ({records.length})</CardTitle>
-            <CardDescription>Candidates who accepted an approved offer via OTP.</CardDescription>
+            <CardDescription>Candidates who accepted an approved offer via Passkey.</CardDescription>
           </CardHeader>
           <CardContent className="space-y-2">
             {loading ? (

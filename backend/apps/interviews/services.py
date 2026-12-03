@@ -13,6 +13,7 @@ from django.utils import timezone
 from apps.accounts.models import ConsentRecord, User
 from apps.core.ai_gateway import get_ai_gateway
 from apps.core.messaging import dispatch_message
+from apps.core.whatsapp_policy import has_inbound_whatsapp_conversation
 from apps.interviews.adapters import (
     sync_interview_to_calendar,
     synthesize_prompt_speech_metadata,
@@ -75,7 +76,9 @@ def _send_interview_notifications(
         phone = interview.candidate.get_phone_decrypted()
     except RuntimeError:
         phone = ""
-    if phone:
+    if phone and has_inbound_whatsapp_conversation(
+        company=interview.company, recipient_phone=phone
+    ):
         dispatch_message(
             company=interview.company,
             channel="whatsapp",

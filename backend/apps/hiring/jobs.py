@@ -1,10 +1,8 @@
-"""Tenant-scoped Celery tasks for Client Sharing and HR Interview notifications."""
+"""Tenant-scoped client share and HR interview notification runners."""
 
 from __future__ import annotations
 
 import hashlib
-
-from celery import shared_task
 
 from apps.core.messaging import dispatch_message
 from apps.hiring.models import HRInterview, SharedCandidateRecord
@@ -16,8 +14,7 @@ def _bounded_key(prefix: str, raw: str) -> str:
     return f"{prefix}:{digest}"[:120]
 
 
-@shared_task(name="hiring.notify_client_share")
-def notify_client_candidate_shared_task(*, company_id: str, share_id: str) -> dict:
+def notify_client_candidate_shared(*, company_id: str, share_id: str) -> dict:
     """Send idempotent email notification when a candidate is shared to Client Portal."""
     company = Company.objects.get(id=company_id)
     share = (
@@ -59,8 +56,7 @@ def notify_client_candidate_shared_task(*, company_id: str, share_id: str) -> di
     return {"status": log.status, "dispatch_id": str(log.id)}
 
 
-@shared_task(name="hiring.notify_hr_interview")
-def notify_hr_interview_scheduled_task(*, company_id: str, hr_interview_id: str) -> dict:
+def notify_hr_interview_scheduled(*, company_id: str, hr_interview_id: str) -> dict:
     """Dispatch idempotent Teams/Meet link notifications for a scheduled HR interview."""
     company = Company.objects.get(id=company_id)
     hr_interview = (

@@ -16,11 +16,11 @@ from apps.assessments.models import AssessmentAttempt, RoleAssessment, RoleTrack
 from apps.assessments.models import AttemptStatus as R2AttemptStatus
 from apps.candidates.models import ScreeningOutcome, ScreeningResult
 from apps.core.messaging import TEST_OUTBOX
-from apps.hiring.models import ClientOrganization, HireConfidenceReport, SharedCandidateRecord
-from apps.hiring.tasks import (
-    notify_client_candidate_shared_task,
-    notify_hr_interview_scheduled_task,
+from apps.hiring.jobs import (
+    notify_client_candidate_shared,
+    notify_hr_interview_scheduled,
 )
+from apps.hiring.models import ClientOrganization, HireConfidenceReport, SharedCandidateRecord
 from apps.interviews.models import (
     Interview,
     InterviewRecording,
@@ -48,19 +48,11 @@ def _login_staff(client, email: str, password: str) -> dict:
 
 
 def _login_client_otp(client, company_slug: str, email: str) -> dict:
-    TEST_OUTBOX.clear()
-    req = client.post(
-        "/api/v1/auth/client/otp/request/",
-        data=json.dumps({"company_slug": company_slug, "email": email}),
-        content_type="application/json",
-    )
-    assert req.status_code == 200, req.content
-    otp = next(
-        m["metadata"]["otp"] for m in reversed(TEST_OUTBOX) if m["to"] == email
-    )
     ver = client.post(
-        "/api/v1/auth/client/otp/verify/",
-        data=json.dumps({"company_slug": company_slug, "email": email, "otp": otp}),
+        "/api/v1/auth/client/login/",
+        data=json.dumps(
+            {"company_slug": company_slug, "email": email, "password": "SynthDemo@2026!"}
+        ),
         content_type="application/json",
     )
     assert ver.status_code == 200, ver.content
@@ -661,10 +653,10 @@ def test_cross_tenant_isolation_assigned_scope_and_celery_tasks(client, phase8_t
         shared_by=interviewer_user,
     )
     with pytest.raises(PermissionError):
-        notify_client_candidate_shared_task(company_id=str(comp_b.id), share_id=str(share.id))
+        notify_client_candidate_shared(company_id=str(comp_b.id), share_id=str(share.id))
     with pytest.raises(PermissionError):
-        notify_hr_interview_scheduled_task(company_id=str(comp_b.id), hr_interview_id=str(hr_iv_id))
+        notify_hr_interview_scheduled(company_id=str(comp_b.id), hr_interview_id=str(hr_iv_id))
 
     TEST_OUTBOX.clear()
-    res = notify_hr_interview_scheduled_task(company_id=str(comp_a.id), hr_interview_id=str(hr_iv_id))  # noqa: E501
+    res = notify_hr_interview_scheduled(company_id=str(comp_a.id), hr_interview_id=str(hr_iv_id))  # noqa: E501
     assert res["dispatched_count"] >= 1

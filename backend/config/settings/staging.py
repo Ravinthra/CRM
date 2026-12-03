@@ -11,6 +11,7 @@ from .base import *  # noqa: F403
 from .base import (
     ALLOWED_HOSTS,
     CORS_ALLOWED_ORIGINS,
+    CRM_JOB_SECRET,
     DATABASES,
     FIELD_ENCRYPTION_KEY,
     OTP_HASH_SECRET,
@@ -38,9 +39,9 @@ if not ALLOWED_HOSTS or "*" in ALLOWED_HOSTS:
         "DJANGO_ALLOWED_HOSTS must contain explicit hostnames (no wildcard '*') in staging."
     )
 
-if DATABASES["default"]["ENGINE"] != "django.db.backends.mysql":
+if DATABASES["default"]["ENGINE"] != "django.db.backends.postgresql":
     raise ImproperlyConfigured(
-        "MySQL 8 (django.db.backends.mysql) is mandatory in staging/production."
+        "PostgreSQL (django.db.backends.postgresql) is mandatory in staging/production."
     )
 
 if not FIELD_ENCRYPTION_KEY:
@@ -58,13 +59,40 @@ if (
     or any(marker in OTP_HASH_SECRET for marker in _WEAK_SECRET_MARKERS)
 ):
     raise ImproperlyConfigured(
-        "OTP_HASH_SECRET must be a strong non-placeholder secret in staging."
+        "OTP_HASH_SECRET (or HMAC_HASH_SECRET) must be a strong non-placeholder secret in staging."
     )
 
-# Optional Azure Flexible Server MySQL TLS CA certificate
+if (
+    not CRM_JOB_SECRET
+    or len(CRM_JOB_SECRET) < 32
+    or any(marker in CRM_JOB_SECRET.lower() for marker in _WEAK_SECRET_MARKERS)
+):
+    raise ImproperlyConfigured(
+        "CRM_JOB_SECRET must be set to a strong random value (min 32 chars) in staging."
+    )
+
+if os.getenv("WHATSAPP_MODE", "mock").strip().lower() == "live":
+    _wa_secret = os.getenv("WHATSAPP_APP_SECRET", "").strip()
+    _wa_verify = os.getenv("WHATSAPP_VERIFY_TOKEN", "").strip()
+    if (
+        not _wa_secret
+        or any(marker in _wa_secret.lower() for marker in _WEAK_SECRET_MARKERS)
+        or not _wa_verify
+        or any(marker in _wa_verify.lower() for marker in _WEAK_SECRET_MARKERS)
+    ):
+        raise ImproperlyConfigured(
+            "WHATSAPP_APP_SECRET and WHATSAPP_VERIFY_TOKEN must be strong non-placeholder "
+            "secrets when WHATSAPP_MODE=live."
+        )
+
+# Enforce PostgreSQL TLS (Supabase PostgreSQL / Azure Database for PostgreSQL Flexible Server)
+DB_SSL_MODE = os.getenv("DB_SSL_MODE", "").strip() or (
+    DATABASES["default"].get("OPTIONS", {}).get("sslmode") or "require"
+)
+DATABASES["default"].setdefault("OPTIONS", {})["sslmode"] = DB_SSL_MODE
 DB_SSL_CA = os.getenv("DB_SSL_CA", "").strip()
 if DB_SSL_CA:
-    DATABASES["default"].setdefault("OPTIONS", {})["ssl"] = {"ca": DB_SSL_CA}
+    DATABASES["default"]["OPTIONS"]["sslrootcert"] = DB_SSL_CA
 
 CORS_ALLOW_ALL_ORIGINS = False
 if not CORS_ALLOWED_ORIGINS:

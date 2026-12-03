@@ -1,3 +1,5 @@
+import { createHmac } from "node:crypto";
+
 import { expect, test } from "@playwright/test";
 
 function makeRealPdfBuffer(lines: string[]): Buffer {
@@ -82,7 +84,9 @@ test.describe("Phase 4 Multi-Language Chatbot & Staff Messaging Console", () => 
 
     // 3. Privacy check: unverified session asks for verification before returning status
     await chatbotRegion.getByRole("button", { name: "Check Status" }).click();
-    await expect(chatbotRegion.getByText(/verify your registered Email/i)).toBeVisible();
+    await expect(
+      chatbotRegion.getByText(/Candidate Portal with your password or passkey/i)
+    ).toBeVisible();
 
     // 4. Start 9-field conversational intake + DPDP consent + PDF CV
     await chatbotRegion.getByRole("button", { name: "Apply / Intake" }).click();
@@ -165,9 +169,52 @@ test.describe("Phase 4 Multi-Language Chatbot & Staff Messaging Console", () => 
     await page.getByRole("button", { name: "Send Reply" }).click();
     await expect(page.getByText(/Recruiter response posted and logged/i)).toBeVisible();
 
-    // Dispatch Tamil WhatsApp template
+    // Inbound-first rule: unsolicited WhatsApp before candidate messages first must be blocked (403)
     await page.getByLabel(/Recipient Indian Mobile/i).fill(applicantPhone);
     await page.getByLabel("Language", { exact: true }).selectOption("ta");
+    await page.getByRole("button", { name: "Send WhatsApp Message" }).click();
+    await expect(page.getByText(/inbound-first/i)).toBeVisible();
+    const expected403Idx = consoleErrors.findIndex((msg) => msg.includes("403 (Forbidden)"));
+    if (expected403Idx !== -1) consoleErrors.splice(expected403Idx, 1);
+
+    // Candidate initiates an inbound WhatsApp message via signed Cloud API webhook
+    const apiBase = process.env.PLAYWRIGHT_API_URL || "http://127.0.0.1:8000";
+    const waSecret = process.env.WHATSAPP_APP_SECRET || "e2e-phase6-wa-secret";
+    const waPayload = JSON.stringify({
+      object: "whatsapp_business_account",
+      entry: [
+        {
+          changes: [
+            {
+              value: {
+                messages: [
+                  {
+                    id: `wamid.E2E.${suffix}`,
+                    from: `91${applicantPhone}`,
+                    type: "text",
+                    text: { body: "vanakkam" },
+                  },
+                ],
+              },
+            },
+          ],
+        },
+      ],
+    });
+    const waSig = "sha256=" + createHmac("sha256", waSecret).update(waPayload).digest("hex");
+    const webhookRes = await page.request.post(
+      `${apiBase}/api/v1/webhooks/whatsapp/acme-staffing-synth/`,
+      {
+        data: waPayload,
+        headers: {
+          "Content-Type": "application/json",
+          "X-Hub-Signature-256": waSig,
+        },
+      }
+    );
+    expect(webhookRes.status()).toBe(200);
+
+    // Dispatch Tamil WhatsApp reply now that candidate messaged first
     await page.getByRole("button", { name: "Send WhatsApp Message" }).click();
     await expect(page.getByText(/WhatsApp dispatched to/i)).toBeVisible();
 

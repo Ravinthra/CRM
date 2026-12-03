@@ -14,13 +14,14 @@ from apps.accounts.models import PortalType, User
 from apps.accounts.tokens import issue_portal_tokens
 from apps.ai_gateway.models import AIEvaluation
 from apps.candidates.models import Candidate, CandidateSkill, ScreeningResult
+from apps.chatbot.jobs import send_chatbot_followup
 from apps.chatbot.models import (
     ChatbotChannel,
     ChatbotMessage,
+    ChatbotSession,
     ChatbotState,
     WhatsAppWebhookEvent,
 )
-from apps.chatbot.tasks import send_chatbot_followup_task
 from apps.core.messaging import TEST_OUTBOX
 from apps.jobs.models import Application, Job
 from apps.tenants.models import AuditLog, Company, MessageDispatchLog, Notification
@@ -171,7 +172,8 @@ def test_web_chatbot_complete_intake_all_three_languages(
     assert cv_data["screening"]["match_score"] > 0
 
     # Verify DB persistence across Candidate, CandidateSkill, Application, ScreeningResult, AI
-    candidate = Candidate.objects.get(company=company, email=candidate_email)
+    candidate = Candidate.find_by_email(company, candidate_email)
+    assert candidate is not None
     assert "B.Tech" in candidate.highest_qualification
     assert (
         cv_data["session"]["collected_data_json"]["education"]
@@ -450,6 +452,30 @@ def test_staff_chatbot_inbox_whatsapp_dispatch_and_cross_tenant_isolation(client
     assert rec_reply.status_code == 200
     assert rec_reply.json()["handoff_resolved"] is True
 
+    # Inbound-first rule: unsolicited outbound WhatsApp MUST fail closed (403)
+    # until the candidate initiates an inbound WhatsApp message first.
+    wa_blocked = client.post(
+        "/api/v1/messaging/whatsapp/send/",
+        data=json.dumps(
+            {
+                "recipient_phone": "9876512345",
+                "language": "ta",
+                "template_code": "greeting",
+            }
+        ),
+        content_type="application/json",
+        HTTP_AUTHORIZATION=f"Bearer {recruiter_tokens['access']}",
+    )
+    assert wa_blocked.status_code == 403, wa_blocked.content
+    assert "inbound-first" in wa_blocked.json()["detail"].lower()
+
+    # Once candidate initiates inbound WhatsApp message with Acme, localized staff reply succeeds
+    ChatbotSession.objects.create(
+        company=acme,
+        channel=ChatbotChannel.WHATSAPP,
+        language="ta",
+        external_user_ref="+919876512345",
+    )
     wa_send = client.post(
         "/api/v1/messaging/whatsapp/send/",
         data=json.dumps(
@@ -472,9 +498,9 @@ def test_staff_chatbot_inbox_whatsapp_dispatch_and_cross_tenant_isolation(client
     assert logs_resp.status_code == 200
     assert len(logs_resp.json()) >= 1
 
-    # Celery cross-tenant task check
+    # Chatbot job cross-tenant check
     with pytest.raises(PermissionError, match="Cross-tenant"):
-        send_chatbot_followup_task(
+        send_chatbot_followup(
             company_id=str(horizon.id),
             session_id=str(acme_sid),
             channel=ChatbotChannel.WEB,

@@ -765,7 +765,31 @@ class PublicCareerApplyView(APIView):
         except DjangoValidationError as exc:
             return Response({"detail": exc.messages}, status=status.HTTP_400_BAD_REQUEST)
 
-        return Response(ApplicationSerializer(app).data, status=status.HTTP_201_CREATED)
+        resp_payload = ApplicationSerializer(app).data
+        raw_pw = (data.get("password") or "").strip()
+        if raw_pw:
+            from apps.accounts.models import PortalType
+            from apps.accounts.serializers import AuthenticatedUserSerializer
+            from apps.accounts.services import register_candidate_account
+            from apps.accounts.tokens import issue_portal_tokens
+
+            user, _err = register_candidate_account(
+                company=company,
+                email=data["email"],
+                full_name=data["full_name"],
+                password=raw_pw,
+                phone=data["phone"],
+                consent_accepted=data["consent_accepted"],
+                request=request,
+            )
+            if user is not None:
+                tokens = issue_portal_tokens(user, PortalType.CANDIDATE)
+                resp_payload["auth"] = {
+                    **tokens,
+                    "portal_scope": PortalType.CANDIDATE,
+                    "user": AuthenticatedUserSerializer(user).data,
+                }
+        return Response(resp_payload, status=status.HTTP_201_CREATED)
 
 
 class PublicJobFeedJSONView(APIView):
@@ -893,10 +917,12 @@ class CandidatePortalApplicationsView(APIView):
         responses={200: ApplicationSerializer(many=True)},
     )
     def get(self, request):
+        from apps.candidates.models import Candidate
+
         apps = (
             Application.objects.filter(
+                Candidate.owner_q(request.user),
                 company_id=request.user.company_id,
-                candidate__email=request.user.email,
             )
             .select_related("job", "candidate", "source")
             .prefetch_related("status_history__changed_by")

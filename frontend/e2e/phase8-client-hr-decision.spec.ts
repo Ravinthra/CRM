@@ -1,18 +1,4 @@
 import { expect, test } from "@playwright/test";
-import fs from "node:fs";
-import path from "node:path";
-
-const MOCK_MAILBOX = path.resolve("../backend/tmp_mock_mailbox.json");
-
-function readLatestOtpFor(email: string): string {
-  const raw = fs.readFileSync(MOCK_MAILBOX, "utf-8");
-  const entries = JSON.parse(raw) as Array<{ to: string; otp?: string }>;
-  const match = [...entries].reverse().find((item) => item.to === email && item.otp);
-  if (!match || !match.otp) {
-    throw new Error(`No mock OTP found in ${MOCK_MAILBOX} for ${email}`);
-  }
-  return match.otp;
-}
 
 function makePdfBuffer(lines: string[]): Buffer {
   const ops = ["BT", "/F1 12 Tf", "50 750 Td", "14 TL"];
@@ -80,12 +66,8 @@ test.describe("Phase 8 M7 Client Portal, Sharing, Hire Confidence & HR Decision"
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto("/client/login", { waitUntil: "networkidle" });
     await page.getByLabel("Client Email").fill("client@acme.example.test");
-    await page.getByRole("button", { name: "Send 6-Digit OTP" }).click();
-    await expect(page.getByLabel(/6-Digit Email Verification Code/i)).toBeVisible({ timeout: 15000 });
-    await page.getByLabel(/6-Digit Email Verification Code/i).fill(
-      readLatestOtpFor("client@acme.example.test")
-    );
-    await page.getByRole("button", { name: "Verify & Enter" }).click();
+    await page.getByLabel("Password").fill("SynthDemo@2026!");
+    await page.getByRole("button", { name: "Sign In to Client Portal" }).click();
 
     await expect(page.getByText("Raise Job Requisition Request")).toBeVisible({ timeout: 15000 });
     await page.getByLabel("Job Title").fill(reqTitle);
@@ -117,12 +99,8 @@ test.describe("Phase 8 M7 Client Portal, Sharing, Hire Confidence & HR Decision"
     // 3. Client approves the pending Agency Job so it publishes to the career page
     await page.goto("/client/login", { waitUntil: "networkidle" });
     await page.getByLabel("Client Email").fill("client@acme.example.test");
-    await page.getByRole("button", { name: "Send 6-Digit OTP" }).click();
-    await expect(page.getByLabel(/6-Digit Email Verification Code/i)).toBeVisible({ timeout: 15000 });
-    await page.getByLabel(/6-Digit Email Verification Code/i).fill(
-      readLatestOtpFor("client@acme.example.test")
-    );
-    await page.getByRole("button", { name: "Verify & Enter" }).click();
+    await page.getByLabel("Password").fill("SynthDemo@2026!");
+    await page.getByRole("button", { name: "Sign In to Client Portal" }).click();
 
     const agencyJobRow = page
       .locator("div")
@@ -201,12 +179,8 @@ test.describe("Phase 8 M7 Client Portal, Sharing, Hire Confidence & HR Decision"
     await page.setViewportSize({ width: 768, height: 1024 });
     await page.goto("/client/login", { waitUntil: "networkidle" });
     await page.getByLabel("Client Email").fill("client@acme.example.test");
-    await page.getByRole("button", { name: "Send 6-Digit OTP" }).click();
-    await expect(page.getByLabel(/6-Digit Email Verification Code/i)).toBeVisible({ timeout: 15000 });
-    await page.getByLabel(/6-Digit Email Verification Code/i).fill(
-      readLatestOtpFor("client@acme.example.test")
-    );
-    await page.getByRole("button", { name: "Verify & Enter" }).click();
+    await page.getByLabel("Password").fill("SynthDemo@2026!");
+    await page.getByRole("button", { name: "Sign In to Client Portal" }).click();
 
     await expect(page.getByText(sharedCandName).first()).toBeVisible({ timeout: 15000 });
     await page.getByRole("button", { name: new RegExp(sharedCandName) }).first().click();

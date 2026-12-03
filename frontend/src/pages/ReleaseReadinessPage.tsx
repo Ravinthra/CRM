@@ -18,12 +18,20 @@ function modeVariant(mode: string): "success" | "primary" | "warning" {
 const ARTIFACT_LABELS: Record<string, string> = {
   backend_dockerfile: "Backend Dockerfile (WeasyPrint + Gunicorn)",
   frontend_dockerfile: "Frontend Dockerfile (Vite + Nginx SPA)",
-  azure_staging_bicep: "Azure Container Apps Bicep Stack",
+  azure_staging_bicep: "Azure PostgreSQL B1MS & Linux VM Bicep Stack",
   azure_parameters_example: "Azure Parameter Placeholder Template",
-  backup_restore_script_ps1: "MySQL 8 Backup & Restore Drill (.ps1)",
-  backup_restore_script_sh: "MySQL 8 Backup & Restore Drill (.sh)",
+  backup_restore_script_ps1: "PostgreSQL Backup & Restore Drill (.ps1)",
+  backup_restore_script_sh: "PostgreSQL Backup & Restore Drill (.sh)",
   staging_deploy_workflow: "GitHub Staging Gated Deploy Workflow",
   rollback_runbook: "Staging Deployment & Rollback Runbook",
+  postgres_roles_script: "PostgreSQL 5-Role Grants (.sql.example)",
+  pg_cron_jobs_sql: "Supabase pg_cron + pg_net Schedule (.sql.example)",
+  scheduler_cron_script: "Linux / Azure Cron Job Runner (.sh)",
+  superset_config: "Apache Superset No-Redis Cache Config (.py)",
+  superset_bootstrap: "Apache Superset Read-Only crm_report Bootstrap",
+  azure_prod_compose: "Azure 8 GB Linux Host Production Compose (.yml)",
+  azure_nginx_conf: "Azure Edge Nginx Proxy & /jobs/* Lock (.conf)",
+  deployment_azure_doc: "Azure Production Deployment Guide (.md)",
 };
 
 export function ReleaseReadinessPage() {
@@ -56,8 +64,8 @@ export function ReleaseReadinessPage() {
             Azure Staging, Backup &amp; Release Readiness
           </h1>
           <p className="mt-1 text-xs text-ink-secondary">
-            Pre-flight verification of MySQL 8 migrations, anonymized reporting views, Celery Beat
-            automation schedules, container/Bicep artifacts, and honest Marketplace/integration modes.
+            Pre-flight verification of PostgreSQL migrations, anonymized reporting views, protected{" "}
+            <code>/jobs/*</code> cron endpoints, container/Bicep artifacts, and honest provider modes.
           </p>
         </div>
         <Button
@@ -98,20 +106,25 @@ export function ReleaseReadinessPage() {
                     </CardTitle>
                   </CardHeader>
                   <CardContent className="text-xs text-ink-secondary">
-                    Reporting Views: <strong>{readiness.mysql_reporting_views_present.length}/3</strong>{" "}
+                    Reporting Views:{" "}
+                    <strong>
+                      {(readiness.reporting_views_present ?? readiness.mysql_reporting_views_present).length}
+                      /10
+                    </strong>{" "}
                     (<code>v_report_*</code>)
                   </CardContent>
                 </Card>
 
                 <Card>
                   <CardHeader className="pb-2">
-                    <CardDescription>Celery Beat Schedule</CardDescription>
+                    <CardDescription>Cron Scheduler (/jobs/*)</CardDescription>
                     <CardTitle className="text-xl text-primary">
-                      {readiness.celery_beat_tasks.length} Periodic Jobs
+                      {readiness.scheduled_jobs.length} Protected Jobs
                     </CardTitle>
                   </CardHeader>
                   <CardContent className="text-xs text-ink-secondary">
-                    Includes retention cleanup, expiry sweeps, reminders, and daily digests.
+                    Invoked by Supabase <code>pg_cron</code> / Azure cron for screening, reminders,
+                    no-shows, expiry, and retention.
                   </CardContent>
                 </Card>
 
@@ -206,7 +219,8 @@ export function ReleaseReadinessPage() {
                     Security Hardening &amp; Scheduled Tasks
                   </CardTitle>
                   <CardDescription>
-                    Non-secret posture summary for encryption, Key Vault, HTTPS, and Celery Beat.
+                    Non-secret posture summary for encryption, Key Vault, HTTPS, and{" "}
+                    <code>pg_cron</code> / Azure cron endpoints.
                   </CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-4 text-xs">
@@ -237,11 +251,11 @@ export function ReleaseReadinessPage() {
                     </div>
                   </div>
                   <div className="space-y-1.5">
-                    <p className="font-semibold text-ink">Registered Celery Beat Tasks</p>
+                    <p className="font-semibold text-ink">Protected /jobs/* Scheduler Endpoints</p>
                     <div className="flex flex-wrap gap-1.5">
-                      {readiness.celery_beat_tasks.map((taskName) => (
-                        <Badge key={taskName} variant="primary">
-                          {taskName}
+                      {readiness.scheduled_jobs.map((jobPath) => (
+                        <Badge key={jobPath} variant="primary">
+                          {jobPath}
                         </Badge>
                       ))}
                     </div>

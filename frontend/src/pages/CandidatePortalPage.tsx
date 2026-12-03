@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 
 import { ChatbotWidget } from "@/components/ChatbotWidget";
+import { SecurityEnrollmentCard } from "@/components/SecurityEnrollmentCard";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -346,8 +347,8 @@ export function CandidatePortalPage() {
                       My Offers &amp; Onboarding ({offers.length})
                     </CardTitle>
                     <CardDescription>
-                      Review official offer letters, accept/decline via Email OTP, and upload 7
-                      onboarding documents.
+                      Review official offer letters, accept via Passkey or decline with reason, and
+                      upload 7 onboarding documents.
                     </CardDescription>
                   </div>
                   <Button size="sm" asChild>
@@ -383,6 +384,11 @@ export function CandidatePortalPage() {
                 )}
               </CardContent>
             </Card>
+
+            <SecurityEnrollmentCard
+              title="Candidate Passkey &amp; Authenticator Security"
+              description="Register a Passkey (fingerprint, face, or device PIN) for quick sign-in and offer acceptance."
+            />
 
             <Card>
               <CardHeader>

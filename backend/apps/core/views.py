@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import redis
 from django.conf import settings
 from django.db import connection
 from django.utils import timezone
@@ -12,20 +11,31 @@ from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from apps.core.adapters import get_integration_statuses
+from apps.core.adapters import (
+    get_active_ai_provider,
+    get_active_file_storage_provider,
+    get_active_speech_provider,
+    get_integration_statuses,
+)
 from apps.core.ai_gateway import get_ai_gateway
 from apps.core.readiness import IsTenantAdminOrSuperAdmin, collect_deployment_readiness
+from apps.core.scheduler import SCHEDULED_JOB_PATHS, is_job_secret_configured
 from apps.core.serializers import (
     DeploymentReadinessSerializer,
     HealthLiveSerializer,
     HealthReadySerializer,
 )
-from apps.core.tasks import ping_task
 
 
 def _probe_database() -> dict:
     engine = settings.DATABASES["default"]["ENGINE"]
+    is_postgres = engine == "django.db.backends.postgresql"
     is_mysql = engine == "django.db.backends.mysql"
+    vendor = (
+        "postgresql"
+        if is_postgres
+        else ("mysql" if is_mysql else ("sqlite" if "sqlite" in engine else connection.vendor))
+    )
     fallback_active = bool(getattr(settings, "DB_FALLBACK_ACTIVE", False))
     try:
         with connection.cursor() as cursor:
@@ -33,6 +43,8 @@ def _probe_database() -> dict:
             cursor.fetchone()
         return {
             "engine": engine,
+            "vendor": vendor,
+            "is_postgres": is_postgres,
             "is_mysql": is_mysql,
             "fallback_active": fallback_active,
             "reachable": True,
@@ -41,6 +53,8 @@ def _probe_database() -> dict:
     except Exception as exc:  # noqa: BLE001
         return {
             "engine": engine,
+            "vendor": vendor,
+            "is_postgres": is_postgres,
             "is_mysql": is_mysql,
             "fallback_active": fallback_active,
             "reachable": False,
@@ -48,41 +62,33 @@ def _probe_database() -> dict:
         }
 
 
-def _probe_redis() -> dict:
-    try:
-        client = redis.Redis.from_url(
-            settings.REDIS_URL,
-            socket_connect_timeout=0.5,
-            socket_timeout=0.5,
-        )
-        client.ping()
-        return {"reachable": True, "error": None}
-    except Exception as exc:  # noqa: BLE001
-        return {"reachable": False, "error": str(exc)}
-
-
 def _collect_system_status() -> dict:
     db_status = _probe_database()
-    redis_status = _probe_redis()
     ai_health = get_ai_gateway().get_health()
     integrations = get_integration_statuses()
 
+    db_primary_live = bool(db_status.get("is_postgres"))
     if not db_status["reachable"]:
         overall = "unavailable"
-    elif db_status["is_mysql"] and not db_status["fallback_active"] and redis_status["reachable"]:
+    elif db_primary_live and not db_status["fallback_active"]:
         overall = "ready"
     else:
         overall = "degraded"
 
     return {
         "status": overall,
-        "phase": "phase-0",
+        "phase": "phase-4",
         "timestamp": timezone.now(),
         "database": db_status,
-        "redis": redis_status,
-        "celery": {
-            "always_eager": bool(getattr(settings, "CELERY_TASK_ALWAYS_EAGER", False)),
-            "registered_ping_task": bool(ping_task.name),
+        "scheduler": {
+            "mode": "pg_cron_http",
+            "job_secret_configured": is_job_secret_configured(),
+            "scheduled_jobs": list(SCHEDULED_JOB_PATHS),
+        },
+        "providers": {
+            "ai_provider": get_active_ai_provider(),
+            "speech_provider": get_active_speech_provider(),
+            "file_storage": get_active_file_storage_provider(),
         },
         "ai_gateway": {
             "effective_mode": ai_health.effective_mode,
@@ -116,14 +122,14 @@ class HealthLiveView(APIView):
 
 
 class HealthReadyView(APIView):
-    """Strict infrastructure readiness probe (returns 503 unless live MySQL & Redis respond)."""
+    """Strict infrastructure readiness probe (503 unless live PostgreSQL responds)."""
 
     permission_classes = [AllowAny]
     authentication_classes = []
 
     @extend_schema(
         tags=["System"],
-        summary="Strict MySQL + Redis readiness probe",
+        summary="Strict PostgreSQL readiness probe",
         responses={200: HealthReadySerializer, 503: HealthReadySerializer},
         auth=[],
     )
@@ -155,7 +161,7 @@ class SystemDiagnosticsView(APIView):
 
 
 class DeploymentReadinessView(APIView):
-    """Authenticated Phase 11 deployment, backup, MySQL view & Marketplace readiness report."""
+    """Authenticated Phase 11 deployment, backup, reporting view & Marketplace readiness report."""
 
     permission_classes = [IsTenantAdminOrSuperAdmin]
 

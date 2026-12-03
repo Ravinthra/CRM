@@ -15,6 +15,7 @@ from apps.accounts.models import ConsentRecord, PortalType, User
 from apps.candidates.models import Candidate
 from apps.core.crypto import compute_phone_hmac, normalize_indian_phone
 from apps.core.storage import store_cv_bytes
+from apps.jobs.jobs import notify_application_received, notify_job_published
 from apps.jobs.models import (
     Application,
     ApplicationStatus,
@@ -27,7 +28,6 @@ from apps.jobs.models import (
     JobStatus,
     JobStatusHistory,
 )
-from apps.jobs.tasks import notify_application_received_task, notify_job_published_task
 from apps.tenants.models import Company, Notification
 from apps.tenants.services import record_audit_event
 
@@ -236,7 +236,11 @@ def transition_job_status(
             title=f"Job published: {job.title}",
             message=f"'{job.title}' is now Open and published to selected channels.",
         )
-        notify_job_published_task.delay(company_id=str(job.company_id), job_id=str(job.id))
+        transaction.on_commit(
+            lambda: notify_job_published(
+                company_id=str(job.company_id), job_id=str(job.id)
+            )
+        )
     return (
         Job.objects.select_related("created_by", "approved_by")
         .prefetch_related("rounds", "status_history__changed_by")
@@ -279,8 +283,8 @@ def submit_application(
     sources = ensure_default_sources(company)
     source = sources.get(source_code) or sources["career_page"]
 
-    # Duplicate check within the same company by email OR +91 phone HMAC
-    email_match = Candidate.objects.filter(company=company, email=normalized_email).first()
+    # Duplicate check within the same company by email HMAC OR +91 phone HMAC
+    email_match = Candidate.find_by_email(company, normalized_email)
     phone_match = (
         Candidate.objects.filter(company=company, phone_hmac=phone_hmac).first()
         if phone_hmac
@@ -433,9 +437,11 @@ def submit_application(
         },
         request=request,
     )
-    notify_application_received_task.delay(
-        company_id=str(company.id),
-        application_id=str(application.id),
+    transaction.on_commit(
+        lambda: notify_application_received(
+            company_id=str(company.id),
+            application_id=str(application.id),
+        )
     )
     return application
 

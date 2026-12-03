@@ -1,3 +1,7 @@
+import type {
+  PublicKeyCredentialCreationOptionsJSON,
+  PublicKeyCredentialRequestOptionsJSON,
+} from "@simplewebauthn/browser";
 import axios, { type AxiosError, type InternalAxiosRequestConfig } from "axios";
 
 export const apiBaseUrl = import.meta.env.VITE_API_BASE_URL || "";
@@ -106,18 +110,22 @@ export interface SystemStatusResponse {
   timestamp: string;
   database: {
     engine: string;
+    vendor?: string;
+    is_postgres?: boolean;
     is_mysql: boolean;
     fallback_active: boolean;
     reachable: boolean;
     error: string | null;
   };
-  redis: {
-    reachable: boolean;
-    error: string | null;
+  scheduler: {
+    mode: string;
+    job_secret_configured: boolean;
+    scheduled_jobs: string[];
   };
-  celery: {
-    always_eager: boolean;
-    registered_ping_task: boolean;
+  providers: {
+    ai_provider: string;
+    speech_provider: string;
+    file_storage: string;
   };
   ai_gateway: {
     effective_mode: string;
@@ -143,6 +151,9 @@ export interface AuthenticatedUser {
   portal_type: "staff" | "client" | "candidate" | "super_admin";
   department: string;
   phone_masked: string;
+  totp_enabled?: boolean;
+  passkey_count?: number;
+  mfa_enrolled?: boolean;
   is_active: boolean;
   company: CompanySummary | null;
   roles: string[];
@@ -150,10 +161,36 @@ export interface AuthenticatedUser {
 }
 
 export interface AuthTokenResponse {
-  access: string;
-  refresh: string;
+  access?: string;
+  refresh?: string;
   portal_scope: "staff" | "client" | "candidate" | "super_admin";
-  user: AuthenticatedUser;
+  user?: AuthenticatedUser;
+  mfa_required?: boolean;
+  mfa_token?: string;
+  mfa_methods?: string[];
+}
+
+export interface SetupHandoffRecord {
+  setup_code: string;
+  expires_at: string;
+  expires_in_hours: number;
+  qr_data_uri: string;
+  portal_scope: "staff" | "client" | "super_admin";
+  company_slug: string;
+}
+
+export interface PasskeyCredentialRecord {
+  id: string;
+  device_label: string;
+  transports_json: string[];
+  last_used_at: string | null;
+  created_at: string;
+}
+
+export interface TotpSetupResponse {
+  provisioning_uri: string;
+  qr_data_uri: string;
+  manual_secret: string;
 }
 
 export interface CompanySettingsPayload {
@@ -186,9 +223,12 @@ export interface TenantUserRecord {
   portal_type: "staff" | "client" | "candidate";
   department: string;
   phone_masked: string;
+  totp_enabled?: boolean;
+  passkey_count?: number;
   is_active: boolean;
   roles: string[];
   created_at: string;
+  setup_handoff?: SetupHandoffRecord | null;
 }
 
 export interface PermissionCatalogItem {
@@ -219,7 +259,7 @@ export interface RoleRecord {
 
 export interface MessageTemplateRecord {
   id: string;
-  channel: "email" | "sms" | "whatsapp";
+  channel: "email" | "whatsapp";
   code: string;
   name: string;
   language: "en" | "ta" | "hi";
@@ -282,6 +322,7 @@ export async function staffLoginApi(payload: {
   email: string;
   password: string;
   company_slug?: string;
+  totp_code?: string;
 }): Promise<AuthTokenResponse> {
   const res = await apiClient.post<AuthTokenResponse>("/api/v1/auth/staff/login/", payload);
   return res.data;
@@ -296,43 +337,121 @@ export async function logoutApi(refresh: string): Promise<void> {
   await apiClient.post("/api/v1/auth/logout/", { refresh });
 }
 
-export async function requestClientOtpApi(payload: {
+export async function clientLoginApi(payload: {
   company_slug: string;
   email: string;
-}): Promise<{ detail: string; expires_in_seconds: number }> {
-  const res = await apiClient.post("/api/v1/auth/client/otp/request/", payload);
-  return res.data;
-}
-
-export async function verifyClientOtpApi(payload: {
-  company_slug: string;
-  email: string;
-  otp: string;
+  password: string;
+  totp_code?: string;
 }): Promise<AuthTokenResponse> {
-  const res = await apiClient.post<AuthTokenResponse>("/api/v1/auth/client/otp/verify/", payload);
+  const res = await apiClient.post<AuthTokenResponse>("/api/v1/auth/client/login/", payload);
   return res.data;
 }
 
-export async function requestCandidateOtpApi(payload: {
+export async function candidateRegisterApi(payload: {
   company_slug: string;
   email: string;
-  full_name?: string;
+  full_name: string;
   phone?: string;
-}): Promise<{ detail: string; expires_in_seconds: number }> {
-  const res = await apiClient.post("/api/v1/auth/candidate/otp/request/", payload);
-  return res.data;
-}
-
-export async function verifyCandidateOtpApi(payload: {
-  company_slug: string;
-  email: string;
-  otp: string;
+  password: string;
   consent_accepted: boolean;
 }): Promise<AuthTokenResponse> {
-  const res = await apiClient.post<AuthTokenResponse>(
-    "/api/v1/auth/candidate/otp/verify/",
+  const res = await apiClient.post<AuthTokenResponse>("/api/v1/auth/candidate/register/", payload);
+  return res.data;
+}
+
+export async function candidateLoginApi(payload: {
+  company_slug: string;
+  email: string;
+  password: string;
+  totp_code?: string;
+  consent_accepted?: boolean;
+}): Promise<AuthTokenResponse> {
+  const res = await apiClient.post<AuthTokenResponse>("/api/v1/auth/candidate/login/", payload);
+  return res.data;
+}
+
+export async function setupCodeCompleteApi(payload: {
+  company_slug?: string;
+  email: string;
+  portal_scope: "staff" | "client" | "super_admin";
+  setup_code: string;
+  new_password: string;
+}): Promise<AuthTokenResponse> {
+  const res = await apiClient.post<AuthTokenResponse>("/api/v1/auth/setup/complete/", payload);
+  return res.data;
+}
+
+export async function fetchPasskeysApi(): Promise<PasskeyCredentialRecord[]> {
+  const res = await apiClient.get<PasskeyCredentialRecord[]>("/api/v1/auth/passkey/list/");
+  return res.data;
+}
+
+export async function deletePasskeyApi(passkeyId: string): Promise<void> {
+  await apiClient.delete(`/api/v1/auth/passkey/${passkeyId}/`);
+}
+
+export async function beginPasskeyRegisterApi(): Promise<{
+  challenge_id: string;
+  options: PublicKeyCredentialCreationOptionsJSON;
+}> {
+  const res = await apiClient.post("/api/v1/auth/passkey/register/options/", {});
+  return res.data;
+}
+
+export async function verifyPasskeyRegisterApi(payload: {
+  challenge_id: string;
+  credential: unknown;
+  device_label?: string;
+}): Promise<PasskeyCredentialRecord> {
+  const res = await apiClient.post<PasskeyCredentialRecord>(
+    "/api/v1/auth/passkey/register/verify/",
     payload
   );
+  return res.data;
+}
+
+export async function beginPasskeyLoginApi(payload: {
+  mfa_token?: string;
+  email?: string;
+  company_slug?: string;
+  portal_scope?: "staff" | "client" | "candidate" | "super_admin";
+}): Promise<{
+  challenge_id: string;
+  options: PublicKeyCredentialRequestOptionsJSON;
+}> {
+  const res = await apiClient.post("/api/v1/auth/passkey/login/options/", payload);
+  return res.data;
+}
+
+export async function verifyPasskeyLoginApi(payload: {
+  challenge_id: string;
+  credential: unknown;
+  consent_accepted?: boolean;
+}): Promise<AuthTokenResponse> {
+  const res = await apiClient.post<AuthTokenResponse>("/api/v1/auth/passkey/login/verify/", payload);
+  return res.data;
+}
+
+export async function beginTotpSetupApi(): Promise<TotpSetupResponse> {
+  const res = await apiClient.post<TotpSetupResponse>("/api/v1/auth/totp/setup/", {});
+  return res.data;
+}
+
+export async function confirmTotpSetupApi(payload: {
+  code: string;
+}): Promise<{ detail: string; totp_enabled: boolean }> {
+  const res = await apiClient.post("/api/v1/auth/totp/confirm/", payload);
+  return res.data;
+}
+
+export async function verifyTotpLoginApi(payload: {
+  mfa_token?: string;
+  email?: string;
+  company_slug?: string;
+  portal_scope?: "staff" | "client" | "candidate" | "super_admin";
+  code: string;
+}): Promise<AuthTokenResponse> {
+  const res = await apiClient.post<AuthTokenResponse>("/api/v1/auth/totp/login/verify/", payload);
   return res.data;
 }
 
@@ -360,11 +479,22 @@ export async function createUserApi(payload: {
   full_name: string;
   portal_type: "staff" | "client" | "candidate";
   password?: string;
+  issue_setup_code?: boolean;
   phone?: string;
   department?: string;
   role_ids: string[];
 }): Promise<TenantUserRecord> {
   const res = await apiClient.post<TenantUserRecord>("/api/v1/users/", payload);
+  return res.data;
+}
+
+export async function issueUserSetupCodeApi(userId: string): Promise<{
+  user_id: string;
+  email: string;
+  portal_type: string;
+  setup_handoff: SetupHandoffRecord;
+}> {
+  const res = await apiClient.post(`/api/v1/users/${userId}/setup-code/`, {});
   return res.data;
 }
 
@@ -405,7 +535,7 @@ export async function fetchTemplatesApi(params?: {
 }
 
 export async function createTemplateApi(payload: {
-  channel: "email" | "sms" | "whatsapp";
+  channel: "email" | "whatsapp";
   code: string;
   name: string;
   language: "en" | "ta" | "hi";
@@ -2748,6 +2878,20 @@ export async function fetchHiringClientsApi(): Promise<ClientOrganizationRecord[
   return res.data;
 }
 
+export async function provisionClientUserApi(
+  clientId: string,
+  payload: { email: string; full_name: string; title?: string }
+): Promise<{
+  user_id: string;
+  client_id: string;
+  email: string;
+  full_name: string;
+  setup_handoff: SetupHandoffRecord;
+}> {
+  const res = await apiClient.post(`/api/v1/hiring/clients/${clientId}/users/`, payload);
+  return res.data;
+}
+
 export async function fetchStaffClientJobRequestsApi(): Promise<ClientJobRequestRecord[]> {
   const res = await apiClient.get<ClientJobRequestRecord[]>("/api/v1/hiring/job-requests/");
   return res.data;
@@ -2855,7 +2999,7 @@ export async function submitHrFinalDecisionApi(
   return res.data;
 }
 
-// ---------------- Phase 9: M7 Offers, Email OTP Acceptance & 7-Doc Onboarding ----------------
+// ---------------- Phase 9: M7 Offers, Passkey Acceptance & 7-Doc Onboarding ----------------
 
 export type OfferStatusValue =
   | "draft"
@@ -2913,6 +3057,8 @@ export interface OfferLetterStaffRecord {
   responded_at: string | null;
   accepted_at: string | null;
   accepted_ip: string | null;
+  accepted_device?: string;
+  accepted_passkey_id?: string | null;
   decline_reason: string;
   created_at: string;
 }
@@ -2937,6 +3083,7 @@ export interface OfferLetterCandidateRecord {
   sent_at: string | null;
   responded_at: string | null;
   accepted_at: string | null;
+  accepted_device?: string;
   decline_reason: string;
   created_at: string;
 }
@@ -3158,19 +3305,22 @@ export async function downloadCandidateOfferPdfApi(offerId: string): Promise<Blo
   return res.data as Blob;
 }
 
-export async function requestCandidateOfferOtpApi(
-  offerId: string,
-  actionIntended: "accept" | "decline"
-): Promise<{ detail: string; expires_at: string }> {
-  const res = await apiClient.post(`/api/v1/candidate/offers/${offerId}/otp/request/`, {
-    action_intended: actionIntended,
-  });
+export async function beginCandidateOfferPasskeyApi(offerId: string): Promise<{
+  challenge_id: string;
+  options: PublicKeyCredentialRequestOptionsJSON;
+}> {
+  const res = await apiClient.post(`/api/v1/candidate/offers/${offerId}/passkey/options/`, {});
   return res.data;
 }
 
 export async function respondCandidateOfferApi(
   offerId: string,
-  payload: { action: "accept" | "decline"; otp: string; decline_reason?: string }
+  payload: {
+    action: "accept" | "decline";
+    challenge_id?: string;
+    credential?: unknown;
+    decline_reason?: string;
+  }
 ): Promise<{ offer: OfferLetterCandidateRecord; next_candidates_count: number }> {
   const res = await apiClient.post(`/api/v1/candidate/offers/${offerId}/respond/`, payload);
   return res.data;
@@ -3226,11 +3376,36 @@ export interface AnalyticsRecruiterPerf {
   joined: number;
 }
 
+export interface AnalyticsFilterOptions {
+  jobs: Array<{ id: string; title: string }>;
+  recruiters: Array<{ id: string; name: string }>;
+  clients: Array<{ id: string; name: string }>;
+  sources: Array<{ code: string; name: string }>;
+}
+
+export interface SupersetEmbedResponse {
+  mode: "mock" | "sandbox" | "live" | string;
+  configured_mode: string;
+  superset_url: string;
+  dashboard_id: string;
+  guest_token: string | null;
+  refresh_interval_seconds: number;
+  sql_lab_enabled: boolean;
+  data_upload_enabled: boolean;
+  read_only_db_role: string;
+  rls_enforced: boolean;
+  rls_clauses: Array<{ clause: string; dataset?: number }>;
+  locked_filters: Record<string, string | boolean | null>;
+  reporting_views: string[];
+  notes: string;
+}
+
 export interface AnalyticsDashboardResponse {
   company_id: string;
   company_name: string;
   scope: string;
   filters: Record<string, string | boolean | null>;
+  filter_options?: AnalyticsFilterOptions;
   generated_at: string;
   kpis: {
     open_jobs: number;
@@ -3435,6 +3610,20 @@ export async function fetchClientAnalyticsApi(
   return res.data;
 }
 
+export async function fetchSupersetEmbedApi(): Promise<SupersetEmbedResponse> {
+  const res = await apiClient.get<SupersetEmbedResponse>(
+    "/api/v1/analytics/superset/"
+  );
+  return res.data;
+}
+
+export async function fetchClientSupersetEmbedApi(): Promise<SupersetEmbedResponse> {
+  const res = await apiClient.get<SupersetEmbedResponse>(
+    "/api/v1/client/analytics/superset/"
+  );
+  return res.data;
+}
+
 export async function fetchPrivacyStatusApi(): Promise<PrivacyStatusResponse> {
   const res = await apiClient.get<PrivacyStatusResponse>(
     "/api/v1/privacy/status/"
@@ -3483,8 +3672,14 @@ export interface DeploymentReadinessResponse {
   debug_mode: boolean;
   database_vendor: string;
   pending_migrations_count: number;
+  reporting_views_present?: string[];
   mysql_reporting_views_present: string[];
-  celery_beat_tasks: string[];
+  scheduled_jobs: string[];
+  providers?: {
+    ai_provider: string;
+    speech_provider: string;
+    file_storage: string;
+  };
   marketplace_status: IntegrationStatus;
   integrations_summary: {
     total: number;

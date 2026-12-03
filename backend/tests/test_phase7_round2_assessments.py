@@ -15,6 +15,7 @@ from django.core.management import call_command
 
 from apps.accounts.models import PortalType, User
 from apps.ai_gateway.models import AIEvaluation
+from apps.assessments.jobs import process_plagiarism_audit, send_round2_invite
 from apps.assessments.judge0 import validate_judge0_endpoint
 from apps.assessments.models import (
     AssessmentAttempt,
@@ -25,8 +26,6 @@ from apps.assessments.models import (
     RoleTrack,
     TaskType,
 )
-from apps.assessments.tasks import process_plagiarism_audit_task, send_round2_invite_task
-from apps.core.messaging import TEST_OUTBOX
 from apps.jobs.models import ApplicationStatus, Job, JobStatus
 from apps.jobs.services import submit_application, transition_application_status
 from apps.tenants.models import AuditLog, Company
@@ -47,23 +46,30 @@ def _login_staff(client, email: str, password: str) -> dict:
 
 
 def _login_candidate_otp(client, company_slug: str, email: str) -> dict:
-    TEST_OUTBOX.clear()
-    req = client.post(
-        "/api/v1/auth/candidate/otp/request/",
-        data=json.dumps({"company_slug": company_slug, "email": email}),
-        content_type="application/json",
-    )
-    assert req.status_code == 200
-    otp = next(
-        m["metadata"]["otp"] for m in reversed(TEST_OUTBOX) if m["to"] == email
-    )
-    ver = client.post(
-        "/api/v1/auth/candidate/otp/verify/",
+    pw = "SynthDemo@2026!"
+    reg = client.post(
+        "/api/v1/auth/candidate/register/",
         data=json.dumps(
             {
                 "company_slug": company_slug,
                 "email": email,
-                "otp": otp,
+                "full_name": email.split("@")[0].replace(".", " ").title(),
+                "phone": "+919000012345",
+                "password": pw,
+                "consent_accepted": True,
+            }
+        ),
+        content_type="application/json",
+    )
+    if reg.status_code == 201:
+        return reg.json()
+    ver = client.post(
+        "/api/v1/auth/candidate/login/",
+        data=json.dumps(
+            {
+                "company_slug": company_slug,
+                "email": email,
+                "password": pw,
                 "consent_accepted": True,
             }
         ),
@@ -655,14 +661,14 @@ def test_phase7_rbac_interviewer_assigned_management_readonly_and_cross_tenant_i
     # Candidate token blocked from Staff routes (403)
     assert client.get("/api/v1/assessments/assignments/", **h_cand_b).status_code == 403
 
-    # Celery cross-tenant guards
+    # Round 2 cross-tenant job guards
     with pytest.raises(PermissionError, match="Cross-tenant"):
-        send_round2_invite_task(company_id=str(company_b.id), attempt_id=str(att_assigned))
+        send_round2_invite(company_id=str(company_b.id), attempt_id=str(att_assigned))
     with pytest.raises(PermissionError, match="Cross-tenant"):
-        process_plagiarism_audit_task(company_id=str(company_b.id), attempt_id=str(att_assigned))
+        process_plagiarism_audit(company_id=str(company_b.id), attempt_id=str(att_assigned))
 
-    ok_celery = process_plagiarism_audit_task(
+    ok_audit = process_plagiarism_audit(
         company_id=str(company_a.id),
         attempt_id=str(att_assigned),
     )
-    assert ok_celery["company_id"] == str(company_a.id)
+    assert ok_audit["company_id"] == str(company_a.id)

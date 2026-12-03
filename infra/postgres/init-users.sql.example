@@ -1,0 +1,76 @@
+-- ==============================================================================
+-- Recruitment & Staffing CRM — Least-Privilege PostgreSQL Role Setup (Template)
+-- Reference template for PostgreSQL 16 (local Docker, Supabase, and Azure
+-- Database for PostgreSQL Flexible Server).
+--
+-- NEVER commit real passwords. Replace <CHANGE_WITH_STRONG_PASSWORD> before running.
+-- Note: On managed Supabase, run the role/view grants via the SQL Editor using
+-- the managed `postgres` admin role (Supabase prohibits creating SUPERUSER roles).
+-- ==============================================================================
+
+-- 1. Create the 5 least-privilege database roles (idempotent guard)
+DO $$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'crm_migrate') THEN
+        CREATE ROLE crm_migrate LOGIN PASSWORD '<CHANGE_WITH_STRONG_PASSWORD>';
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'crm_app') THEN
+        CREATE ROLE crm_app LOGIN PASSWORD '<CHANGE_WITH_STRONG_PASSWORD>';
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'crm_report') THEN
+        CREATE ROLE crm_report LOGIN PASSWORD '<CHANGE_WITH_STRONG_PASSWORD>';
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'crm_backup') THEN
+        CREATE ROLE crm_backup LOGIN PASSWORD '<CHANGE_WITH_STRONG_PASSWORD>';
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'crm_admin') THEN
+        CREATE ROLE crm_admin LOGIN PASSWORD '<CHANGE_WITH_STRONG_PASSWORD>';
+    END IF;
+END $$;
+
+-- Lock down default public privileges so new roles cannot implicitly create tables/views
+REVOKE CREATE ON SCHEMA public FROM PUBLIC;
+GRANT USAGE ON SCHEMA public TO crm_app, crm_report, crm_backup;
+
+-- 2. crm_migrate: owns migrations (CREATE/ALTER/DROP tables, indexes, and v_report_* views)
+GRANT USAGE, CREATE ON SCHEMA public TO crm_migrate;
+GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA public TO crm_migrate;
+GRANT ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public TO crm_migrate;
+
+-- 3. crm_app: Django runtime application user (DML only — NO DDL, NO CREATE/ALTER/DROP/GRANT)
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO crm_app;
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO crm_app;
+
+-- Ensure future tables/sequences created by crm_migrate are automatically accessible to crm_app
+ALTER DEFAULT PRIVILEGES FOR ROLE crm_migrate IN SCHEMA public
+    GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO crm_app;
+ALTER DEFAULT PRIVILEGES FOR ROLE crm_migrate IN SCHEMA public
+    GRANT USAGE, SELECT ON SEQUENCES TO crm_app;
+
+-- 4. crm_report: Apache Superset read-only reporting account (ONLY v_report_* anonymized views)
+-- Explicitly revoke all base table privileges so candidate PII, emails, phones,
+-- KYC/bank documents, recordings, and individual salaries are unreachable.
+REVOKE ALL PRIVILEGES ON ALL TABLES IN SCHEMA public FROM crm_report;
+REVOKE ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public FROM crm_report;
+
+-- Run this GRANT block AFTER Django migrations (`manage.py migrate`) have created all 10 v_report_* views:
+GRANT SELECT ON public.v_report_job_funnel TO crm_report;
+GRANT SELECT ON public.v_report_source_quality TO crm_report;
+GRANT SELECT ON public.v_report_recruiter_performance TO crm_report;
+GRANT SELECT ON public.v_report_pipeline_daily TO crm_report;
+GRANT SELECT ON public.v_report_round_scores TO crm_report;
+GRANT SELECT ON public.v_report_offers_joinings_kpi TO crm_report;
+GRANT SELECT ON public.v_report_cost_per_hire TO crm_report;
+GRANT SELECT ON public.v_report_ai_spend_daily TO crm_report;
+GRANT SELECT ON public.v_report_client_agency_summary TO crm_report;
+GRANT SELECT ON public.v_report_interviews_schedule TO crm_report;
+
+-- 5. crm_backup: read-only pg_dump / backup verification role (no write/DDL privileges)
+GRANT SELECT ON ALL TABLES IN SCHEMA public TO crm_backup;
+ALTER DEFAULT PRIVILEGES FOR ROLE crm_migrate IN SCHEMA public
+    GRANT SELECT ON TABLES TO crm_backup;
+
+-- 6. crm_admin: break-glass administrative maintenance role (not used by runtime app or BI)
+GRANT USAGE, CREATE ON SCHEMA public TO crm_admin;
+GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA public TO crm_admin;
+GRANT ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public TO crm_admin;
