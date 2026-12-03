@@ -1,10 +1,10 @@
-"""Anonymized MySQL reporting views (`crm_report`-safe: zero candidate PII or salaries)."""
+"""Anonymized SQL reporting views (`crm_report`-safe: zero candidate PII or salaries)."""
 
 from __future__ import annotations
 
 import logging
 
-from django.db.utils import OperationalError
+from django.db.utils import OperationalError, ProgrammingError
 
 logger = logging.getLogger(__name__)
 
@@ -69,33 +69,48 @@ DROP_REPORTING_VIEWS_SQL: list[str] = [
 ]
 
 
-def create_mysql_reporting_views(apps, schema_editor) -> None:
-    if schema_editor.connection.vendor != "mysql":
+def _is_insufficient_privilege_error(exc: Exception) -> bool:
+    """Return True for PostgreSQL 42501 or MySQL 1142 permission errors on CREATE/DROP VIEW."""
+    pgcode = getattr(exc, "pgcode", None) or getattr(exc, "sqlstate", None)
+    cause = getattr(exc, "__cause__", None)
+    if not pgcode and cause is not None:
+        pgcode = getattr(cause, "pgcode", None) or getattr(cause, "sqlstate", None)
+    err_code = exc.args[0] if getattr(exc, "args", None) else None
+    return pgcode == "42501" or err_code == 1142
+
+
+def create_reporting_views(apps, schema_editor) -> None:
+    """Create anonymized v_report_* views on PostgreSQL or legacy MySQL."""
+    if schema_editor.connection.vendor not in {"postgresql", "mysql"}:
         return
     with schema_editor.connection.cursor() as cursor:
         for stmt in REPORTING_VIEWS_SQL:
             try:
                 cursor.execute(stmt)
-            except OperationalError as exc:
-                err_code = exc.args[0] if exc.args else None
-                if err_code == 1142:
+            except (OperationalError, ProgrammingError) as exc:
+                if _is_insufficient_privilege_error(exc):
                     logger.warning(
-                        "Skipping CREATE VIEW on least-privilege MySQL user (run via crm_migrate): %s",  # noqa: E501
+                        "Skipping CREATE VIEW on least-privilege DB role (run via crm_migrate): %s",  # noqa: E501
                         exc,
                     )
                     return
                 raise
 
 
-def drop_mysql_reporting_views(apps, schema_editor) -> None:
-    if schema_editor.connection.vendor != "mysql":
+def drop_reporting_views(apps, schema_editor) -> None:
+    """Drop anonymized v_report_* views on PostgreSQL or legacy MySQL."""
+    if schema_editor.connection.vendor not in {"postgresql", "mysql"}:
         return
     with schema_editor.connection.cursor() as cursor:
         for stmt in DROP_REPORTING_VIEWS_SQL:
             try:
                 cursor.execute(stmt)
-            except OperationalError as exc:
-                err_code = exc.args[0] if exc.args else None
-                if err_code == 1142:
+            except (OperationalError, ProgrammingError) as exc:
+                if _is_insufficient_privilege_error(exc):
                     return
                 raise
+
+
+# Preserve historical RunPython symbol names referenced by analytics/migrations/0001_initial.py.
+create_mysql_reporting_views = create_reporting_views
+drop_mysql_reporting_views = drop_reporting_views

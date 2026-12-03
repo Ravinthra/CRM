@@ -12,6 +12,8 @@ describe("SystemReadinessPage", () => {
       timestamp: "2026-11-27T10:00:00Z",
       database: {
         engine: "django.db.backends.sqlite3",
+        vendor: "sqlite",
+        is_postgres: false,
         is_mysql: false,
         fallback_active: true,
         reachable: true,

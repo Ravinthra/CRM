@@ -4,6 +4,8 @@ djangorestframework-simplejwt>=5.4.0,<6.0
 drf-spectacular>=0.28.0,<1.0
 django-cors-headers>=4.6.0,<5.0
 django-filter>=24.3,<26.0
+psycopg[binary]>=3.2,<4.0
+# Legacy Phase 3 rollback fallback only (scheduled for removal in Phase 4):
 PyMySQL>=1.1.1,<2.0
 cryptography>=44.0.0,<47.0
 webauthn>=2.0.0,<3.0

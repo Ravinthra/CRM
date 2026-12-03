@@ -528,7 +528,6 @@ def complete_passkey_authentication(
     now = timezone.now()
     chal = (
         WebAuthnChallenge.objects.select_for_update()
-        .select_related("user", "company")
         .filter(
             id=challenge_id,
             purpose=expected_purpose,

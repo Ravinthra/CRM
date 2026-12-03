@@ -22,7 +22,9 @@ class IntegrationStatusSerializer(serializers.Serializer):
 
 class DatabaseStatusSerializer(serializers.Serializer):
     engine = serializers.CharField()
-    is_mysql = serializers.BooleanField()
+    vendor = serializers.CharField(default="sqlite")
+    is_postgres = serializers.BooleanField(default=False)
+    is_mysql = serializers.BooleanField(default=False)
     fallback_active = serializers.BooleanField()
     reachable = serializers.BooleanField()
     error = serializers.CharField(allow_null=True)
@@ -70,6 +72,7 @@ class DeploymentReadinessSerializer(serializers.Serializer):
     debug_mode = serializers.BooleanField()
     database_vendor = serializers.CharField()
     pending_migrations_count = serializers.IntegerField()
+    reporting_views_present = serializers.ListField(child=serializers.CharField())
     mysql_reporting_views_present = serializers.ListField(child=serializers.CharField())
     celery_beat_tasks = serializers.ListField(child=serializers.CharField())
     marketplace_status = IntegrationStatusSerializer()

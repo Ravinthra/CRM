@@ -45,6 +45,7 @@ def test_system_diagnostics_reports_honest_offline_fallback(client) -> None:
     data = response.json()
     assert data["phase"] == "phase-0"
     assert data["database"]["fallback_active"] is True
+    assert data["database"]["is_postgres"] is False
     assert data["database"]["is_mysql"] is False
     assert data["status"] == "degraded"
     assert data["ai_gateway"]["shared_gateway_enforced"] is True
@@ -64,13 +65,15 @@ def test_health_ready_returns_503_when_mysql_or_redis_not_live(client) -> None:
 
 
 @pytest.mark.django_db
-def test_health_ready_returns_200_when_mysql_and_redis_reachable(client) -> None:
+def test_health_ready_returns_200_when_postgres_and_redis_reachable(client) -> None:
     with (
         patch(
             "apps.core.views._probe_database",
             return_value={
-                "engine": "django.db.backends.mysql",
-                "is_mysql": True,
+                "engine": "django.db.backends.postgresql",
+                "vendor": "postgresql",
+                "is_postgres": True,
+                "is_mysql": False,
                 "fallback_active": False,
                 "reachable": True,
                 "error": None,

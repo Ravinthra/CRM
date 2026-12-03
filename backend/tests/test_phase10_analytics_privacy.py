@@ -294,14 +294,38 @@ def test_analytics_kpis_filters_reconciliation_sql_views_and_exports(
     rec_json = rec_resp.json()
     assert rec_json["is_reconciled"] is True
 
-    if connection.vendor == "mysql":
+    if connection.vendor in {"postgresql", "mysql"}:
         with connection.cursor() as cursor:
-            cursor.execute("SHOW COLUMNS FROM v_report_job_funnel")
-            col_names = {row[0] for row in cursor.fetchall()}
-            assert {"company_id", "job_id", "total_applications", "joined_count"}.issubset(
-                col_names
-            )
-            assert col_names.isdisjoint({"email", "phone_encrypted", "annual_ctc_inr"})
+            for view_name in (
+                "v_report_job_funnel",
+                "v_report_source_quality",
+                "v_report_recruiter_performance",
+            ):
+                if connection.vendor == "postgresql":
+                    cursor.execute(
+                        "SELECT column_name FROM information_schema.columns "
+                        "WHERE table_schema = current_schema() AND table_name = %s",
+                        [view_name],
+                    )
+                    col_names = {row[0] for row in cursor.fetchall()}
+                else:
+                    cursor.execute(f"SHOW COLUMNS FROM {view_name}")
+                    col_names = {row[0] for row in cursor.fetchall()}
+                assert col_names.isdisjoint(
+                    {
+                        "email",
+                        "email_encrypted",
+                        "email_hmac",
+                        "phone_encrypted",
+                        "phone_hmac",
+                        "annual_ctc_inr",
+                    }
+                )
+                if view_name == "v_report_job_funnel":
+                    assert {"company_id", "job_id", "total_applications", "joined_count"}.issubset(
+                        col_names
+                    )
+        assert any(c["metric"] == "sql_view_v_report_job_funnel_apps" for c in rec_json["checks"])
 
     # Excel (.xlsx) & PDF exports via Management dashboards.export (NO candidate PII)
     xlsx_resp = client.get("/api/v1/analytics/export/?export_format=xlsx", **h_mgmt)

@@ -25,7 +25,13 @@ from apps.core.tasks import ping_task
 
 def _probe_database() -> dict:
     engine = settings.DATABASES["default"]["ENGINE"]
+    is_postgres = engine == "django.db.backends.postgresql"
     is_mysql = engine == "django.db.backends.mysql"
+    vendor = (
+        "postgresql"
+        if is_postgres
+        else ("mysql" if is_mysql else ("sqlite" if "sqlite" in engine else connection.vendor))
+    )
     fallback_active = bool(getattr(settings, "DB_FALLBACK_ACTIVE", False))
     try:
         with connection.cursor() as cursor:
@@ -33,6 +39,8 @@ def _probe_database() -> dict:
             cursor.fetchone()
         return {
             "engine": engine,
+            "vendor": vendor,
+            "is_postgres": is_postgres,
             "is_mysql": is_mysql,
             "fallback_active": fallback_active,
             "reachable": True,
@@ -41,6 +49,8 @@ def _probe_database() -> dict:
     except Exception as exc:  # noqa: BLE001
         return {
             "engine": engine,
+            "vendor": vendor,
+            "is_postgres": is_postgres,
             "is_mysql": is_mysql,
             "fallback_active": fallback_active,
             "reachable": False,
@@ -67,9 +77,10 @@ def _collect_system_status() -> dict:
     ai_health = get_ai_gateway().get_health()
     integrations = get_integration_statuses()
 
+    db_primary_live = bool(db_status.get("is_postgres") or db_status.get("is_mysql"))
     if not db_status["reachable"]:
         overall = "unavailable"
-    elif db_status["is_mysql"] and not db_status["fallback_active"] and redis_status["reachable"]:
+    elif db_primary_live and not db_status["fallback_active"] and redis_status["reachable"]:
         overall = "ready"
     else:
         overall = "degraded"
@@ -116,14 +127,14 @@ class HealthLiveView(APIView):
 
 
 class HealthReadyView(APIView):
-    """Strict infrastructure readiness probe (returns 503 unless live MySQL & Redis respond)."""
+    """Strict infrastructure readiness probe (503 unless live PostgreSQL & Redis respond)."""
 
     permission_classes = [AllowAny]
     authentication_classes = []
 
     @extend_schema(
         tags=["System"],
-        summary="Strict MySQL + Redis readiness probe",
+        summary="Strict PostgreSQL + runtime readiness probe",
         responses={200: HealthReadySerializer, 503: HealthReadySerializer},
         auth=[],
     )
@@ -155,7 +166,7 @@ class SystemDiagnosticsView(APIView):
 
 
 class DeploymentReadinessView(APIView):
-    """Authenticated Phase 11 deployment, backup, MySQL view & Marketplace readiness report."""
+    """Authenticated Phase 11 deployment, backup, reporting view & Marketplace readiness report."""
 
     permission_classes = [IsTenantAdminOrSuperAdmin]
 

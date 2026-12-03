@@ -24,6 +24,7 @@ const ARTIFACT_LABELS: Record<string, string> = {
   backup_restore_script_sh: "MySQL 8 Backup & Restore Drill (.sh)",
   staging_deploy_workflow: "GitHub Staging Gated Deploy Workflow",
   rollback_runbook: "Staging Deployment & Rollback Runbook",
+  postgres_roles_script: "PostgreSQL 5-Role Grants (.sql.example)",
 };
 
 export function ReleaseReadinessPage() {
@@ -56,7 +57,7 @@ export function ReleaseReadinessPage() {
             Azure Staging, Backup &amp; Release Readiness
           </h1>
           <p className="mt-1 text-xs text-ink-secondary">
-            Pre-flight verification of MySQL 8 migrations, anonymized reporting views, Celery Beat
+            Pre-flight verification of PostgreSQL migrations, anonymized reporting views, Celery Beat
             automation schedules, container/Bicep artifacts, and honest Marketplace/integration modes.
           </p>
         </div>
@@ -98,7 +99,11 @@ export function ReleaseReadinessPage() {
                     </CardTitle>
                   </CardHeader>
                   <CardContent className="text-xs text-ink-secondary">
-                    Reporting Views: <strong>{readiness.mysql_reporting_views_present.length}/3</strong>{" "}
+                    Reporting Views:{" "}
+                    <strong>
+                      {(readiness.reporting_views_present ?? readiness.mysql_reporting_views_present).length}
+                      /3
+                    </strong>{" "}
                     (<code>v_report_*</code>)
                   </CardContent>
                 </Card>

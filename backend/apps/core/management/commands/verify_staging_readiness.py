@@ -29,10 +29,13 @@ class Command(BaseCommand):
         if options.get("json"):
             self.stdout.write(json.dumps(summary, indent=2))
         else:
+            views_present = summary.get(
+                "reporting_views_present", summary.get("mysql_reporting_views_present", [])
+            )
             self.stdout.write(
                 f"Settings={summary['settings_module']} | DB={summary['database_vendor']} | "
                 f"PendingMigrations={summary['pending_migrations_count']} | "
-                f"Views={len(summary['mysql_reporting_views_present'])} | "
+                f"Views={len(views_present)} | "
                 f"BeatTasks={len(summary['celery_beat_tasks'])} | "
                 f"Integrations(live={summary['integrations_summary']['live_count']},"
                 f"mock/sandbox={summary['integrations_summary']['mock_or_sandbox_count']})"

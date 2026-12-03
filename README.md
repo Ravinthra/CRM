@@ -7,14 +7,14 @@ Secure, multi-tenant, AI-assisted Recruitment & Staffing CRM built incrementally
 ## Key Capabilities & Portals
 
 - **Three Isolated Portals:**
-  - **Staff Workspace (`/app/*`):** JWT authentication + dynamic DB-driven RBAC (`roles`, `permissions`, `role_permissions`, `user_roles` with `all` / `team` / `own` / `assigned` scopes) for `Admin`, `HR Manager`, `Recruiter`, `Interviewer`, `Management` (read-only dashboards/exports), plus isolated platform `Super Admin`.
-  - **Agency Client Portal (`/client/*`):** Email OTP login; raise client job requisitions, approve pending agency jobs, review strictly shared candidates, verify permitted recordings, and approve/reject for HR interview.
-  - **Career Site & Candidate Portal (`/careers/*`, `/candidate/*`):** Public job board + Email OTP portal for chatbot intake (English/Tamil/Hindi), proctored aptitude testing, consented Round 1 AI interviews, Round 2 coding/practical assessments, OTP offer acceptance/decline, 7-document onboarding uploads, and self-service DPDP Act 2023 JSON export & data erasure.
+  - **Staff Workspace (`/app/*`):** Password + Passkey / `pyotp` Authenticator JWT authentication + dynamic DB-driven RBAC (`roles`, `permissions`, `role_permissions`, `user_roles` with `all` / `team` / `own` / `assigned` scopes) for `Admin`, `HR Manager`, `Recruiter`, `Interviewer`, `Management` (read-only dashboards/exports), plus isolated platform `Super Admin`. Zero OTPs.
+  - **Agency Client Portal (`/client/*`):** Recruiter-issued 24-hour direct setup code onboarding to Password + Passkey login; raise client job requisitions, approve pending agency jobs, review strictly shared candidates, verify permitted recordings, and approve/reject for HR interview.
+  - **Career Site & Candidate Portal (`/careers/*`, `/candidate/*`):** Public job board + Password/Passkey portal for chatbot intake (English/Tamil/Hindi), proctored aptitude testing, consented Round 1 AI interviews, Round 2 coding/practical assessments, Passkey offer acceptance/decline, 7-document onboarding uploads, and self-service DPDP Act 2023 JSON export & data erasure.
 - **Full Hiring Pipeline & Hardening:**
   - AI Resume Screening via one Shared AI Gateway (`apps.ai_gateway`, protected attributes stripped, evidence citations, blind screening mode, fake-CV flags, reasoned overrides).
   - Browser Proctoring (camera/mic/screen-share gates, ID photo verification, 9 violation types, clip/screenshot evidence, 3-strike policy, recruiter integrity review).
   - Round 1 AI Interview (`35/25/20/10/10` weighted scoring, adaptive follow-ups, explicit `"I agree"` consent) & Round 2 Coding/Practical Workspace (bundled Monaco Editor + isolated Judge0 sandbox + plagiarism detection).
-  - Offer Letters (encrypted annual INR CTC, HR Manager approval gate, WeasyPrint/fallback PDF, Day-5 reminder/7-day expiry, Email OTP IP/time capture) & 7-doc Onboarding + live Analytics, Excel/PDF exports, SQL reconciliation, anonymized MySQL reporting views (`v_report_*`), and 90-day DPDP retention sweeps.
+  - Offer Letters (encrypted annual INR CTC, HR Manager approval gate, WeasyPrint/fallback PDF, Day-5 reminder/7-day expiry, Passkey confirmation capturing timestamp/device/IP) & 7-doc Onboarding + live Analytics, Excel/PDF exports, SQL reconciliation, anonymized PostgreSQL reporting views (`v_report_*`), and 90-day DPDP retention sweeps.
 
 ---
 
@@ -23,39 +23,41 @@ Secure, multi-tenant, AI-assisted Recruitment & Staffing CRM built incrementally
 ```text
 CRM/
 ├── .github/workflows/
-│   ├── ci.yml                     # Lint, typecheck, OpenAPI, MySQL 8 pytest, unit tests & build
+│   ├── ci.yml                     # Lint, typecheck, OpenAPI, PostgreSQL 16 pytest, unit tests & build
 │   └── deploy-staging.yml         # Manual workflow_dispatch deploy & smoke gate (environment: staging)
 ├── backend/
 │   ├── Dockerfile                 # Non-root Gunicorn + WeasyPrint Pango/GTK runtime image
 │   ├── manage.py
 │   ├── pyproject.toml             # Ruff + Pytest (config.settings.test) configuration
-│   ├── requirements.txt           # Production Python deps (Django 5.2, DRF, Celery, openpyxl, WeasyPrint)
+│   ├── requirements.txt           # Production Python deps (Django 5.2, DRF, psycopg, webauthn, openpyxl, WeasyPrint)
 │   ├── requirements-dev.txt
 │   ├── config/
 │   │   ├── celery.py
 │   │   ├── urls.py                # Swagger/ReDoc + /api/v1/* (15 domain apps)
 │   │   └── settings/
-│   │       ├── base.py            # Shared settings + CELERY_BEAT_SCHEDULE (6 periodic jobs)
+│   │       ├── base.py            # Shared settings + DATABASE_URL parser (Supabase/Azure PG) + CELERY_BEAT_SCHEDULE
 │   │       ├── local.py
 │   │       ├── test.py
-│   │       ├── staging.py         # Strict MySQL 8, HTTPS/HSTS, Key Vault, WhiteNoise manifest settings
+│   │       ├── staging.py         # Strict PostgreSQL (sslmode=require), HTTPS/HSTS, Key Vault, WhiteNoise manifest
 │   │       └── prod.py            # Extends staging.py; rejects localhost origins
 │   ├── apps/                      # core, accounts, rbac, tenants, ai_gateway, candidates, jobs, chatbot,
 │   │                              # aptitude, interviews, assessments, hiring, offers, analytics, privacy
-│   └── tests/                     # Phase 0–11 automated backend integration & isolation tests
+│   └── tests/                     # Automated backend security, auth, PG parity & workflow tests
 ├── frontend/
 │   ├── Dockerfile                 # Multi-stage Vite build -> nginx:1.27-alpine SPA
 │   ├── nginx/default.conf         # Security headers & SPA try_files routing
 │   ├── package.json
 │   ├── playwright.config.ts
-│   ├── e2e/                       # Phase 0–11 Playwright Chromium E2E suites (Desktop/Tablet/Phone)
+│   ├── e2e/                       # Playwright Chromium E2E suites (Desktop/Tablet/Phone)
 │   └── src/                       # Blue & White Tailwind/shadcn/MagicUI/Motion React workspace
 ├── infra/
 │   ├── azure/
-│   │   ├── staging.bicep          # Azure Container Apps, Key Vault, Private Blob, MySQL 8, Redis, internal Judge0
+│   │   ├── staging.bicep          # Azure IaC stack (pending Phase 7 PostgreSQL/Linux VM update)
 │   │   └── staging.parameters.example.json
+│   ├── postgres/
+│   │   └── init-users.sql.example # Least-privilege PostgreSQL roles: crm_app, crm_migrate, crm_report, crm_backup, crm_admin
 │   ├── mysql/
-│   │   └── init-users.sql.example # Least-privilege DB roles: crm_app, crm_migrate, crm_report, crm_backup, crm_admin
+│   │   └── init-users.sql.example # Legacy rollback MySQL roles (scheduled for Phase 4 removal)
 │   └── scripts/
 │       ├── backup-restore-drill.ps1
 │       └── backup-restore-drill.sh
@@ -75,8 +77,8 @@ CRM/
 
 ## Prerequisites
 
-- **Recommended Infrastructure:** Docker Desktop + Docker Compose (MySQL 8.0 + Redis 7)
-- **Local Toolchains:** Python `3.12` (with `uv`), Node.js `24+`, MySQL `8.0`, Redis `7`
+- **Recommended Infrastructure:** Supabase PostgreSQL (dev) or local Docker PostgreSQL 16 + Docker Compose
+- **Local Toolchains:** Python `3.12` (with `uv`), Node.js `24+`, PostgreSQL `16` (or `DATABASE_URL`)
 
 ---
 
@@ -98,7 +100,7 @@ Key endpoints:
 
 ## Local Development Setup (Without Full Container Stack)
 
-### 1. Backend (Django 5.2 + DRF + Celery + MySQL 8 + Redis)
+### 1. Backend (Django 5.2 + DRF + PostgreSQL 16)
 
 ```powershell
 cd backend
@@ -107,7 +109,7 @@ uv venv --python 3.12 .venv
 uv pip install --python .venv\Scripts\python.exe -r requirements-dev.txt
 ```
 
-Migrate MySQL 8 and seed synthetic multi-tenant demo data (`acme-staffing-synth` and `horizon-tech-synth`, synthetic `.example.test` / `+9190000xxxxx` identities only):
+Migrate PostgreSQL (`DATABASE_URL` pointing to Supabase or local Docker PostgreSQL 16) and seed synthetic multi-tenant demo data (`acme-staffing-synth` and `horizon-tech-synth`, synthetic `.example.test` / `+9190000xxxxx` identities only):
 
 ```powershell
 .venv\Scripts\python.exe manage.py migrate
@@ -135,9 +137,9 @@ Run backend verification checks:
 .venv\Scripts\python.exe manage.py check
 .venv\Scripts\python.exe manage.py makemigrations --check --dry-run
 .venv\Scripts\python.exe manage.py spectacular --validate
-# Run all 54 backend tests against live MySQL 8 (example: Docker MySQL mapped to 3307)
-$env:TEST_USE_MYSQL="true"; $env:DB_HOST="127.0.0.1"; $env:DB_PORT="3307"; $env:DB_USER="root"; $env:DB_PASSWORD="your-test-root-password"; $env:JUDGE0_MODE="mock"
-.venv\Scripts\pytest.exe --reuse-db -v
+# Run all backend tests against live PostgreSQL 16 (example: Docker postgres:16 mapped to 5433)
+$env:TEST_USE_POSTGRES="true"; $env:TEST_DATABASE_URL="postgresql://crm_admin:your-test-password@127.0.0.1:5433/crm_db?sslmode=disable"; $env:JUDGE0_MODE="mock"
+.venv\Scripts\pytest.exe -v
 ```
 
 ### 2. Frontend (React + TypeScript + Vite + Tailwind CSS)

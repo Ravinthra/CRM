@@ -4,9 +4,12 @@
 import os
 import sys
 
-import pymysql
+try:
+    import pymysql
 
-pymysql.install_as_MySQLdb()
+    pymysql.install_as_MySQLdb()
+except ImportError:
+    pass
 
 
 def main() -> None:

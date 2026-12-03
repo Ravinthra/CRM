@@ -120,7 +120,7 @@ export function SystemReadinessPage() {
                   System Readiness &amp; Integration Diagnostics
                 </h1>
                 <p className="max-w-3xl text-sm text-ink-secondary">
-                  Live probe of Django REST Framework, MySQL 8 / fallback status, Redis &amp; Celery
+                  Live probe of Django REST Framework, PostgreSQL / fallback status, Redis &amp; Celery
                   wiring, the single shared AI Gateway, and external integration adapters.
                 </p>
               </div>
@@ -178,10 +178,22 @@ export function SystemReadinessPage() {
             >
               <Card>
                 <CardHeader className="pb-2">
-                  <CardDescription>Database Target (MySQL 8)</CardDescription>
+                  <CardDescription>Database Target (PostgreSQL)</CardDescription>
                   <CardTitle className="flex items-center justify-between">
-                    <span>{statusData.database.is_mysql ? "MySQL 8 Active" : "Offline Fallback"}</span>
-                    <Badge variant={statusData.database.is_mysql ? "success" : "warning"}>
+                    <span>
+                      {statusData.database.is_postgres
+                        ? "PostgreSQL Active"
+                        : statusData.database.is_mysql
+                          ? "MySQL 8 (Legacy)"
+                          : "Offline Fallback"}
+                    </span>
+                    <Badge
+                      variant={
+                        statusData.database.is_postgres || statusData.database.is_mysql
+                          ? "success"
+                          : "warning"
+                      }
+                    >
                       {statusData.database.reachable ? "Reachable" : "Down"}
                     </Badge>
                   </CardTitle>
@@ -190,7 +202,7 @@ export function SystemReadinessPage() {
                   Engine: <code className="text-ink-secondary">{statusData.database.engine}</code>
                   {statusData.database.fallback_active && (
                     <p className="mt-1 text-warning">
-                      SQLite dev/test fallback active (no local MySQL 8 daemon detected).
+                      SQLite dev/test fallback active (no PostgreSQL / Supabase connection configured).
                     </p>
                   )}
                 </CardContent>

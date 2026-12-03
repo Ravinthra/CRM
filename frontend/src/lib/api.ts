@@ -110,6 +110,8 @@ export interface SystemStatusResponse {
   timestamp: string;
   database: {
     engine: string;
+    vendor?: string;
+    is_postgres?: boolean;
     is_mysql: boolean;
     fallback_active: boolean;
     reachable: boolean;
@@ -3629,6 +3631,7 @@ export interface DeploymentReadinessResponse {
   debug_mode: boolean;
   database_vendor: string;
   pending_migrations_count: number;
+  reporting_views_present?: string[];
   mysql_reporting_views_present: string[];
   celery_beat_tasks: string[];
   marketplace_status: IntegrationStatus;

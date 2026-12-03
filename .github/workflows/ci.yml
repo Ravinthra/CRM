@@ -2,26 +2,25 @@ name: CRM Baseline CI
 
 on:
   push:
-    branches: ["develop", "feature/**"]
+    branches: ["develop", "feature/**", "migration/**"]
   pull_request:
     branches: ["develop", "main"]
 
 jobs:
   backend:
-    name: Backend Lint, OpenAPI & Tests (MySQL 8 + Redis)
+    name: Backend Lint, OpenAPI & Tests (PostgreSQL 16 + Redis)
     runs-on: ubuntu-latest
     services:
-      mysql:
-        image: mysql:8.0
+      postgres:
+        image: postgres:16
         env:
-          MYSQL_ROOT_PASSWORD: ci_root_password
-          MYSQL_DATABASE: crm_db
-          MYSQL_USER: crm_app
-          MYSQL_PASSWORD: ci_app_password
+          POSTGRES_DB: crm_db
+          POSTGRES_USER: crm_migrate
+          POSTGRES_PASSWORD: ci_pg_password
         ports:
-          - 3306:3306
+          - 5432:5432
         options: >-
-          --health-cmd="mysqladmin ping"
+          --health-cmd="pg_isready -U crm_migrate -d crm_db"
           --health-interval=10s
           --health-timeout=5s
           --health-retries=5
@@ -49,29 +48,21 @@ jobs:
         working-directory: backend
         env:
           DJANGO_SETTINGS_MODULE: config.settings.test
-          TEST_USE_MYSQL: "true"
-          DB_NAME: crm_db
-          DB_USER: crm_app
-          DB_PASSWORD: ci_app_password
-          DB_HOST: 127.0.0.1
-          DB_PORT: "3306"
+          TEST_USE_POSTGRES: "true"
+          DATABASE_URL: postgresql://crm_migrate:ci_pg_password@127.0.0.1:5432/crm_db?sslmode=disable
           REDIS_URL: redis://127.0.0.1:6379/0
         run: |
           python manage.py check
           python manage.py makemigrations --check --dry-run
           python manage.py spectacular --validate --file /tmp/openapi-schema.yaml
           python manage.py seed_synthetic_data --check-only
-      - name: Run pytest against MySQL 8
+      - name: Run pytest against PostgreSQL 16
         working-directory: backend
         env:
           DJANGO_SETTINGS_MODULE: config.settings.test
-          TEST_USE_MYSQL: "true"
+          TEST_USE_POSTGRES: "true"
           TEST_USE_REDIS: "true"
-          DB_NAME: crm_db
-          DB_USER: crm_app
-          DB_PASSWORD: ci_app_password
-          DB_HOST: 127.0.0.1
-          DB_PORT: "3306"
+          DATABASE_URL: postgresql://crm_migrate:ci_pg_password@127.0.0.1:5432/crm_db?sslmode=disable
           REDIS_URL: redis://127.0.0.1:6379/0
           CELERY_BROKER_URL: redis://127.0.0.1:6379/0
           CELERY_RESULT_BACKEND: redis://127.0.0.1:6379/1

@@ -1,6 +1,6 @@
 # Threat Model & Security Controls — Recruitment & Staffing CRM
 
-**Last Updated:** 2026-12-02 (Phase 2 — Zero-OTP Password/Passkey/TOTP & Audit Remediation)  
+**Last Updated:** 2026-12-03 (Phase 3 — PostgreSQL / Supabase Migration & Least-Privilege Role Verification)  
 **Compliance Baseline:** India Digital Personal Data Protection (DPDP) Act, 2023 · OWASP ASVS Level 2 · Brief Sections 3A, 4A, 6.5, 9, 10
 **Operations & Rollback Runbook:** [RUNBOOK-STAGING-ROLLBACK.md](file:///d:/Rv/IQ/CRM/docs/RUNBOOK-STAGING-ROLLBACK.md)
 
@@ -13,7 +13,7 @@
 2. **Candidate Portal Zone (`portal_scope = "candidate"`):** Email + Password registration (Argon2/bcrypt) & Passkey (`py_webauthn` / `@simplewebauthn/browser`) / optional `pyotp` TOTP sessions; restricted strictly to the candidate's own profile, applications, tests, interviews, Passkey-confirmed offers, and onboarding uploads. Zero OTPs.
 3. **Client Portal Zone (`portal_scope = "client"`):** Recruiter/Admin-provisioned 24-hour direct setup code (`qrcode` SVG + code handed over directly, never emailed/SMS/WhatsApp'd) onboarding to Password + Passkey + TOTP backup; restricted strictly to the client's own jobs and explicitly recruiter-shared candidate records.
 4. **Staff CRM Zone:** Password + Passkey / `pyotp` Authenticator App backup + SimpleJWT (`Admin`, `HR Manager`, `Recruiter`, `Interviewer`, `Management`, `Super Admin`), onboarded via Admin 24-hour direct setup code/QR and enforced via dynamic `role_permissions` and `company_id` tenant scoping.
-5. **Async Worker & AI Zone:** Shared AI Gateway, database tier (MySQL 8 in current pre-Phase-3 runtime during migration to Supabase/Azure PostgreSQL), Brevo links-only email adapter, WhatsApp Cloud API inbound-first messaging (`MSG91` SMS removed).
+5. **Async Worker, Database & AI Zone:** Shared AI Gateway, primary **PostgreSQL 16** database tier (`django.db.backends.postgresql` via `DATABASE_URL` with `sslmode=require` on remote Supabase/Azure PostgreSQL; 5 least-privilege DB roles separating `crm_migrate` DDL, `crm_app` DML, and `crm_report` `v_report_*`-only read access), Brevo links-only email adapter, WhatsApp Cloud API inbound-first messaging (`MSG91` SMS removed). Zero Supabase Auth, Storage, Edge Functions, or frontend DB access.
 6. **Untrusted Code Execution Zone:** Isolated self-hosted Judge0 worker cluster with no network egress and zero access to Django secrets or CRM database.
 
 ---

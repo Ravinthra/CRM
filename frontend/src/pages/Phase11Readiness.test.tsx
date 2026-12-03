@@ -11,8 +11,13 @@ const sampleReadiness: api.DeploymentReadinessResponse = {
   portal_scope: "staff",
   settings_module: "config.settings.staging",
   debug_mode: false,
-  database_vendor: "mysql",
+  database_vendor: "postgresql",
   pending_migrations_count: 0,
+  reporting_views_present: [
+    "v_report_job_funnel",
+    "v_report_source_quality",
+    "v_report_recruiter_performance",
+  ],
   mysql_reporting_views_present: [
     "v_report_job_funnel",
     "v_report_source_quality",
@@ -81,10 +86,10 @@ const sampleReadiness: api.DeploymentReadinessResponse = {
   },
   checks: [
     {
-      key: "mysql_8_primary",
-      label: "MySQL 8 Database & Strict Mode",
+      key: "postgres_primary",
+      label: "PostgreSQL Primary Database (Supabase / Azure)",
       passed: true,
-      details: "vendor=mysql, fallback_active=False",
+      details: "vendor=postgresql, fallback_active=False",
     },
     {
       key: "staging_artifacts_complete",
@@ -118,7 +123,7 @@ describe("Phase 11 Staging, Backup & Marketplace Release Readiness UI", () => {
     expect(
       await screen.findByRole("heading", { name: /Azure Staging, Backup & Release Readiness/i })
     ).toBeInTheDocument();
-    expect(screen.getByText(/MYSQL · 0 pending/i)).toBeInTheDocument();
+    expect(screen.getByText(/POSTGRESQL · 0 pending/i)).toBeInTheDocument();
     expect(screen.getByText(/6 Periodic Jobs/i)).toBeInTheDocument();
     expect(screen.getByText(/Azure Container Apps Bicep Stack/i)).toBeInTheDocument();
     expect(screen.getByText("privacy.purge_expired_recordings")).toBeInTheDocument();

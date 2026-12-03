@@ -572,28 +572,28 @@ def reconcile_analytics_with_sql(
     )
 
     if is_full_unfiltered:
-        co_hex = company.id.hex
+        co_param = company.id if connection.vendor == "postgresql" else company.id.hex
         with connection.cursor() as cursor:
             cursor.execute(
                 "SELECT COUNT(*) FROM jobs WHERE company_id = %s AND status = %s",
-                [co_hex, JobStatus.OPEN],
+                [co_param, JobStatus.OPEN],
             )
             sql_open_jobs = int(cursor.fetchone()[0] or 0)
-            cursor.execute("SELECT COUNT(*) FROM applications WHERE company_id = %s", [co_hex])
+            cursor.execute("SELECT COUNT(*) FROM applications WHERE company_id = %s", [co_param])
             sql_total_apps = int(cursor.fetchone()[0] or 0)
             cursor.execute(
                 "SELECT COUNT(*) FROM onboarding_records WHERE company_id = %s AND joining_status = %s",  # noqa: E501
-                [co_hex, OnboardingRecord.JoiningStatus.JOINED],
+                [co_param, OnboardingRecord.JoiningStatus.JOINED],
             )
             sql_joined = int(cursor.fetchone()[0] or 0)
             cursor.execute(
                 "SELECT COUNT(*) FROM offers WHERE company_id = %s AND status = %s",
-                [co_hex, OfferStatus.DECLINED],
+                [co_param, OfferStatus.DECLINED],
             )
             sql_declined = int(cursor.fetchone()[0] or 0)
             cursor.execute(
                 "SELECT COALESCE(SUM(amount_inr), 0) FROM recruitment_costs WHERE company_id = %s",
-                [co_hex],
+                [co_param],
             )
             sql_cost = int(cursor.fetchone()[0] or 0)
 
@@ -632,18 +632,25 @@ def reconcile_analytics_with_sql(
                 ]
             )
 
-            if connection.vendor == "mysql":
-                cursor.execute(
-                    "SELECT COUNT(*) FROM information_schema.VIEWS "
-                    "WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'v_report_job_funnel'"
-                )
+            if connection.vendor in {"postgresql", "mysql"}:
+                if connection.vendor == "postgresql":
+                    cursor.execute(
+                        "SELECT COUNT(*) FROM information_schema.views "
+                        "WHERE table_schema = current_schema() "
+                        "AND table_name = 'v_report_job_funnel'"
+                    )
+                else:
+                    cursor.execute(
+                        "SELECT COUNT(*) FROM information_schema.VIEWS "
+                        "WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'v_report_job_funnel'"
+                    )
                 has_view = bool(cursor.fetchone()[0])
                 if has_view:
                     cursor.execute(
                         "SELECT COALESCE(SUM(total_applications), 0), "
                         "COALESCE(SUM(joined_count), 0) "
                         "FROM v_report_job_funnel WHERE company_id = %s",
-                        [co_hex],
+                        [co_param],
                     )
                     view_row = cursor.fetchone()
                     view_apps = int(view_row[0] or 0)
@@ -653,7 +660,7 @@ def reconcile_analytics_with_sql(
                     ).count()
                     checks.append(
                         {
-                            "metric": "mysql_view_v_report_job_funnel_apps",
+                            "metric": "sql_view_v_report_job_funnel_apps",
                             "dashboard_value": dashboard["kpis"]["total_applications"],
                             "source_value": view_apps,
                             "matched": dashboard["kpis"]["total_applications"] == view_apps,
@@ -661,7 +668,7 @@ def reconcile_analytics_with_sql(
                     )
                     checks.append(
                         {
-                            "metric": "mysql_view_v_report_job_funnel_joined",
+                            "metric": "sql_view_v_report_job_funnel_joined",
                             "dashboard_value": app_joined_count,
                             "source_value": view_joined,
                             "matched": app_joined_count == view_joined,

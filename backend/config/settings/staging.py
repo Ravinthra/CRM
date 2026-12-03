@@ -38,9 +38,9 @@ if not ALLOWED_HOSTS or "*" in ALLOWED_HOSTS:
         "DJANGO_ALLOWED_HOSTS must contain explicit hostnames (no wildcard '*') in staging."
     )
 
-if DATABASES["default"]["ENGINE"] != "django.db.backends.mysql":
+if DATABASES["default"]["ENGINE"] != "django.db.backends.postgresql":
     raise ImproperlyConfigured(
-        "MySQL 8 (django.db.backends.mysql) is mandatory in staging/production."
+        "PostgreSQL (django.db.backends.postgresql) is mandatory in staging/production."
     )
 
 if not FIELD_ENCRYPTION_KEY:
@@ -75,10 +75,14 @@ if os.getenv("WHATSAPP_MODE", "mock").strip().lower() == "live":
             "secrets when WHATSAPP_MODE=live."
         )
 
-# Optional Azure Flexible Server MySQL TLS CA certificate
+# Enforce PostgreSQL TLS (Supabase PostgreSQL / Azure Database for PostgreSQL Flexible Server)
+DB_SSL_MODE = os.getenv("DB_SSL_MODE", "").strip() or (
+    DATABASES["default"].get("OPTIONS", {}).get("sslmode") or "require"
+)
+DATABASES["default"].setdefault("OPTIONS", {})["sslmode"] = DB_SSL_MODE
 DB_SSL_CA = os.getenv("DB_SSL_CA", "").strip()
 if DB_SSL_CA:
-    DATABASES["default"].setdefault("OPTIONS", {})["ssl"] = {"ca": DB_SSL_CA}
+    DATABASES["default"]["OPTIONS"]["sslrootcert"] = DB_SSL_CA
 
 CORS_ALLOW_ALL_ORIGINS = False
 if not CORS_ALLOWED_ORIGINS:

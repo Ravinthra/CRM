@@ -83,14 +83,14 @@ class AnalyticsDashboardView(APIView):
 
 
 class AnalyticsReconcileView(APIView):
-    """Cross-verify analytics totals directly against raw SQL tables and MySQL views."""
+    """Cross-verify analytics totals directly against raw SQL tables and reporting views."""
 
     permission_classes = [HasDynamicRBACPermission]
     required_permission = "dashboards.read"
 
     @extend_schema(
         tags=["Analytics & Reports"],
-        summary="Reconcile dashboard metrics against source MySQL tables & reporting views",
+        summary="Reconcile dashboard metrics against source SQL tables & reporting views",
         parameters=_FILTER_PARAMS,
         responses={200: OpenApiTypes.OBJECT},
     )

@@ -1,9 +1,12 @@
-"""Config package initialization: registers Celery app and PyMySQL shim."""
+"""Config package initialization: registers Celery app and optional legacy PyMySQL shim."""
 
-import pymysql
+try:
+    import pymysql
+
+    pymysql.install_as_MySQLdb()
+except ImportError:
+    pass
 
 from .celery import app as celery_app
-
-pymysql.install_as_MySQLdb()
 
 __all__ = ("celery_app",)

@@ -1,9 +1,9 @@
 # System Architecture — Recruitment & Staffing CRM
 
-**Last Updated:** 2026-12-02 (Phase 0 Migration Baseline)  
+**Last Updated:** 2026-12-03 (Phase 3 — PostgreSQL Migration Complete; Legacy MySQL/Celery Cleanup in Phase 4)  
 **Target Stack (27 Nov 2026 Brief):** React + TypeScript + Tailwind CSS (no Bootstrap CSS) | Python + Django + DRF + SimpleJWT + `py_webauthn` + `pyotp` | Supabase PostgreSQL (dev) / Azure PostgreSQL Flexible Server B1MS (prod) | Protected `/jobs/...` + `pg_cron`/`pg_net` (dev) / Azure cron (prod) | Gemini & Cloudinary (dev) -> Azure OpenAI, Azure Speech & Azure Blob (prod) | Apache Superset (read-only `crm_report`) | Brevo (links-only email) | Judge0 + Monaco
 
-> **Migration Note (Phase 0):** The current codebase on `main` (`65ea0e9`) still runs MySQL 8, Celery/Redis, and email OTP challenges from the prior brief. See [UPDATED_REQUIREMENTS_GAP_ANALYSIS.md](file:///d:/Rv/IQ/CRM/docs/UPDATED_REQUIREMENTS_GAP_ANALYSIS.md) and [POSTGRES_MIGRATION_PLAN.md](file:///d:/Rv/IQ/CRM/docs/POSTGRES_MIGRATION_PLAN.md) for the phased migration plan.
+> **Migration Status (Phase 3):** Django runtime, `DATABASE_URL`/Supabase pooler support, staging TLS validation, reporting views (`v_report_*`), 5-role SQL grants (`infra/postgres/init-users.sql.example`), CI (`postgres:16`), and Zero-OTP Password/Passkey/TOTP auth are now active and verified on PostgreSQL 16. Celery/Redis replacement (`/jobs/...`) and legacy MySQL/Redis container removal remain scheduled for Phases 4 & 7. See [UPDATED_REQUIREMENTS_GAP_ANALYSIS.md](file:///d:/Rv/IQ/CRM/docs/UPDATED_REQUIREMENTS_GAP_ANALYSIS.md) and [POSTGRES_MIGRATION_PLAN.md](file:///d:/Rv/IQ/CRM/docs/POSTGRES_MIGRATION_PLAN.md).
 
 ---
 
@@ -30,8 +30,10 @@ CRM/
 │   ├── azure/
 │   │   ├── staging.bicep           # Azure Container Apps, Key Vault, Private Blob, MySQL 8, Redis, internal Judge0
 │   │   └── staging.parameters.example.json
+│   ├── postgres/
+│   │   └── init-users.sql.example  # Least-privilege PostgreSQL 16 roles (crm_app, crm_migrate, crm_report, crm_backup, crm_admin)
 │   ├── mysql/
-│   │   └── init-users.sql.example  # Least-privilege MySQL 8 users (crm_app, crm_migrate, crm_report, crm_backup, crm_admin)
+│   │   └── init-users.sql.example  # Legacy Phase 3 rollback MySQL roles (scheduled for Phase 4 removal)
 │   └── scripts/
 │       ├── backup-restore-drill.ps1
 │       └── backup-restore-drill.sh

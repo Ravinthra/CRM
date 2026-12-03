@@ -32,9 +32,10 @@ def test_staging_and_prod_settings_enforce_security_invariants() -> None:
     backend_dir = str(Path(settings.BASE_DIR))
     valid_fernet = Fernet.generate_key().decode("utf-8")
 
-    # Reject SQLite fallback + weak SECRET_KEY in staging
+    # Reject SQLite fallback + weak SECRET_KEY + legacy MySQL in staging
     bad_env = {
         **os.environ,
+        "DATABASE_URL": "",
         "DJANGO_SETTINGS_MODULE": "config.settings.staging",
         "DJANGO_SECRET_KEY": "placeholder-too-short",
         "DB_ENGINE": "django.db.backends.sqlite3",
@@ -54,12 +55,36 @@ def test_staging_and_prod_settings_enforce_security_invariants() -> None:
     assert bad_proc.returncode != 0
     assert "ImproperlyConfigured" in bad_proc.stderr
 
+    # Reject legacy MySQL engine in staging (PostgreSQL is mandatory in Phase 3+)
+    bad_mysql_env = {
+        **os.environ,
+        "DATABASE_URL": "",
+        "DJANGO_SETTINGS_MODULE": "config.settings.staging",
+        "DJANGO_SECRET_KEY": "s3cr3t-k3y-v4lid-random-long-string-for-staging-testing-112233",
+        "DB_ENGINE": "django.db.backends.mysql",
+        "FIELD_ENCRYPTION_KEY": valid_fernet,
+        "OTP_HASH_SECRET": "otp-hmac-secret-strong-value-001122",
+        "DJANGO_ALLOWED_HOSTS": "staging.synth-crm.invalid",
+        "CORS_ALLOWED_ORIGINS": "https://staging.synth-crm.invalid",
+    }
+    bad_mysql_proc = subprocess.run(
+        [sys.executable, "-c", "import django; django.setup()"],
+        cwd=backend_dir,
+        env=bad_mysql_env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert bad_mysql_proc.returncode != 0
+    assert "PostgreSQL" in bad_mysql_proc.stderr
+
     # Reject localhost CORS origin in prod settings
     bad_prod_env = {
         **os.environ,
+        "DATABASE_URL": "",
         "DJANGO_SETTINGS_MODULE": "config.settings.prod",
         "DJANGO_SECRET_KEY": "s3cr3t-k3y-v4lid-random-long-string-for-prod-testing-998877",
-        "DB_ENGINE": "django.db.backends.mysql",
+        "DB_ENGINE": "django.db.backends.postgresql",
         "FIELD_ENCRYPTION_KEY": valid_fernet,
         "OTP_HASH_SECRET": "otp-hmac-secret-strong-value-001122",
         "DJANGO_ALLOWED_HOSTS": "app.synth-crm.invalid",
@@ -76,12 +101,15 @@ def test_staging_and_prod_settings_enforce_security_invariants() -> None:
     assert bad_prod_proc.returncode != 0
     assert "localhost" in bad_prod_proc.stderr
 
-    # Accept hardened staging settings cleanly
+    # Accept hardened staging settings cleanly with PostgreSQL
     good_env = {
         **os.environ,
+        "DATABASE_URL": "",
         "DJANGO_SETTINGS_MODULE": "config.settings.staging",
         "DJANGO_SECRET_KEY": "s3cr3t-k3y-v4lid-random-long-string-for-staging-testing-112233",
-        "DB_ENGINE": "django.db.backends.mysql",
+        "DB_ENGINE": "django.db.backends.postgresql",
+        "DB_HOST": "postgres.internal.synth-crm.invalid",
+        "DB_PORT": "5432",
         "FIELD_ENCRYPTION_KEY": valid_fernet,
         "OTP_HASH_SECRET": "otp-hmac-secret-strong-value-001122",
         "DJANGO_ALLOWED_HOSTS": "staging.synth-crm.invalid",
@@ -191,7 +219,8 @@ def test_deployment_readiness_endpoint_rbac_and_artifacts() -> None:
     assert payload["pending_migrations_count"] == 0
     assert all(payload["artifacts"].values()) is True
     assert settings.SECRET_KEY not in json.dumps(payload)
-    if payload["database_vendor"] == "mysql":
+    if payload["database_vendor"] in {"postgresql", "mysql"}:
+        assert len(payload["reporting_views_present"]) == 3
         assert len(payload["mysql_reporting_views_present"]) == 3
 
     api_client.force_authenticate(user=super_admin)
