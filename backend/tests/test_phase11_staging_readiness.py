@@ -216,8 +216,10 @@ def test_deployment_readiness_endpoint_rbac_and_artifacts() -> None:
     assert all(payload["artifacts"].values()) is True
     assert settings.SECRET_KEY not in json.dumps(payload)
     if payload["database_vendor"] in {"postgresql", "mysql"}:
-        assert len(payload["reporting_views_present"]) == 3
-        assert len(payload["mysql_reporting_views_present"]) == 3
+        from apps.analytics.views_sql import ALL_REPORTING_VIEW_NAMES
+
+        assert len(payload["reporting_views_present"]) == len(ALL_REPORTING_VIEW_NAMES)
+        assert len(payload["mysql_reporting_views_present"]) == len(ALL_REPORTING_VIEW_NAMES)
 
     api_client.force_authenticate(user=super_admin)
     sa_res = api_client.get("/api/v1/system/deployment-readiness/")

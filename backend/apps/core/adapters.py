@@ -219,6 +219,19 @@ class MarketplaceWebhookAdapter(BaseIntegrationAdapter):
     target_phase = "Phase 1 / 11"
 
 
+class SupersetAdapter(BaseIntegrationAdapter):
+    name = "apache_superset"
+    category = "bi_analytics"
+    mode_env_var = "SUPERSET_MODE"
+    required_env_vars = (
+        "SUPERSET_URL",
+        "SUPERSET_DASHBOARD_ID",
+        "SUPERSET_GUEST_USERNAME",
+        "SUPERSET_GUEST_PASSWORD",
+    )
+    target_phase = "Phase 5"
+
+
 ADAPTER_CLASSES: tuple[type[BaseIntegrationAdapter], ...] = (
     GeminiAdapter,
     GeminiAudioAdapter,
@@ -233,6 +246,7 @@ ADAPTER_CLASSES: tuple[type[BaseIntegrationAdapter], ...] = (
     BrevoEmailAdapter,
     WhatsAppCloudAdapter,
     MarketplaceWebhookAdapter,
+    SupersetAdapter,
 )
 
 

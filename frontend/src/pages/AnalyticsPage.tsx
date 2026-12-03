@@ -11,6 +11,7 @@ import {
 
 import { BlurFade } from "@/components/magicui/blur-fade";
 import { NumberTicker } from "@/components/magicui/number-ticker";
+import { SupersetEmbedCard } from "@/components/SupersetEmbedCard";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -23,6 +24,7 @@ import {
   fetchJobsApi,
   fetchJobSourcesApi,
   fetchRecruitmentCostsApi,
+  fetchSupersetEmbedApi,
   fetchUsersApi,
   reconcileAnalyticsApi,
   triggerDailyManagementSummaryApi,
@@ -33,6 +35,7 @@ import {
   type JobRecord,
   type JobSourceRecord,
   type RecruitmentCostRecord,
+  type SupersetEmbedResponse,
   type TenantUserRecord,
 } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
@@ -62,6 +65,7 @@ export function AnalyticsPage() {
   const canReadUsers = hasPermission("users_roles_settings.read");
 
   const [dashboard, setDashboard] = useState<AnalyticsDashboardResponse | null>(null);
+  const [supersetEmbed, setSupersetEmbed] = useState<SupersetEmbedResponse | null>(null);
   const [costs, setCosts] = useState<RecruitmentCostRecord[]>([]);
   const [reconciliation, setReconciliation] = useState<AnalyticsReconcileResponse | null>(null);
   const [jobs, setJobs] = useState<JobRecord[]>([]);
@@ -73,6 +77,7 @@ export function AnalyticsPage() {
   const [dateTo, setDateTo] = useState("");
   const [jobId, setJobId] = useState("");
   const [recruiterId, setRecruiterId] = useState("");
+  const [clientId, setClientId] = useState("");
   const [sourceCode, setSourceCode] = useState("");
 
   // Cost entry form state
@@ -94,9 +99,10 @@ export function AnalyticsPage() {
     if (dateTo) params.date_to = dateTo;
     if (jobId) params.job_id = jobId;
     if (recruiterId) params.recruiter_id = recruiterId;
+    if (clientId) params.client_id = clientId;
     if (sourceCode) params.source_code = sourceCode;
     return params;
-  }, [dateFrom, dateTo, jobId, recruiterId, sourceCode]);
+  }, [dateFrom, dateTo, jobId, recruiterId, clientId, sourceCode]);
 
   const loadAnalytics = useCallback(async (filters: AnalyticsFilterParams) => {
     setLoading(true);
@@ -117,6 +123,9 @@ export function AnalyticsPage() {
 
   useEffect(() => {
     void loadAnalytics({});
+    void fetchSupersetEmbedApi()
+      .then((embedData) => setSupersetEmbed(embedData))
+      .catch(() => setSupersetEmbed(null));
     void Promise.all([
       fetchJobsApi().catch(() => [] as JobRecord[]),
       fetchJobSourcesApi().catch(() => [] as JobSourceRecord[]),
@@ -130,6 +139,15 @@ export function AnalyticsPage() {
     });
   }, [canReadUsers, loadAnalytics]);
 
+  // Brief Sec 7.2: automatic 5-minute (300s) live refresh cadence.
+  useEffect(() => {
+    const intervalMs = Math.max(60, supersetEmbed?.refresh_interval_seconds || 300) * 1000;
+    const timer = window.setInterval(() => {
+      void loadAnalytics(activeFilters);
+    }, intervalMs);
+    return () => window.clearInterval(timer);
+  }, [activeFilters, loadAnalytics, supersetEmbed?.refresh_interval_seconds]);
+
   const handleApplyFilters = (e: FormEvent) => {
     e.preventDefault();
     void loadAnalytics(activeFilters);
@@ -140,6 +158,7 @@ export function AnalyticsPage() {
     setDateTo("");
     setJobId("");
     setRecruiterId("");
+    setClientId("");
     setSourceCode("");
     void loadAnalytics({});
   };
@@ -236,7 +255,17 @@ export function AnalyticsPage() {
     ];
   }, [dashboard]);
 
+  const jobOptions = useMemo(() => {
+    if (dashboard?.filter_options?.jobs && dashboard.filter_options.jobs.length > 0) {
+      return dashboard.filter_options.jobs;
+    }
+    return jobs.map((j) => ({ id: j.id, title: j.title }));
+  }, [dashboard, jobs]);
+
   const recruiterOptions = useMemo(() => {
+    if (dashboard?.filter_options?.recruiters && dashboard.filter_options.recruiters.length > 0) {
+      return dashboard.filter_options.recruiters.map((r) => ({ id: r.id, label: r.name }));
+    }
     if (recruiters.length > 0) {
       return recruiters.map((u) => ({ id: u.id, label: u.full_name }));
     }
@@ -244,6 +273,17 @@ export function AnalyticsPage() {
       .filter((r) => Boolean(r.recruiter_id))
       .map((r) => ({ id: r.recruiter_id as string, label: r.recruiter_name }));
   }, [dashboard, recruiters]);
+
+  const clientOptions = useMemo(() => {
+    return dashboard?.filter_options?.clients || [];
+  }, [dashboard]);
+
+  const sourceOptions = useMemo(() => {
+    if (dashboard?.filter_options?.sources && dashboard.filter_options.sources.length > 0) {
+      return dashboard.filter_options.sources;
+    }
+    return sources.map((s) => ({ code: s.code, name: s.name }));
+  }, [dashboard, sources]);
 
   return (
     <div className="space-y-6">
@@ -328,13 +368,13 @@ export function AnalyticsPage() {
           <CardTitle className="text-base">Report Filters</CardTitle>
           <CardDescription>
             Filter KPIs, charts, exports, and SQL reconciliation by date window, job, recruiter,
-            or application source.
+            client, or application source.
           </CardDescription>
         </CardHeader>
         <CardContent>
           <form
             onSubmit={handleApplyFilters}
-            className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-6"
+            className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4"
           >
             <div className="space-y-1">
               <Label htmlFor="filter-date-from">Date From</Label>
@@ -363,7 +403,7 @@ export function AnalyticsPage() {
                 className="h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm text-ink focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary-border"
               >
                 <option value="">All Jobs</option>
-                {jobs.map((job) => (
+                {jobOptions.map((job) => (
                   <option key={job.id} value={job.id}>
                     {job.title}
                   </option>
@@ -387,6 +427,22 @@ export function AnalyticsPage() {
               </select>
             </div>
             <div className="space-y-1">
+              <Label htmlFor="filter-client">Agency Client</Label>
+              <select
+                id="filter-client"
+                value={clientId}
+                onChange={(e) => setClientId(e.target.value)}
+                className="h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm text-ink focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary-border"
+              >
+                <option value="">All Clients</option>
+                {clientOptions.map((cli) => (
+                  <option key={cli.id} value={cli.id}>
+                    {cli.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="space-y-1">
               <Label htmlFor="filter-source">Source Channel</Label>
               <select
                 id="filter-source"
@@ -395,14 +451,14 @@ export function AnalyticsPage() {
                 className="h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm text-ink focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary-border"
               >
                 <option value="">All Sources</option>
-                {sources.map((src) => (
-                  <option key={src.id} value={src.code}>
+                {sourceOptions.map((src) => (
+                  <option key={src.code} value={src.code}>
                     {src.name} ({src.code})
                   </option>
                 ))}
               </select>
             </div>
-            <div className="flex items-end gap-2">
+            <div className="flex items-end gap-2 sm:col-span-2">
               <Button type="submit" size="sm" className="flex-1">
                 Apply Filters
               </Button>
@@ -417,12 +473,17 @@ export function AnalyticsPage() {
       {loading && !dashboard ? (
         <Card>
           <CardContent className="p-6 text-sm text-ink-muted">
-            Computing live KPIs from MySQL 8...
+            Computing live KPIs from PostgreSQL...
           </CardContent>
         </Card>
       ) : (
         dashboard && (
           <>
+            <SupersetEmbedCard
+              embed={supersetEmbed}
+              refreshing={loading}
+              onRefresh={() => void loadAnalytics(activeFilters)}
+            />
             {/* KPI Summary Cards */}
             <BlurFade delay={0.03}>
               <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">

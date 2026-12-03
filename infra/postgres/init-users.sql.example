@@ -53,10 +53,17 @@ ALTER DEFAULT PRIVILEGES FOR ROLE crm_migrate IN SCHEMA public
 REVOKE ALL PRIVILEGES ON ALL TABLES IN SCHEMA public FROM crm_report;
 REVOKE ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public FROM crm_report;
 
--- Run this GRANT block AFTER Django migrations (`manage.py migrate`) have created v_report_* views:
+-- Run this GRANT block AFTER Django migrations (`manage.py migrate`) have created all 10 v_report_* views:
 GRANT SELECT ON public.v_report_job_funnel TO crm_report;
 GRANT SELECT ON public.v_report_source_quality TO crm_report;
 GRANT SELECT ON public.v_report_recruiter_performance TO crm_report;
+GRANT SELECT ON public.v_report_pipeline_daily TO crm_report;
+GRANT SELECT ON public.v_report_round_scores TO crm_report;
+GRANT SELECT ON public.v_report_offers_joinings_kpi TO crm_report;
+GRANT SELECT ON public.v_report_cost_per_hire TO crm_report;
+GRANT SELECT ON public.v_report_ai_spend_daily TO crm_report;
+GRANT SELECT ON public.v_report_client_agency_summary TO crm_report;
+GRANT SELECT ON public.v_report_interviews_schedule TO crm_report;
 
 -- 5. crm_backup: read-only pg_dump / backup verification role (no write/DDL privileges)
 GRANT SELECT ON ALL TABLES IN SCHEMA public TO crm_backup;

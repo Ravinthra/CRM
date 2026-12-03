@@ -196,6 +196,22 @@ describe("Phase 10 Analytics, Exports & DPDP Privacy Governance", () => {
       })
     );
     const dashSpy = vi.spyOn(api, "fetchAnalyticsDashboardApi").mockResolvedValue(sampleDashboard);
+    vi.spyOn(api, "fetchSupersetEmbedApi").mockResolvedValue({
+      mode: "mock",
+      configured_mode: "mock",
+      superset_url: "http://127.0.0.1:8088",
+      dashboard_id: "crm-executive-analytics",
+      guest_token: null,
+      refresh_interval_seconds: 300,
+      sql_lab_enabled: false,
+      data_upload_enabled: false,
+      read_only_db_role: "crm_report",
+      rls_enforced: true,
+      rls_clauses: [{ clause: "company_id = 'c1'" }],
+      locked_filters: { company_id: "c1", scope: "all" },
+      reporting_views: ["v_report_job_funnel", "v_report_round_scores"],
+      notes: "Mock BI preview.",
+    });
     vi.spyOn(api, "fetchRecruitmentCostsApi").mockResolvedValue(sampleCosts);
     vi.spyOn(api, "fetchJobsApi").mockResolvedValue([]);
     vi.spyOn(api, "fetchJobSourcesApi").mockResolvedValue([]);
@@ -221,6 +237,9 @@ describe("Phase 10 Analytics, Exports & DPDP Privacy Governance", () => {
     );
 
     expect(await screen.findByText(/Analytics, KPIs & Cost Reports/i)).toBeInTheDocument();
+    expect(await screen.findByText(/Apache Superset Live BI/i)).toBeInTheDocument();
+    expect(screen.getByText(/SQL Lab: Disabled \(No-Code Analysts\)/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/Agency Client/i)).toBeInTheDocument();
     expect(screen.getByText(/Naukri Hot Vacancy Campaign/i)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Add Expense/i })).not.toBeInTheDocument();
     expect(
@@ -259,6 +278,22 @@ describe("Phase 10 Analytics, Exports & DPDP Privacy Governance", () => {
       })
     );
     vi.spyOn(api, "fetchAnalyticsDashboardApi").mockResolvedValue(sampleDashboard);
+    vi.spyOn(api, "fetchSupersetEmbedApi").mockResolvedValue({
+      mode: "mock",
+      configured_mode: "mock",
+      superset_url: "http://127.0.0.1:8088",
+      dashboard_id: "crm-executive-analytics",
+      guest_token: null,
+      refresh_interval_seconds: 300,
+      sql_lab_enabled: false,
+      data_upload_enabled: false,
+      read_only_db_role: "crm_report",
+      rls_enforced: true,
+      rls_clauses: [{ clause: "company_id = 'c1'" }],
+      locked_filters: { company_id: "c1", scope: "all" },
+      reporting_views: ["v_report_job_funnel"],
+      notes: "Mock BI preview.",
+    });
     vi.spyOn(api, "fetchRecruitmentCostsApi").mockResolvedValue(sampleCosts);
     vi.spyOn(api, "fetchJobsApi").mockResolvedValue([]);
     vi.spyOn(api, "fetchJobSourcesApi").mockResolvedValue([]);

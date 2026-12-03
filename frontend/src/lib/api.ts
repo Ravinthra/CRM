@@ -3376,11 +3376,36 @@ export interface AnalyticsRecruiterPerf {
   joined: number;
 }
 
+export interface AnalyticsFilterOptions {
+  jobs: Array<{ id: string; title: string }>;
+  recruiters: Array<{ id: string; name: string }>;
+  clients: Array<{ id: string; name: string }>;
+  sources: Array<{ code: string; name: string }>;
+}
+
+export interface SupersetEmbedResponse {
+  mode: "mock" | "sandbox" | "live" | string;
+  configured_mode: string;
+  superset_url: string;
+  dashboard_id: string;
+  guest_token: string | null;
+  refresh_interval_seconds: number;
+  sql_lab_enabled: boolean;
+  data_upload_enabled: boolean;
+  read_only_db_role: string;
+  rls_enforced: boolean;
+  rls_clauses: Array<{ clause: string; dataset?: number }>;
+  locked_filters: Record<string, string | boolean | null>;
+  reporting_views: string[];
+  notes: string;
+}
+
 export interface AnalyticsDashboardResponse {
   company_id: string;
   company_name: string;
   scope: string;
   filters: Record<string, string | boolean | null>;
+  filter_options?: AnalyticsFilterOptions;
   generated_at: string;
   kpis: {
     open_jobs: number;
@@ -3581,6 +3606,20 @@ export async function fetchClientAnalyticsApi(
   const res = await apiClient.get<AnalyticsDashboardResponse>(
     "/api/v1/client/analytics/",
     { params: filters }
+  );
+  return res.data;
+}
+
+export async function fetchSupersetEmbedApi(): Promise<SupersetEmbedResponse> {
+  const res = await apiClient.get<SupersetEmbedResponse>(
+    "/api/v1/analytics/superset/"
+  );
+  return res.data;
+}
+
+export async function fetchClientSupersetEmbedApi(): Promise<SupersetEmbedResponse> {
+  const res = await apiClient.get<SupersetEmbedResponse>(
+    "/api/v1/client/analytics/superset/"
   );
   return res.data;
 }

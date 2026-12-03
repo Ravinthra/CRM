@@ -54,8 +54,11 @@ CRM/
 │   │   ├── staging.bicep          # Azure IaC stack (pending Phase 7 PostgreSQL B1MS / Linux VM update)
 │   │   └── staging.parameters.example.json
 │   ├── postgres/
-│   │   ├── init-users.sql.example # Least-privilege PostgreSQL roles: crm_app, crm_migrate, crm_report, crm_backup, crm_admin
+│   │   ├── init-users.sql.example # Least-privilege PostgreSQL roles: crm_app, crm_migrate, crm_report (10 views), crm_backup, crm_admin
 │   │   └── pg_cron-jobs.sql.example # Supabase pg_cron + pg_net 1-minute HTTP cron setup for /jobs/*
+│   ├── superset/
+│   │   ├── superset_config.py     # Apache Superset SimpleCache 300s, Embedded SDK, zero Redis
+│   │   └── bootstrap_superset.py  # Read-only crm_report connection & SQL Lab removal
 │   └── scripts/
 │       ├── backup-restore-drill.ps1
 │       ├── backup-restore-drill.sh
@@ -64,6 +67,7 @@ CRM/
 │   ├── architecture.md
 │   ├── DECISIONS.md               # ADRs 001–022
 │   ├── PROVIDER_SWITCHING.md      # .env switching for Gemini/Cloudinary (dev) <-> Azure (prod)
+│   ├── SUPERSET_ANALYTICS.md      # Apache Superset 10-view crm_report & RLS embedding guide
 │   ├── requirements-traceability.md
 │   ├── roadmap.md
 │   ├── RUNBOOK-STAGING-ROLLBACK.md
@@ -163,7 +167,7 @@ npm run test:e2e
 
 ## Staging, Backup Drill & Integration Honesty
 
-- **Adapter Transparency (`mock` vs `sandbox` vs `live`):** External paid/cloud services (`Gemini`, `Gemini Audio`, `Cloudinary`, `Azure OpenAI`, `Azure Document Intelligence`, `Azure Speech`, `Azure Blob Storage`, `Microsoft Graph`, `Google Calendar`, `Brevo`, `WhatsApp Cloud API`, standalone `Judge0`, and `Microsoft Marketplace`) default to `mock` locally and never claim `live` status without valid non-placeholder credentials. Switch dev <-> prod providers cleanly via `.env` (`AI_PROVIDER`, `SPEECH_PROVIDER`, `FILE_STORAGE`) per [`docs/PROVIDER_SWITCHING.md`](docs/PROVIDER_SWITCHING.md). On Windows hosts missing native GTK/Pango libraries, PDF exports use an internal `%PDF-1.4` fallback (`weasyprint_pdf: mock`), while [`backend/Dockerfile`](backend/Dockerfile) packages Pango/GTK libs for live container rendering.
+- **Adapter Transparency (`mock` vs `sandbox` vs `live`):** External paid/cloud services (`Gemini`, `Gemini Audio`, `Cloudinary`, `Azure OpenAI`, `Azure Document Intelligence`, `Azure Speech`, `Azure Blob Storage`, `Microsoft Graph`, `Google Calendar`, `Brevo`, `WhatsApp Cloud API`, standalone `Judge0`, `Apache Superset`, and `Microsoft Marketplace`) default to `mock` locally and never claim `live` status without valid non-placeholder credentials. Switch dev <-> prod providers cleanly via `.env` (`AI_PROVIDER`, `SPEECH_PROVIDER`, `FILE_STORAGE`) per [`docs/PROVIDER_SWITCHING.md`](docs/PROVIDER_SWITCHING.md) and configure live Superset BI (`SUPERSET_MODE=live`) per [`docs/SUPERSET_ANALYTICS.md`](docs/SUPERSET_ANALYTICS.md). On Windows hosts missing native GTK/Pango libraries, PDF exports use an internal `%PDF-1.4` fallback (`weasyprint_pdf: mock`), while [`backend/Dockerfile`](backend/Dockerfile) packages Pango/GTK libs for live container rendering.
 - **PostgreSQL Backup & Restore Drill:** Validate dump checksums, scratch restore parity, and cleanup using:
   - PowerShell / Docker: [`infra/scripts/backup-restore-drill.ps1`](infra/scripts/backup-restore-drill.ps1)
   - Bash / Staging: [`infra/scripts/backup-restore-drill.sh`](infra/scripts/backup-restore-drill.sh)

@@ -1,9 +1,9 @@
 # System Architecture — Recruitment & Staffing CRM
 
-**Last Updated:** 2026-12-03 (Phase 4 — Protected `/jobs/*` Scheduler, Gemini/Cloudinary Provider Switching & Legacy Runtime Cleanup)  
+**Last Updated:** 2026-12-03 (Phase 5 — Apache Superset Live BI, Anonymized `crm_report` Views & Guest-Token RLS Embedding)  
 **Target Stack (27 Nov 2026 Brief):** React + TypeScript + Tailwind CSS (no Bootstrap CSS) | Python + Django + DRF + SimpleJWT + `py_webauthn` + `pyotp` | Supabase PostgreSQL (dev) / Azure PostgreSQL Flexible Server B1MS (prod) | Protected `/jobs/...` + `pg_cron`/`pg_net` (dev) / Azure cron (prod) | Gemini & Cloudinary (dev) -> Azure OpenAI, Azure Speech & Azure Blob (prod) | Apache Superset (read-only `crm_report`) | Brevo (links-only email) | Judge0 + Monaco
 
-> **Migration Status (Phase 4):** Protected `/jobs/*` endpoints (`pg_cron` + `pg_net` / Linux cron), single shared `ai_service` (`GeminiAdapter` + `GeminiAudioAdapter` <-> `AzureOpenAIAdapter` + `AzureSpeechAdapter`), single shared `file_service` (`CloudinaryAdapter` <-> `AzureBlobAdapter`), `docker-compose.yml` (`backend` + `judge0` + `frontend`), and CI (`postgres:16`) are verified (`72/72` backend pytest on SQLite & PostgreSQL 16). Legacy `celery`, `django-celery-beat`, `redis`, `PyMySQL`, `backend/config/celery.py`, `apps/*/tasks.py`, and `infra/mysql/init-users.sql.example` have been removed. Apache Superset integration runs in Phase 5, and `infra/azure/` VM/B1MS updates run in Phase 7. See [UPDATED_REQUIREMENTS_GAP_ANALYSIS.md](file:///d:/Rv/IQ/CRM/docs/UPDATED_REQUIREMENTS_GAP_ANALYSIS.md), [PROVIDER_SWITCHING.md](file:///d:/Rv/IQ/CRM/docs/PROVIDER_SWITCHING.md), and [POSTGRES_MIGRATION_PLAN.md](file:///d:/Rv/IQ/CRM/docs/POSTGRES_MIGRATION_PLAN.md).
+> **Migration Status (Phase 5):** Protected `/jobs/*` endpoints, `ai_service`, `file_service`, Docker Compose (`backend` + `judge0` + `frontend` + `superset`), 10 anonymized `v_report_*` PostgreSQL views (`analytics.0002_superset_reporting_views`), strictly read-only `crm_report` role enforcement, SQL Lab disabled for analysts, server-locked Superset guest-token embedding (`5`-minute auto-refresh), and CI (`postgres:16`) are verified (`76/76` backend pytest on PostgreSQL 16). `infra/azure/` VM/B1MS updates execute in Phase 7. See [SUPERSET_ANALYTICS.md](file:///d:/Rv/IQ/CRM/docs/SUPERSET_ANALYTICS.md), [UPDATED_REQUIREMENTS_GAP_ANALYSIS.md](file:///d:/Rv/IQ/CRM/docs/UPDATED_REQUIREMENTS_GAP_ANALYSIS.md), and [PROVIDER_SWITCHING.md](file:///d:/Rv/IQ/CRM/docs/PROVIDER_SWITCHING.md).
 
 ---
 
@@ -14,7 +14,7 @@ CRM/
 ├── AGENTS.md                       # Persistent engineering, design, and phase-gate rules
 ├── ANTIGRAVITY_MASTER_PROMPT.md    # Master execution prompt
 ├── README.md                       # Local developer setup, test, lint, and docker instructions
-├── docker-compose.yml              # Local/dev Backend, Judge0 sandbox, and Vite Frontend orchestration
+├── docker-compose.yml              # Local/dev Backend, Judge0 sandbox, Superset BI, and Vite Frontend orchestration
 ├── .env.example                    # Placeholder-only environment configuration template
 ├── .gitignore
 ├── .github/workflows/ci.yml        # Automated CI lint, typecheck, PostgreSQL 16 backend tests, unit tests & build
@@ -23,6 +23,7 @@ CRM/
 │   ├── architecture.md
 │   ├── DECISIONS.md
 │   ├── PROVIDER_SWITCHING.md
+│   ├── SUPERSET_ANALYTICS.md
 │   ├── requirements-traceability.md
 │   ├── roadmap.md
 │   ├── RUNBOOK-STAGING-ROLLBACK.md
@@ -34,6 +35,9 @@ CRM/
 │   ├── postgres/
 │   │   ├── init-users.sql.example  # Least-privilege PostgreSQL 16 roles (crm_app, crm_migrate, crm_report, crm_backup, crm_admin)
 │   │   └── pg_cron-jobs.sql.example # Supabase pg_cron + pg_net 1-minute scheduler for /jobs/*
+│   ├── superset/
+│   │   ├── superset_config.py      # Apache Superset SimpleCache 300s, Embedded SDK, no-Redis config
+│   │   └── bootstrap_superset.py   # Read-only crm_report dataset setup & SQL Lab stripping
 │   └── scripts/
 │       ├── backup-restore-drill.ps1
 │       ├── backup-restore-drill.sh
@@ -140,6 +144,7 @@ Every external service uses an adapter implementing `BaseIntegrationAdapter` (`a
 | Judge0 (Self-Hosted) | Isolated Round 2 code sandbox | Phase 7 | `mock` |
 | Microsoft Graph / Outlook & Google Calendar | Calendar sync & Teams/Meet links | Phase 6, 8 | `mock` |
 | Brevo Links-Only Email & WhatsApp Cloud API | Portal link notifications, inbound-first chatbot | Phase 2, 4 | `mock` |
+| Apache Superset (`SUPERSET_MODE`) | Read-only live `crm_report` BI dashboards (5-min refresh, zero SQL Lab) | Phase 5 | `mock` |
 | WeasyPrint | Offer letters & PDF exports | Phase 9, 10 | `mock` / container GTK |
 
 ---

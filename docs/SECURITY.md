@@ -1,6 +1,6 @@
 # Threat Model & Security Controls — Recruitment & Staffing CRM
 
-**Last Updated:** 2026-12-03 (Phase 4 — Protected `/jobs/*` Scheduler Endpoints & Provider Adapter Security)  
+**Last Updated:** 2026-12-03 (Phase 5 — Apache Superset Read-Only `crm_report` BI & Server-Locked RLS Embedding)  
 **Compliance Baseline:** India Digital Personal Data Protection (DPDP) Act, 2023 · OWASP ASVS Level 2 · Brief Sections 3A, 4A, 6.5, 9, 10
 **Operations & Rollback Runbook:** [RUNBOOK-STAGING-ROLLBACK.md](file:///d:/Rv/IQ/CRM/docs/RUNBOOK-STAGING-ROLLBACK.md)
 
@@ -36,6 +36,7 @@
 | **Webhook Spoofing & Replay** | WhatsApp Cloud API, Marketplace | Fail-closed secret validation (no empty/default/placeholder `WHATSAPP_APP_SECRET`), cryptographic HMAC signature verification (`X-Hub-Signature-256`), and idempotency key deduplication before state mutation. | Phase 1, 4 |
 | **Secret Exposure in Git / Outboxes / Logs** | Repo, CI, Outboxes, Logs | `.gitignore` blocks `.env`, `.venv`, keys, sqlite/media files; `.env.example` holds placeholders only; recursive `redact_sensitive_payload` applied to `TEST_OUTBOX`, `MOCK_MAILBOX_FILE`, and logs; trusted-proxy `X-Forwarded-For` parsing. | Phase 0, 1, 2 |
 | **Unauthorized Cron / Job Trigger or Replay** | `/jobs/{screening,reminders,no-show,offer-expiry,recording-cleanup}` | Fail-closed `HasValidJobSecret` requires non-placeholder `CRM_JOB_SECRET` >= 32 chars validated with constant-time `hmac.compare_digest` on `X-CRM-Job-Secret` (query-string secrets rejected); POST-only dispatch after auth (`403` unauthenticated, `405` non-POST); `JobExecutionLog` replay deduplication via `X-Idempotency-Key` + optional validated active `company_id` scoping; 24h cooldown on per-minute joining reminder sweeps. | Phase 4 |
+| **BI Analytics PII Leak, SQL Lab Escape or RLS Spoofing** | Superset `/api/v1/{analytics,client/analytics}/superset/`, `v_report_*` views, `crm_report` role | Dedicated PostgreSQL `crm_report` account holds `SELECT` exclusively on 10 anonymized `v_report_*` views (zero emails/phones/CTCs/ID docs/recordings) and fails closed (`42501`) on all base tables; Superset strips SQL Lab & file uploads from `AnalystReadOnly`/`CRM_Guest_ReadOnly`; CRM guest-token builder enforces server-derived `company_id` + `recruiter_id`/`client_id` RLS clauses, ignores client-supplied tenant/RLS query overrides, blocks SSRF metadata IPs, and rejects Candidate accounts `403`. | Phase 5 |
 
 ---
 

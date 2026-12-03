@@ -38,3 +38,22 @@ services:
     environment:
       VITE_API_BASE_URL: http://localhost:8000
     command: sh -c "npm ci && npm run dev -- --host 0.0.0.0"
+
+  superset:
+    image: apache/superset:4.1.1
+    ports:
+      - "8088:8088"
+    env_file:
+      - .env
+    environment:
+      SUPERSET_CONFIG_PATH: /app/crm_superset/superset_config.py
+      SUPERSET_SECRET_KEY: ${SUPERSET_SECRET_KEY:-crm-local-superset-dev-only-change-before-staging-32ch}
+      FLASK_APP: superset
+    volumes:
+      - ./infra/superset:/app/crm_superset:ro
+    command: >
+      sh -c "superset db upgrade &&
+             superset init &&
+             python /app/crm_superset/bootstrap_superset.py &&
+             gunicorn --bind 0.0.0.0:8088 --workers 2 --timeout 120 'superset.app:create_app()'"
+    restart: unless-stopped

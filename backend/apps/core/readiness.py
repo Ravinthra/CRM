@@ -14,6 +14,7 @@ from django.utils import timezone
 from rest_framework.permissions import BasePermission
 
 from apps.accounts.models import PortalType
+from apps.analytics.views_sql import ALL_REPORTING_VIEW_NAMES
 from apps.core.adapters import (
     Judge0Adapter,
     MarketplaceWebhookAdapter,
@@ -26,11 +27,7 @@ from apps.core.scheduler import SCHEDULED_JOB_PATHS, is_job_secret_configured
 from apps.rbac.permissions import IsStaffPortalUser, IsSuperAdminUser
 from apps.rbac.services import user_has_permission
 
-EXPECTED_REPORTING_VIEWS: tuple[str, ...] = (
-    "v_report_job_funnel",
-    "v_report_source_quality",
-    "v_report_recruiter_performance",
-)
+EXPECTED_REPORTING_VIEWS: tuple[str, ...] = ALL_REPORTING_VIEW_NAMES
 
 EXPECTED_SCHEDULED_JOBS: tuple[str, ...] = SCHEDULED_JOB_PATHS
 
@@ -142,6 +139,10 @@ def collect_deployment_readiness(*, company_id: str | None = None) -> dict[str, 
         ).exists(),
         "scheduler_cron_script": (
             repo_root / "infra" / "scripts" / "run-scheduled-jobs.sh"
+        ).exists(),
+        "superset_config": (repo_root / "infra" / "superset" / "superset_config.py").exists(),
+        "superset_bootstrap": (
+            repo_root / "infra" / "superset" / "bootstrap_superset.py"
         ).exists(),
     }
 

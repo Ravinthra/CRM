@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 
 import { BlurFade } from "@/components/magicui/blur-fade";
 import { SecurityEnrollmentCard } from "@/components/SecurityEnrollmentCard";
+import { SupersetEmbedCard } from "@/components/SupersetEmbedCard";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -20,6 +21,7 @@ import {
   fetchClientSharedCandidateDetailApi,
   fetchClientSharedCandidatesApi,
   fetchClientSharedRecordingApi,
+  fetchClientSupersetEmbedApi,
   submitClientSharedCandidateDecisionApi,
   type AnalyticsDashboardResponse,
   type ApplicationFullHistoryResponse,
@@ -28,6 +30,7 @@ import {
   type OfferClientSummaryRecord,
   type PortalSummaryResponse,
   type SharedCandidateRecordItem,
+  type SupersetEmbedResponse,
 } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { formatInrCtc } from "@/lib/utils";
@@ -42,6 +45,7 @@ export function ClientPortalPage() {
   const [sharedCandidates, setSharedCandidates] = useState<SharedCandidateRecordItem[]>([]);
   const [clientOffers, setClientOffers] = useState<OfferClientSummaryRecord[]>([]);
   const [clientAnalytics, setClientAnalytics] = useState<AnalyticsDashboardResponse | null>(null);
+  const [clientSuperset, setClientSuperset] = useState<SupersetEmbedResponse | null>(null);
   const [selectedShareId, setSelectedShareId] = useState<string>("");
   const [selectedDetail, setSelectedDetail] = useState<{
     share: SharedCandidateRecordItem;
@@ -92,6 +96,13 @@ export function ClientPortalPage() {
         .then((analyticsData) => {
           if (epoch === epochRef.current) {
             setClientAnalytics(analyticsData);
+          }
+        })
+        .catch(() => {});
+      void fetchClientSupersetEmbedApi()
+        .then((embedData) => {
+          if (epoch === epochRef.current) {
+            setClientSuperset(embedData);
           }
         })
         .catch(() => {});
@@ -741,6 +752,13 @@ export function ClientPortalPage() {
                   </Badge>
                 ))}
               </div>
+              {clientSuperset && (
+                <SupersetEmbedCard
+                  embed={clientSuperset}
+                  title="Agency Superset BI View (Server-Locked to Client)"
+                  subtitle="Read-only v_report_client_agency_summary & funnel metrics scoped strictly to your client organization."
+                />
+              )}
             </CardContent>
           </Card>
         )}
