@@ -2,7 +2,7 @@
 
 **Authoritative Source:** `Recruitment_Staffing_CRM_Requirements.docx` (Version 1.0, 27 Nov 2026)  
 **Baseline Git Commit:** `65ea0e9` on branch `main` (clean working tree)  
-**Analysis Date:** 2026-12-03 (Updated through Phase 7 — Azure PostgreSQL B1MS, 8 GB Linux Host & Hardened CI/CD)  
+**Analysis Date:** 2026-12-03 (Updated through Phase 8 — Full Acceptance & Release Hardening Verified)  
 
 ---
 
@@ -55,4 +55,4 @@ Categories: `already compliant` | `partially compliant` | `missing` | `conflicti
 5. **Phase 5 — Apache Superset Analytics (Completed & Verified):** Added 7 additional anonymized PostgreSQL reporting views (10 `v_report_*` views total via `analytics.0002`), auto-granted `crm_report` view access & verified `42501` blocking on PII base tables on PG16, added Superset Compose/bootstrap/no-SQL-Lab config, added `/analytics/superset/` & `/client/analytics/superset/` server-enforced RLS APIs, embedded `@superset-ui/embedded-sdk` + 5-min refresh + Client filter cleanly, and verified `76/76` backend tests on PostgreSQL 16 + SQLite.
 6. **Phase 6 — Workflow Parity & Full Playwright E2E (Completed & Verified):** Enforced inbound-first WhatsApp policy (`has_inbound_whatsapp_conversation`) across chatbot/staff send/interviews/offers, aligned EN/TA/HI `status_need_verify` with Candidate Portal Password/Passkey auth, removed stale MySQL 8 / Celery UI/test copy, fixed `ChatbotInboxPage.tsx` API error propagation & `phase1-auth-tenancy.spec.ts` timeout, and verified `78/78` pytest (SQLite & PG16), `33/33` Vitest + `vite build`, and **`17/17` Chromium Playwright E2E tests** across all 12 specs.
 7. **Phase 7 — Azure Production Readiness (Completed & Verified):** Replaced legacy MySQL/Redis/Celery Azure IaC with Azure PostgreSQL Flexible Server `B1MS` (`32 GB`), `Standard_B2ms` (`8 GB` RAM) Linux VM Bicep + production Compose (`backend`, `frontend`/Nginx, isolated `judge0`, `superset`, cron), PostgreSQL `pg_dump`/`pg_restore` backup drills, `crm_migrate` deploy pipeline, `CRM_JOB_SECRET` staging invariant, and `docs/DEPLOYMENT-AZURE.md`; verified `78/78` pytest on SQLite & PG16, live PG16 backup drill, `33/33` Vitest, `vite build`, and `phase11-staging-readiness.spec.ts`.
-8. **Phase 8 — Final Acceptance:** Prove all 15 checklist items in Section 10 of the 27 Nov 2026 brief.
+8. **Phase 8 — Final Acceptance (Completed & Verified):** Verified all `15` acceptance checklist items in Section 10 of the 27 Nov 2026 brief (`test_phase8_final_acceptance.py` proving Gate #15 env-only provider switching, `phase12-final-acceptance.spec.ts` sweeping all `29` Public/Staff/Client/Candidate routes at `390x844` phone width with mobile CSS Grid overflow fix in `ChatbotInboxPage.tsx`), `80/80` backend pytest on SQLite & live PG16, `33/33` Vitest + `vite build`, and **`18/18` Chromium Playwright E2E tests** across all `13` specs; awaiting explicit approval to merge/deploy.

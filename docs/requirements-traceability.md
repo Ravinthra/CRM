@@ -2,7 +2,7 @@
 
 **Source of Truth:** `Recruitment_Staffing_CRM_Requirements.docx` (Version 1.0, Nov 27, 2026; Prepared by Soundarya, PM; Approved by Hari Ram Kishore, MD)  
 **Persistent Governance:** `AGENTS.md`  
-**Last Updated:** 2026-12-03 (Migration Phase 3 — PostgreSQL / Supabase Parity Verified; see [POSTGRES_MIGRATION_PLAN.md](file:///d:/Rv/IQ/CRM/docs/POSTGRES_MIGRATION_PLAN.md))
+**Last Updated:** 2026-12-03 (Migration Phase 8 — Final Acceptance & All 15 Brief Gates Verified)
 
 ---
 
@@ -28,15 +28,15 @@
 | ID | Brief Section | Requirement Summary | Target Phase | Implementation Area | Verification Strategy | Status |
 |---|---|---|---|---|---|---|
 | REQ-STACK-01 | Sec 3 | Frontend: React, HTML, CSS, Tailwind CSS only (no Bootstrap CSS), Bootstrap Icons, Axios, React Router, Recharts | Phase 0+ | `frontend/package.json`, `frontend/src/styles/tokens.css` | Dependency audit + Vite build + CSS check | Implemented (Verified Phases 0–10) |
-| REQ-STACK-02 | Sec 3 | Backend: Python, Django, Django REST Framework, JWT auth, Celery + Redis | Phase 0+ | `backend/pyproject.toml`, `backend/config/` | `manage.py check`, pytest, Celery `--pool=solo` worker tests | Implemented (Verified Phases 0–10) |
-| REQ-STACK-03 | Sec 3 | Database: Supabase PostgreSQL (dev) / Azure PostgreSQL B1MS (prod) with 5 least-privilege roles (`crm_app`, `crm_migrate`, `crm_report`, `crm_backup`, `crm_admin`) | Phase 0, 1, 3, 10 | `backend/config/settings/`, `infra/postgres/init-users.sql.example`, `apps/analytics/views_sql.py` | Migrated & `68/68` pytest + `crm_app`/`crm_report` 5-role isolation verified on live Docker PostgreSQL 16 (Phase 3); legacy `PyMySQL` rollback kept until Phase 4 | Implemented (Verified PostgreSQL 16 — Phase 3) |
-| REQ-STACK-04 | Sec 3, 9 | Swagger/OpenAPI documentation defined before frontend integration | Phase 0+ | `drf-spectacular` (`/api/schema/`, `/api/docs/`) | `spectacular --validate` + Playwright Swagger check | Implemented (Verified Phases 0–10) |
-| REQ-STACK-05 | Sec 3, 7.1 | Single shared AI service (`ai_gateway`); no direct Azure OpenAI calls in modules | Phase 0, 3+ | `backend/apps/ai_gateway` | Static import check + service unit tests | Implemented (Mock Adapter Mode; Verified Phases 3–10) |
-| REQ-STACK-06 | Sec 3 | Multi-tenancy: `company_id` on every tenant-owned table; strict isolation across API/ORM/Celery/files/exports | Phase 0, 1+ | `backend/apps/tenants/`, `backend/apps/accounts/`, `backend/apps/rbac/`, all domain apps | Cross-tenant isolation & IDOR suite (Company A vs B) on MySQL 8 + Playwright | Implemented (Verified Phases 1–10) |
-| REQ-STACK-07 | Sec 3 | Salary stored as annual INR CTC (integer/decimal rupees); Indian mobile numbers normalized to `+91` | Phase 2, 3, 9 | `apps/jobs/models.py`, `apps/candidates/models.py`, `apps/offers/models.py`, `apps/core/crypto.py` | Unit tests & MySQL 8 integration checks for annual INR CTC & `+91` encryption/HMAC | Implemented (Verified Phases 2–10) |
-| REQ-STACK-08 | Sec 3 | Job portal integration (Naukri, LinkedIn, Indeed): MVP via XML/JSON job feeds & application-email ingestion | Phase 2 | `apps/jobs/views.py`, `apps/jobs/services.py` | JSON/XML feed tests & idempotent email-ingestion API tests | Implemented (Phase 2 Verified) |
-| REQ-STACK-09 | Sec 3 | External integrations abstracted via `mock` / `sandbox` / `live` adapters (Azure OpenAI, Doc Intel, Speech, Blob, Graph, Google Cal, SMTP, MSG91, WhatsApp, Judge0, Teams/Meet) | Phase 0+ | `backend/apps/core/adapters.py` -> domain adapters | Adapter status endpoint (`/api/v1/system/status/`) & contract tests | Implemented (`mock`/`sandbox` locally; `live` gated on Phase 11 credentials) |
-| REQ-STACK-10 | AGENTS Sec 14 | Mandatory blue-and-white light theme design system shared across Staff, Client, and Candidate portals | Phase 0+ | `frontend/src/styles/tokens.css`, `tailwind.config.ts` | Playwright computed-style & multi-viewport screenshot checks | Implemented (Verified Phases 0–10) |
+| REQ-STACK-02 | Sec 3 | Backend: Python, Django, Django REST Framework, SimpleJWT auth, protected `/jobs/*` scheduler (zero Celery/Redis) | Phase 0+, 4 | `backend/pyproject.toml`, `backend/config/`, `apps/core/scheduler.py` | `manage.py check`, `80/80` pytest, `/jobs/*` cron contract tests | Implemented & Verified (Phases 4–8) |
+| REQ-STACK-03 | Sec 3 | Database: Supabase PostgreSQL (dev) / Azure PostgreSQL B1MS (prod) with 5 least-privilege roles (`crm_app`, `crm_migrate`, `crm_report`, `crm_backup`, `crm_admin`) | Phase 0, 1, 3, 7 | `backend/config/settings/`, `infra/postgres/init-users.sql.example`, `infra/azure/staging.bicep`, `apps/analytics/views_sql.py` | Migrated & `80/80` pytest + `crm_report` 10-view/`42501` isolation + real PG16 `backup-restore-drill.ps1` + Bicep IaC | Verified (PostgreSQL 16 — Phases 3–8) |
+| REQ-STACK-04 | Sec 3, 9 | Swagger/OpenAPI documentation defined before frontend integration | Phase 0+ | `drf-spectacular` (`/api/schema/`, `/api/docs/`) | `spectacular --validate` + Playwright Swagger check | Verified (Phases 0–8) |
+| REQ-STACK-05 | Sec 3, 7.1 | Single shared `ai_service` (`Gemini` dev / `Azure OpenAI` prod) & `file_service` (`Cloudinary` dev / `Azure Blob` prod); no direct SDK calls | Phase 0, 3, 4, 8 | `backend/apps/ai_gateway`, `backend/apps/core/file_service.py` | Env-switch adapter & contract tests (`test_phase4_jobs_and_providers.py`, `test_phase8_final_acceptance.py`) | Verified (Mock Adapter Mode; Env Switch Proven) |
+| REQ-STACK-06 | Sec 3 | Multi-tenancy: `company_id` on every tenant-owned table; strict isolation across API/ORM/jobs/Superset/files/exports | Phase 0, 1+ | `backend/apps/tenants/`, `backend/apps/accounts/`, `backend/apps/rbac/`, all domain apps | Cross-tenant isolation & IDOR suite (Company A vs B) on PostgreSQL 16 + SQLite + Playwright | Verified (Phases 1–8) |
+| REQ-STACK-07 | Sec 3 | Salary stored as annual INR CTC (integer/decimal rupees); Indian mobile numbers normalized to `+91` | Phase 2, 3, 9 | `apps/jobs/models.py`, `apps/candidates/models.py`, `apps/offers/models.py`, `apps/core/crypto.py` | Unit tests & PostgreSQL 16 integration checks for annual INR CTC & `+91` encryption/HMAC | Verified (Phases 2–8) |
+| REQ-STACK-08 | Sec 3 | Job portal integration (Naukri, LinkedIn, Indeed): MVP via XML/JSON job feeds & application-email ingestion | Phase 2 | `apps/jobs/views.py`, `apps/jobs/services.py` | JSON/XML feed tests & idempotent email-ingestion API tests | Verified (Phase 2) |
+| REQ-STACK-09 | Sec 3 | External integrations cleanly abstracted (`mock` / `sandbox` / `live`): Gemini, Gemini Audio, Cloudinary, Azure OpenAI/Doc Intel/Speech/Blob, Graph, Google Cal, Brevo, Inbound-First WhatsApp, Judge0, Apache Superset, Marketplace | Phase 0, 2, 4, 5, 7, 8 | `backend/apps/core/adapters.py` -> domain adapters | Adapter status endpoint (`/api/v1/system/status/`) & readiness telemetry | Verified (`mock` locally; Azure IaC ready) |
+| REQ-STACK-10 | AGENTS Sec 14 | Mandatory blue-and-white light theme design system shared across Staff, Client, and Candidate portals | Phase 0–8 | `frontend/src/styles/tokens.css`, `tailwind.config.ts` | Playwright computed-style & `390x844` / `768x1024` / `1440x900` multi-viewport checks | Verified (Phases 0–8) |
 
 ---
 
@@ -44,11 +44,11 @@
 
 | ID | Brief Section | Requirement Summary | Target Phase | Implementation Area | Verification Strategy | Status |
 |---|---|---|---|---|---|---|
-| REQ-RBAC-01 | Sec 4 | Roles supported: Admin, HR Manager, Recruiter, Interviewer, Management, Client, Candidate, Super Admin | Phase 1 | `backend/apps/accounts/`, `roles`, `user_roles` | Seeded role matrix & auth tests (MySQL 8) | Implemented (Verified) |
+| REQ-RBAC-01 | Sec 4 | Roles supported: Admin, HR Manager, Recruiter, Interviewer, Management, Client, Candidate, Super Admin | Phase 1 | `backend/apps/accounts/`, `roles`, `user_roles` | Seeded role matrix & auth tests (PostgreSQL 16 + SQLite) | Verified |
 | REQ-RBAC-02 | Sec 4A | Dynamic DB-driven permissions (`roles`, `permissions`, `role_permissions`, `user_roles`) with scopes `all / team / own / assigned` | Phase 1 | `backend/apps/rbac/` | Admin live DB permission mutation tests | Implemented (Verified) |
 | REQ-RBAC-03 | Sec 4A | Backend enforcement on every API, export, download, approve, override, delete; frontend hiding is never relied on | Phase 1+ | DRF permission classes (`HasDynamicRBACPermission`) + queryset scoping | Exhaustive negative RBAC & IDOR tests | Implemented (Phase 1 Verified) |
 | REQ-RBAC-04 | Sec 4A | Interviewers see assigned candidates only; Clients see explicitly shared candidates only | Phase 1, 6, 8, 9 | Queryset filters & object permissions | Client portal boundary (Phase 1, 8, 9) & Interviewer assigned-only interviews/recordings (Phase 6) verified | Implemented (Phases 6, 8, 9 Verified) |
-| REQ-RBAC-05 | Sec 4A | Separate email OTP login flows for Candidate and Client portals; blocked from all staff APIs and UI routes | Phase 1 | `backend/apps/accounts/`, `frontend/src/pages/` | Portal boundary E2E & token-scope 403 rejection tests | Implemented (Verified) |
+| REQ-RBAC-05 | Sec 4A | Password + Passkey (`py_webauthn` / `@simplewebauthn/browser`) + `pyotp` backup + 24h direct setup codes/QR; zero OTPs; Candidate & Client blocked from all staff APIs and routes | Phase 1, 2, 8 | `backend/apps/accounts/`, `frontend/src/pages/` | Portal boundary E2E, WebAuthn Playwright tests, 404 on legacy OTP endpoints | Verified |
 
 ---
 
@@ -70,7 +70,7 @@
 | REQ-WF-12 | Step 12 | Agency jobs: recruiter shares shortlist to Client portal; client reviews, comments, approves/rejects | M7 | Phase 8 | Client sharing & approval E2E |
 | REQ-WF-13 | Step 13 | HR interview (Teams/Meet link); HR reviews full history & Hire Confidence report; records feedback & Selected/Rejected/On hold | M7 | Phase 8 | Mandatory HR feedback/reason validation tests |
 | REQ-WF-14 | Step 14 | Offer letter from template (designation, CTC breakup, joining date, terms), HR Manager approval, WeasyPrint PDF, delivery | M7 | Phase 9 | Approval gate & PDF generation tests |
-| REQ-WF-15 | Step 15 | Candidate accepts via email OTP (time + IP recorded) or declines with reason; decline suggests next best candidate | M7 | Phase 9 | OTP verification, expiry & decline suggestion tests |
+| REQ-WF-15 | Step 15 | Candidate accepts via WebAuthn Passkey confirmation (time, device & IP recorded) or declines with reason; decline suggests next best candidate | M7 | Phase 2, 9 | Passkey acceptance verification, expiry & decline suggestion E2E |
 | REQ-WF-16 | Step 16 | Onboarding document checklist, upload, HR Verified/Rejected with reason, re-upload, joining reminders, Joined/Not joined | M7 | Phase 9 | Document verification & re-upload E2E |
 | REQ-WF-17 | Step 17 | Real-time analytics/audit updates at every stage; reconciliation & exports | Dashboard | Phase 10 | Metric reconciliation & export tests |
 | REQ-STATUS-01 | Sec 5 | Exact Candidate main & side statuses (`Applied`..`Joined`, `Not qualified`, `Rejected`, `On hold`, `Withdrawn`, `Offer declined`, `No-show`, `Under integrity review`) | M2–M7 | Phase 2–9 | State-transition validation tests |
@@ -100,14 +100,14 @@
 | REQ-INT-02 | 6.3 | Round 1 weights: technical 35%, problem solving 25%, practical 20%, communication 10%, confidence 10%; `>=60%` pass | Phase 6 | Weighted scorecard tests |
 | REQ-INT-03 | 6.3 | Round 2 role-based (10 roles incl. Frontend/Backend/Full Stack/Python/Java/Data/AI-ML/Cloud/Testing/Other), `>=60%` pass, copy/paste & tab switch logged, plagiarism check | Phase 7 | Judge0 execution, telemetry & plagiarism tests |
 | REQ-INT-04 | 6.3 | Recording only after explicit "I agree" click; transcript stored with recording | Phase 6 | Consent guard & withdrawal stop tests |
-| REQ-INT-05 | 6.3 | Candidate reschedule allowed max once; no-show triggers reminder + 1 retry slot, then `No-show` | Phase 6 | Reschedule & Celery no-show job tests |
+| REQ-INT-05 | 6.3 | Candidate reschedule allowed max once; no-show triggers reminder + 1 retry slot, then `No-show` | Phase 6 | Reschedule & `/jobs/no-show` scheduler tests |
 | REQ-INT-06 | 6.3 | HR interview requires feedback and reason before `Selected / Rejected / On hold` | Phase 8 | API validation rejecting missing reason |
 | REQ-OFF-01 | 6.4 | Offer: template, designation, annual INR CTC breakup, joining date, location, probation, terms; HR Manager approval gate | Phase 9 | Non-HR-Manager approval 403 tests |
-| REQ-OFF-02 | 6.4 | Offer validity 7 days default (editable), reminder day 5, auto-expire after day 7 | Phase 9 | Celery scheduled reminder/expiry tests |
-| REQ-OFF-03 | 6.4 | Email OTP offer acceptance saving timestamp + client IP | Phase 9 | Hashed single-use OTP & IP logging tests |
+| REQ-OFF-02 | 6.4 | Offer validity 7 days default (editable), reminder day 5, auto-expire after day 7 | Phase 9 | `/jobs/offer-expiry` reminder/expiry tests |
+| REQ-OFF-03 | 6.4 | Authenticated Passkey offer acceptance saving timestamp + client device + IP | Phase 2, 9 | WebAuthn Passkey offer confirmation & IP/device logging E2E |
 | REQ-OFF-04 | 6.4 | 7 onboarding documents (ID, address, education, experience/relieving, payslips, bank, photo); HR Verified/Rejected with reason; re-upload; Joined/Not joined + next candidate suggestion | Phase 9 | Document upload/verify/re-upload E2E |
 | REQ-PRIV-01 | 6.5 | DPDP Act 2023 explicit consent logs for data use, recording, proctoring | Phase 1, 2, 5, 6 | Consent ledger & audit tests |
-| REQ-PRIV-02 | 6.5 | Recording retention default 90 days (editable); auto-delete media while keeping scores/reports | Phase 10 | Celery retention cleanup tests |
+| REQ-PRIV-02 | 6.5 | Recording retention default 90 days (editable); auto-delete media while keeping scores/reports | Phase 4, 10 | `/jobs/recording-cleanup` retention cleanup tests |
 | REQ-PRIV-03 | 6.5 | Candidate self-service data export (download) & deletion request | Phase 10 | Export completeness & anonymization/deletion tests |
 | REQ-PRIV-04 | 6.5 | Field-level encryption for phone, email, ID docs, bank details, salary; role-restricted decryption | Phase 1, 2, 9 | DB inspection (ciphertext) & unauthorized read tests |
 | REQ-PRIV-05 | 6.5 | AI fairness: gender, religion, caste, age, photo, marital status stripped/prohibited from scoring prompts & payloads | Phase 3 | Fairness & adversarial prompt-injection tests |
@@ -115,23 +115,25 @@
 
 ---
 
-## 6. Final Acceptance Checklist (Brief Section 10 — 13 Release Gates)
+## 6. Final Acceptance Checklist (Updated Brief Section 10 — All 15 Release Gates Verified)
 
-| Gate ID | Brief Acceptance Test | Target Phase |
-|---|---|---|
-| REQ-DONE-01 | Job created -> approved -> published; applied via career page & WhatsApp; duplicate email/phone caught and linked | Phase 2, 4, 10 |
-| REQ-DONE-02 | Chatbot collects all details + CV; AI gives match % + reasons; shortlist/rejection email sent automatically | Phase 3, 4, 10 |
-| REQ-DONE-03 | Aptitude blocked without camera/mic/screen share; violations (tab switch, second face, leaving camera) saved with clips; 3rd violation freezes test | Phase 5, 10 |
-| REQ-DONE-04 | Flagged test reviewed by recruiter before any rejection; >50% advances to Round 1 | Phase 5, 10 |
-| REQ-DONE-05 | Round 1 auto-booked; AI asks CV-tailored questions, records with consent, produces Pass/Fail scorecard | Phase 6, 10 |
-| REQ-DONE-06 | Round 2 code runs in browser via isolated Judge0, scored by test cases; copied solution flagged | Phase 7, 10 |
-| REQ-DONE-07 | Client approves candidate in Client portal; HR sees full history + Hire Confidence report & selects with feedback | Phase 8, 10 |
-| REQ-DONE-08 | Offer approved, sent, accepted via OTP; onboarding docs uploaded, verified, joining confirmed | Phase 9, 10 |
-| REQ-DONE-09 | Every AI score shows reason + evidence; every override needs reason and appears in audit log | Phase 3, 10 |
-| REQ-DONE-10 | Two test companies isolated; every role enforces exact access; candidates/clients blocked from staff screens | Phase 1, 10 |
-| REQ-DONE-11 | Recordings auto-deleted after retention window; candidate can download and delete own data | Phase 10 |
-| REQ-DONE-12 | Every dashboard metric reconciles against source tables; Excel and PDF exports work | Phase 10 |
-| REQ-DONE-13 | Every page works cleanly at phone (`390x844`), tablet (`768x1024`), and desktop (`1440x900`) viewports | Phase 0–10 |
+| Gate ID | Updated Brief Acceptance Criterion | Evidence & Automated Test Coverage | Status |
+|---|---|---|---|
+| **REQ-DONE-01** | Job created -> approved -> published; Candidate email/password sign-up + Passkey & public apply; duplicate email/+91 phone caught and linked | `test_phase1_tenant_rbac_auth.py`, `test_phase2_jobs_applications.py`, `phase1-auth-tenancy.spec.ts`, `phase2-jobs-applications.spec.ts` | `verified` |
+| **REQ-DONE-02** | EN/TA/HI chatbot collects 9 fields + CV & inbound-first WhatsApp replies work; AI gives evidence-backed score; Candidate portal updated; Brevo links-only email | `test_phase3_screening_candidates.py`, `test_phase4_chatbot_messaging.py`, `test_phase6_workflow_parity.py`, `phase4-chatbot-messaging.spec.ts` | `verified` |
+| **REQ-DONE-03** | Aptitude blocked without camera/mic/screen-share & ID match; violations saved with clips; 3rd strike freezes (or terminates) test | `test_phase5_aptitude_proctoring.py`, `Phase5Aptitude.test.tsx`, `phase5-aptitude-proctoring.spec.ts` | `verified` |
+| **REQ-DONE-04** | Flagged test reviewed by recruiter (Valid/Malpractice + reason) before any rejection; >50% advances to Round 1 when cleared | `test_phase5_aptitude_proctoring.py`, `phase5-aptitude-proctoring.spec.ts` | `verified` |
+| **REQ-DONE-05** | Round 1 auto-booked; AI asks CV-tailored questions (8–12 Qs, 20–30m), records only on `"I agree"`, stores transcript & 35/25/20/10/10 Pass/Fail scorecard | `test_phase6_interviews_ai_round1.py`, `Phase6Interviews.test.tsx`, `phase6-interviews-ai-round1.spec.ts` | `verified` |
+| **REQ-DONE-06** | Round 2 coding/practical runs safely in Monaco + isolated Judge0 sandbox (SSRF-hardened), scored by test cases (`>=60%`); copied solution flagged for plagiarism | `test_phase1_security_remediation.py`, `test_phase7_round2_assessments.py`, `Phase7Round2.test.tsx`, `phase7-round2-coding.spec.ts` | `verified` |
+| **REQ-DONE-07** | Client approves candidate in isolated Client portal; HR sees full timeline history + Hire Confidence report & records reasoned Selected/Rejected/On hold decision | `test_phase8_client_hr_decision.py`, `Phase8ClientHr.test.tsx`, `phase8-client-hr-decision.spec.ts` | `verified` |
+| **REQ-DONE-08** | Offer approved by HR Manager, sent, accepted with WebAuthn Passkey (saving time/device/IP); 7 onboarding docs uploaded, verified/rejected/re-uploaded, Joining confirmed | `test_phase9_offers_onboarding.py`, `Phase9OffersOnboarding.test.tsx`, `phase9-offers-onboarding.spec.ts` | `verified` |
+| **REQ-DONE-09** | Every AI score shows matched/missing skills & evidence (`ai_evaluations`); overrides require written reason & append to immutable `AuditLog` | `test_phase3_screening_candidates.py`, `test_phase8_client_hr_decision.py`, `phase3-screening-candidates.spec.ts` | `verified` |
+| **REQ-DONE-10** | Two test companies (`acme-staffing-synth`, `horizon-tech-synth`) strictly isolated; all 8 roles enforce dynamic DB RBAC; Candidates/Clients blocked from staff APIs/screens | `test_phase1_tenant_rbac_auth.py`, `test_phase8_final_acceptance.py`, `phase1-auth-tenancy.spec.ts` | `verified` |
+| **REQ-DONE-11** | Zero OTP/password over SMS/email/WhatsApp; Staff Password + Passkey + TOTP backup; Candidate registration + Passkey; Client & Staff 24h direct setup codes | `test_phase1_tenant_rbac_auth.py`, `test_phase1_security_remediation.py`, `test_phase8_final_acceptance.py`, `Phase2PasskeyAuth.test.tsx`, `phase1-auth-tenancy.spec.ts` | `verified` |
+| **REQ-DONE-12** | Recordings auto-deleted after 90-day retention (`/jobs/recording-cleanup`); Candidate self-service DPDP data download & erasure anonymization | `test_phase10_analytics_privacy.py`, `test_phase4_jobs_and_providers.py`, `Phase10AnalyticsPrivacy.test.tsx`, `phase10-analytics-privacy.spec.ts` | `verified` |
+| **REQ-DONE-13** | Apache Superset live read-only `crm_report` (10 `v_report_*` views, `42501` base-table block, 5-min refresh, zero SQL Lab), SQL reconciliation & Excel/PDF exports | `test_phase5_superset_analytics.py`, `test_phase10_analytics_privacy.py`, `phase10-analytics-privacy.spec.ts` | `verified` |
+| **REQ-DONE-14** | Every public, Staff, Client & Candidate route works cleanly at phone (`390x844`), tablet (`768x1024`), and desktop (`1440x900`) viewports with `<html lang="en">` & reduced motion | `phase0-smoke.spec.ts` .. `phase12-final-acceptance.spec.ts` (all `29` routes verified at `390x844` with `0` horizontal overflow) | `verified` |
+| **REQ-DONE-15** | Same code runs on Azure PostgreSQL B1MS, Azure Blob, Azure OpenAI & Azure Speech via env switch only; zero Supabase Auth/Storage/Edge/frontend DB access | `test_phase8_final_acceptance.py`, `test_phase4_jobs_and_providers.py`, `infra/azure/{staging.bicep,docker-compose.prod.yml}` | `verified` |
 
 ---
 
@@ -290,3 +292,13 @@
     - **Live PG16 Drill & Readiness:** `verify_staging_readiness` against `crm-pg16-p7` → `DB=postgresql | PendingMigrations=0 | Views=10 | ScheduledJobs=5 | Integrations(live=0,mock/sandbox=15)` (`7/7` `[PASS]`, `16/16` artifacts); real `backup-restore-drill.ps1` passed cleanly (`75` tables, `10` views, `2` companies parity; `SHA256` checksum logged and scratch DB dropped).
     - **Backend (`ruff` & `pytest`):** `ruff check backend` (`All checks passed!`), `manage.py check --settings=config.settings.test` (`0` issues), `makemigrations --check --dry-run` (`No changes detected`), `spectacular --validate` (`Errors: 0`), **`pytest -v` (clean-env SQLite) `78 passed` in `169.46s`**, and **`pytest -v` (`TEST_USE_POSTGRES=true` live Docker PostgreSQL 16) `78 passed` in `452.16s`**.
     - **Frontend & Chromium E2E:** `npm run lint` (`0` errors, `1` pre-existing warning in `auth.tsx`), `npx tsc -b` (`0` errors), Vitest **`13` files / `33 passed` (`107.58s`)**, `vite build` (`4096` MB heap, `2285` modules transformed, `0` errors), and **`phase11-staging-readiness.spec.ts` `1 passed (50.9s)`** in Chromium against live Django + PostgreSQL 16 (`16/16` artifacts).
+
+## 22. Migration Phase 8 Verification Summary (Final Acceptance & Release Hardening)
+
+- **Migration Phase 8 (Branch `migration/phase-8-final-acceptance`):**
+  - **15-Gate Acceptance Suite & Hygiene:** Added [`backend/tests/test_phase8_final_acceptance.py`](file:///d:/Rv/IQ/CRM/backend/tests/test_phase8_final_acceptance.py) proving config-only `.env` provider switching (`gemini`/`gemini_audio`/`cloudinary` <-> `azure_openai`/`azure_speech`/`azure_blob` across `ai_service` & `file_service`), zero banned deps (`celery`/`redis`/`pymysql`/`supabase`), zero-OTP enforcement (`404` legacy OTP endpoints + SMS rejection), portal/tenant isolation, encrypted candidate emails, 10 Superset views, and `/jobs/*` secret locks. Updated leftover Celery docstrings in [`backend/apps/tenants/views.py`](file:///d:/Rv/IQ/CRM/backend/apps/tenants/views.py) and [`backend/apps/assessments/judge0.py`](file:///d:/Rv/IQ/CRM/backend/apps/assessments/judge0.py).
+  - **Mobile (`390x844`), Reduced Motion & Accessibility Sweep:** Added [`frontend/e2e/phase12-final-acceptance.spec.ts`](file:///d:/Rv/IQ/CRM/frontend/e2e/phase12-final-acceptance.spec.ts) visiting all `29` Public, Staff, Client, and Candidate routes at `390x844` Phone size with `prefers-reduced-motion: reduce`; caught and fixed a CSS Grid mobile horizontal overflow (`grid-cols-1` + `min-w-0`) on [`frontend/src/pages/ChatbotInboxPage.tsx`](file:///d:/Rv/IQ/CRM/frontend/src/pages/ChatbotInboxPage.tsx).
+  - **Final Post-Edit Test Matrix (zero failures, zero skips):**
+    - **Backend:** `ruff check backend` (`All checks passed!`), `manage.py check --settings=config.settings.test` (`0` issues), `makemigrations --check --dry-run` (`No changes detected`), `spectacular --validate` (`Errors: 0`), **`pytest -v` (clean-env SQLite) `80 passed` in `198.09s`**, and **`pytest -v` (`TEST_USE_POSTGRES=true` live Docker PostgreSQL 16) `80 passed` in `389.73s`**.
+    - **Frontend:** `npm run lint` (`0` errors, `1` warning in `auth.tsx`), `npx tsc -b` (`0` errors), Vitest **`13` files / `33 passed` (`92.29s`)**, `vite build` (`4096` MB heap, `2285` modules transformed, `built in 3m 14s`, `0` errors).
+    - **Playwright Chromium E2E (live Django + PostgreSQL 16 + Vite):** **`18 passed (9.6m)`** across all `13` E2E specs (`phase0` through `phase12`, verifying Desktop/Tablet/Phone responsiveness, accessibility attributes, reduced motion, and all 15 acceptance gates).

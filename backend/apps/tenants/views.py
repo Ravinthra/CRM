@@ -524,14 +524,14 @@ class AuditLogExportCSVView(APIView):
 
 
 class AuditLogAsyncExportView(APIView):
-    """Trigger background Celery audit export strictly scoped to current company."""
+    """Trigger background tenant-scoped CSV export strictly scoped to current company."""
 
     permission_classes = [HasDynamicRBACPermission]
     required_permission = "audit_logs.export"
 
     @extend_schema(
         tags=["Audit Logs"],
-        summary="Queue background tenant-scoped CSV export via Celery",
+        summary="Queue background tenant-scoped CSV export",
         request=None,
         responses={202: TenantExportArtifactSerializer},
     )

@@ -1,6 +1,6 @@
 # Threat Model & Security Controls — Recruitment & Staffing CRM
 
-**Last Updated:** 2026-12-03 (Phase 7 — Azure PostgreSQL B1MS, 8 GB Linux VM Firewall & Deployment Separation)  
+**Last Updated:** 2026-12-03 (Phase 8 — Final Acceptance & Release Security Audit Verified)  
 **Compliance Baseline:** India Digital Personal Data Protection (DPDP) Act, 2023 · OWASP ASVS Level 2 · Brief Sections 3A, 4A, 6.5, 9, 10
 **Operations & Rollback Runbook:** [RUNBOOK-STAGING-ROLLBACK.md](file:///d:/Rv/IQ/CRM/docs/RUNBOOK-STAGING-ROLLBACK.md)
 

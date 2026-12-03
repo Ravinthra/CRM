@@ -1,7 +1,7 @@
 """Isolated Judge0 sandbox client with strict SSRF checks and non-executing mock fallback.
 
 CRITICAL SECURITY INVARIANT:
-Candidate code MUST NEVER execute inside Django, Celery workers, or the host shell.
+Candidate code MUST NEVER execute inside Django, background jobs, or the host shell.
 This module never imports or calls exec, eval, compile(..., 'exec'), subprocess, or os.system.
 """
 

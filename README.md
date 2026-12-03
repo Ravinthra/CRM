@@ -67,7 +67,7 @@ CRM/
 │       └── run-scheduled-jobs.sh  # Production Linux/Azure cron invocation script for /jobs/*
 ├── docs/
 │   ├── architecture.md
-│   ├── DECISIONS.md               # ADRs 001–024
+│   ├── DECISIONS.md               # ADRs 001–025
 │   ├── DEPLOYMENT-AZURE.md        # Azure PostgreSQL B1MS + 8 GB Linux host provisioning, quota & TLS guide
 │   ├── PROVIDER_SWITCHING.md      # .env switching for Gemini/Cloudinary (dev) <-> Azure (prod)
 │   ├── SUPERSET_ANALYTICS.md      # Apache Superset 10-view crm_report & RLS embedding guide

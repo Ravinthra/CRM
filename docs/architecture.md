@@ -1,9 +1,9 @@
 # System Architecture — Recruitment & Staffing CRM
 
-**Last Updated:** 2026-12-03 (Phase 7 — Azure PostgreSQL B1MS, 8 GB Linux VM & Hardened CI/CD)  
+**Last Updated:** 2026-12-03 (Phase 8 — Final Acceptance & Release Hardening Verified)  
 **Target Stack (27 Nov 2026 Brief):** React + TypeScript + Tailwind CSS (no Bootstrap CSS) | Python + Django + DRF + SimpleJWT + `py_webauthn` + `pyotp` | Supabase PostgreSQL (dev) / Azure PostgreSQL Flexible Server B1MS (prod) | Protected `/jobs/...` + `pg_cron`/`pg_net` (dev) / Azure cron (prod) | Gemini & Cloudinary (dev) -> Azure OpenAI, Azure Speech & Azure Blob (prod) | Apache Superset (read-only `crm_report`) | Brevo (links-only email) | Judge0 + Monaco
 
-> **Migration Status (Phase 7):** Protected `/jobs/*` endpoints, `ai_service`, `file_service`, local + Azure production Compose stacks (`backend`, `frontend`, `judge0`, `superset`), 10 anonymized `v_report_*` PostgreSQL views, strictly read-only `crm_report` role enforcement, SQL Lab disabled for analysts, server-locked Superset guest-token embedding, inbound-first WhatsApp policy, and Azure PostgreSQL B1MS + 8 GB Linux VM IaC ([staging.bicep](file:///d:/Rv/IQ/CRM/infra/azure/staging.bicep), [docker-compose.prod.yml](file:///d:/Rv/IQ/CRM/infra/azure/docker-compose.prod.yml), [DEPLOYMENT-AZURE.md](file:///d:/Rv/IQ/CRM/docs/DEPLOYMENT-AZURE.md)) are verified (`78/78` backend pytest on SQLite & PostgreSQL 16; real PG16 `backup-restore-drill.ps1`; `33/33` Vitest; `vite build`; `phase11-staging-readiness.spec.ts`). Live Azure provisioning remains gated on operator approval & quota confirmation.
+> **Release Acceptance Status (Phase 8 Verified):** All `8` migration phases and all `15` Section 10 acceptance gates are implemented and verified end-to-end (`80/80` backend pytest on SQLite & PostgreSQL 16, `33/33` Vitest unit tests, `vite build`, and **`18/18` Chromium Playwright E2E specs** including a `29`-route `390x844` phone sweep with zero horizontal overflow, reduced-motion checks, and zero console/page errors). Live Azure provisioning (`staging.bicep`) remains gated on explicit approval.
 
 ---
 

@@ -1,6 +1,6 @@
 # Architecture Decisions & Open Questions (`DECISIONS.md`)
 
-**Last Updated:** 2026-12-03 (Phase 7)
+**Last Updated:** 2026-12-03 (Phase 8 — Final Acceptance Verified)
 
 ---
 
@@ -189,3 +189,8 @@
 - **Context:** Updated 27 Nov 2026 brief requires Azure Database for PostgreSQL Flexible Server (`Burstable B1MS`, `32 GB`), an `8 GB` RAM Azure Linux server running Django, React build, Judge0, cron scheduler, and Superset, private Azure Blob, Azure OpenAI/Speech, and `crm_migrate` vs `crm_app` role separation in CI/CD.
 - **Decision:** Replaced Azure MySQL, Azure Cache for Redis, and Celery Container Apps in `infra/azure/staging.bicep` with `Microsoft.DBforPostgreSQL/flexibleServers@2024-08-01` (`Standard_B1ms`, `32 GB`, PostgreSQL `16`, TLS `require_secure_transport=ON`, VM-IP firewall), `Standard_B2ms` (`8 GB` RAM) Ubuntu `24.04 LTS` VM running `infra/azure/docker-compose.prod.yml` + `nginx.prod.conf` (Edge `/jobs/*` locked `403`, Gunicorn loopback-only for host cron, isolated `judge0_net`, Superset bound loopback/proxied via `crm_report`), Key Vault RBAC secrets, optional `deployCognitiveServices`, PostgreSQL `pg_dump`/`pg_restore` drills (`infra/scripts/backup-restore-drill.*`), and `CRM_JOB_SECRET >= 32` enforcement in `config/settings/staging.py`.
 - **Status / Target Phase:** Implemented & verified in Phase 7 (`verify_staging_readiness` `16/16` artifacts, real PG16 backup/restore drill, `test_phase11_staging_readiness.py`, `phase11-staging-readiness.spec.ts`, and `78/78` pytest on SQLite & PG16). Live Azure provisioning requires explicit approval and regional SKU quota check (`DEPLOYMENT-AZURE.md`).
+
+### ADR-025: Phase 8 Final Acceptance, Responsive Phone Sweep & 15-Gate Sign-Off
+- **Context:** Phase 8 requires empirical sign-off across all 15 Section 10 brief requirements (`AGENTS.md` §14 Phase 8, `ANTIGRAVITY_MASTER_PROMPT.md`), desktop/tablet/phone viewports across every portal page, accessibility attributes, reduced motion, zero open critical/high security findings, and clean repo hygiene before requesting merge/deploy approval.
+- **Decision:** Added `backend/tests/test_phase8_final_acceptance.py` (Gate #15 config-only `ai_service` / `file_service` provider switching & zero-prohibited-dependency checks) and `frontend/e2e/phase12-final-acceptance.spec.ts` (sweeping all 29 Public/Staff/Client/Candidate routes at `390x844` with `reducedMotion: "reduce"` & accessibility assertions), fixed the CSS Grid mobile overflow caught on `ChatbotInboxPage.tsx`, and re-verified `80/80` pytest (SQLite & PostgreSQL 16), `33/33` Vitest, `vite build`, and `18/18` Chromium Playwright E2E specs.
+- **Status / Target Phase:** Verified in Phase 8 (`migration/phase-8-final-acceptance`); release report delivered and awaiting explicit merge/deploy approval.
