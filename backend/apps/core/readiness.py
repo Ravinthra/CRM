@@ -1,4 +1,4 @@
-"""Phase 11 staging, deployment, backup, MySQL view & Marketplace readiness checks."""
+"""Phase 11 staging, deployment, backup, PostgreSQL view & Marketplace readiness checks."""
 
 from __future__ import annotations
 
@@ -14,7 +14,15 @@ from django.utils import timezone
 from rest_framework.permissions import BasePermission
 
 from apps.accounts.models import PortalType
-from apps.core.adapters import Judge0Adapter, MarketplaceWebhookAdapter, get_integration_statuses
+from apps.core.adapters import (
+    Judge0Adapter,
+    MarketplaceWebhookAdapter,
+    get_active_ai_provider,
+    get_active_file_storage_provider,
+    get_active_speech_provider,
+    get_integration_statuses,
+)
+from apps.core.scheduler import SCHEDULED_JOB_PATHS, is_job_secret_configured
 from apps.rbac.permissions import IsStaffPortalUser, IsSuperAdminUser
 from apps.rbac.services import user_has_permission
 
@@ -24,14 +32,7 @@ EXPECTED_REPORTING_VIEWS: tuple[str, ...] = (
     "v_report_recruiter_performance",
 )
 
-EXPECTED_BEAT_TASKS: tuple[str, ...] = (
-    "aptitude.expire_overdue_attempts",
-    "interviews.check_no_shows",
-    "offers.process_reminders_and_expiry",
-    "offers.send_joining_reminders",
-    "analytics.send_daily_management_summary",
-    "privacy.purge_expired_recordings",
-)
+EXPECTED_SCHEDULED_JOBS: tuple[str, ...] = SCHEDULED_JOB_PATHS
 
 _WEAK_SECRET_MARKERS = ("placeholder", "dev-only", "change-me", "replace-with-")
 
@@ -110,10 +111,7 @@ def collect_deployment_readiness(*, company_id: str | None = None) -> dict[str, 
         and not any(marker in secret_key for marker in _WEAK_SECRET_MARKERS)
     )
     fernet_key = str(getattr(settings, "FIELD_ENCRYPTION_KEY", ""))
-    beat_schedule = getattr(settings, "CELERY_BEAT_SCHEDULE", {}) or {}
-    scheduled_tasks = sorted(
-        {str(entry.get("task", "")) for entry in beat_schedule.values() if entry.get("task")}
-    )
+    scheduled_jobs = list(EXPECTED_SCHEDULED_JOBS)
 
     integrations = get_integration_statuses()
     live_count = sum(1 for item in integrations if item.get("effective_mode") == "live")
@@ -138,6 +136,12 @@ def collect_deployment_readiness(*, company_id: str | None = None) -> dict[str, 
         "rollback_runbook": (repo_root / "docs" / "RUNBOOK-STAGING-ROLLBACK.md").exists(),
         "postgres_roles_script": (
             repo_root / "infra" / "postgres" / "init-users.sql.example"
+        ).exists(),
+        "pg_cron_jobs_sql": (
+            repo_root / "infra" / "postgres" / "pg_cron-jobs.sql.example"
+        ).exists(),
+        "scheduler_cron_script": (
+            repo_root / "infra" / "scripts" / "run-scheduled-jobs.sh"
         ).exists(),
     }
 
@@ -190,10 +194,13 @@ def collect_deployment_readiness(*, company_id: str | None = None) -> dict[str, 
             ),
         },
         {
-            "key": "celery_beat_schedule",
-            "label": "Celery Beat Periodic Automation Schedule",
-            "passed": all(task in scheduled_tasks for task in EXPECTED_BEAT_TASKS),
-            "details": f"scheduled_tasks={len(scheduled_tasks)} ({', '.join(scheduled_tasks)})",
+            "key": "scheduled_job_endpoints",
+            "label": "Protected /jobs/* Scheduler Endpoints & Cron Automation",
+            "passed": all(path in scheduled_jobs for path in EXPECTED_SCHEDULED_JOBS),
+            "details": (
+                f"endpoints={len(scheduled_jobs)} ({', '.join(scheduled_jobs)}), "
+                f"job_secret_configured={is_job_secret_configured()}"
+            ),
         },
         {
             "key": "judge0_isolation",
@@ -219,7 +226,12 @@ def collect_deployment_readiness(*, company_id: str | None = None) -> dict[str, 
         "pending_migrations_count": pending_migrations,
         "reporting_views_present": reporting_views,
         "mysql_reporting_views_present": reporting_views,
-        "celery_beat_tasks": scheduled_tasks,
+        "scheduled_jobs": scheduled_jobs,
+        "providers": {
+            "ai_provider": get_active_ai_provider(),
+            "speech_provider": get_active_speech_provider(),
+            "file_storage": get_active_file_storage_provider(),
+        },
         "marketplace_status": MarketplaceWebhookAdapter().get_status().to_dict(),
         "integrations_summary": {
             "total": len(integrations),

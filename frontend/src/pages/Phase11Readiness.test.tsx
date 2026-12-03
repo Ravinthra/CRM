@@ -23,14 +23,18 @@ const sampleReadiness: api.DeploymentReadinessResponse = {
     "v_report_source_quality",
     "v_report_recruiter_performance",
   ],
-  celery_beat_tasks: [
-    "analytics.send_daily_management_summary",
-    "aptitude.expire_overdue_attempts",
-    "interviews.check_no_shows",
-    "offers.process_reminders_and_expiry",
-    "offers.send_joining_reminders",
-    "privacy.purge_expired_recordings",
+  scheduled_jobs: [
+    "/jobs/screening",
+    "/jobs/reminders",
+    "/jobs/no-show",
+    "/jobs/offer-expiry",
+    "/jobs/recording-cleanup",
   ],
+  providers: {
+    ai_provider: "gemini",
+    speech_provider: "gemini_audio",
+    file_storage: "cloudinary",
+  },
   marketplace_status: {
     name: "microsoft_marketplace",
     category: "billing_webhook",
@@ -124,9 +128,9 @@ describe("Phase 11 Staging, Backup & Marketplace Release Readiness UI", () => {
       await screen.findByRole("heading", { name: /Azure Staging, Backup & Release Readiness/i })
     ).toBeInTheDocument();
     expect(screen.getByText(/POSTGRESQL · 0 pending/i)).toBeInTheDocument();
-    expect(screen.getByText(/6 Periodic Jobs/i)).toBeInTheDocument();
+    expect(screen.getByText(/5 Protected Jobs/i)).toBeInTheDocument();
     expect(screen.getByText(/Azure Container Apps Bicep Stack/i)).toBeInTheDocument();
-    expect(screen.getByText("privacy.purge_expired_recordings")).toBeInTheDocument();
+    expect(screen.getByText("/jobs/recording-cleanup")).toBeInTheDocument();
     expect(screen.getAllByText("MOCK").length).toBeGreaterThanOrEqual(2);
 
     fireEvent.click(screen.getByRole("button", { name: "Refresh Readiness" }));

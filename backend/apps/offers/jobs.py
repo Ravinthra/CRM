@@ -1,11 +1,12 @@
-"""Tenant-scoped Celery background tasks for M7 Offers & Onboarding reminders/expiry."""
+"""Tenant-scoped offer notification, expiry & joining reminder runners (/jobs/offer-expiry)."""
 
 from __future__ import annotations
 
 import hashlib
 from datetime import timedelta
 
-from celery import shared_task
+from django.conf import settings
+from django.db.models import Q
 from django.utils import timezone
 
 from apps.core.messaging import dispatch_message
@@ -19,20 +20,17 @@ def _bounded_key(prefix: str, raw: str) -> str:
     return f"{prefix}:{digest}"[:120]
 
 
-@shared_task(name="offers.send_offer_notification")
-def send_offer_notification_task(
+def send_offer_notification(
     *,
     company_id: str,
     offer_id: str,
     event_type: str = "offer_sent",
 ) -> dict:
-    """Dispatch idempotent email & optional WhatsApp notification for an OfferLetter."""
+    """Dispatch idempotent links-only email & optional WhatsApp notice for an OfferLetter."""
     company = Company.objects.get(id=company_id)
     offer = OfferLetter.objects.select_related("candidate", "job").get(id=offer_id)
     if offer.company_id != company.id:
         raise PermissionError("Cross-tenant offer notification denied.")
-
-    from django.conf import settings
 
     portal_link = f"{getattr(settings, 'PORTAL_BASE_URL', 'http://localhost:5173')}/candidate/offers"
     subject_map = {
@@ -88,8 +86,7 @@ def send_offer_notification_task(
     return {"dispatched_count": len(dispatched), "dispatch_ids": dispatched}
 
 
-@shared_task(name="offers.process_reminders_and_expiry")
-def process_offer_reminders_and_expiry_task(*, company_id: str | None = None) -> dict:
+def process_offer_reminders_and_expiry(*, company_id: str | None = None) -> dict:
     """Send day-5 validity reminders and auto-expire overdue sent offers per tenant."""
     now = timezone.now()
     qs = OfferLetter.objects.filter(status=OfferStatus.SENT).select_related(
@@ -122,7 +119,7 @@ def process_offer_reminders_and_expiry_task(*, company_id: str | None = None) ->
         elif offer.sent_at and offer.day5_reminder_sent_at is None:
             reminder_days = max(1, int(offer.validity_days) - 2)
             if now >= offer.sent_at + timedelta(days=reminder_days):
-                send_offer_notification_task(
+                send_offer_notification(
                     company_id=str(offer.company_id),
                     offer_id=str(offer.id),
                     event_type="offer_day5_reminder",
@@ -140,12 +137,13 @@ def process_offer_reminders_and_expiry_task(*, company_id: str | None = None) ->
     return {"reminded_count": reminded, "expired_count": expired}
 
 
-@shared_task(name="offers.send_joining_reminders")
-def send_joining_reminders_task(*, company_id: str | None = None) -> dict:
-    """Dispatch joining reminders for accepted offers approaching expected joining date."""
+def send_joining_reminders(*, company_id: str | None = None) -> dict:
+    """Dispatch idempotent joining reminders with 24h cooldown for pg_cron polling."""
     now = timezone.now()
     horizon_date = (now + timedelta(days=3)).date()
+    cooldown_cutoff = now - timedelta(hours=24)
     qs = OnboardingRecord.objects.filter(
+        Q(last_reminder_at__isnull=True) | Q(last_reminder_at__lte=cooldown_cutoff),
         joining_status__in=[
             OnboardingRecord.JoiningStatus.PENDING,
             OnboardingRecord.JoiningStatus.REMINDER_SENT,

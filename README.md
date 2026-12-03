@@ -32,17 +32,16 @@ CRM/
 │   ├── requirements.txt           # Production Python deps (Django 5.2, DRF, psycopg, webauthn, openpyxl, WeasyPrint)
 │   ├── requirements-dev.txt
 │   ├── config/
-│   │   ├── celery.py
-│   │   ├── urls.py                # Swagger/ReDoc + /api/v1/* (15 domain apps)
+│   │   ├── urls.py                # Swagger/ReDoc + /jobs/* scheduler + /api/v1/* (15 domain apps)
 │   │   └── settings/
-│   │       ├── base.py            # Shared settings + DATABASE_URL parser (Supabase/Azure PG) + CELERY_BEAT_SCHEDULE
+│   │       ├── base.py            # Shared settings + DATABASE_URL parser (Supabase/Azure PG) + job secret/provider switches
 │   │       ├── local.py
 │   │       ├── test.py
 │   │       ├── staging.py         # Strict PostgreSQL (sslmode=require), HTTPS/HSTS, Key Vault, WhiteNoise manifest
 │   │       └── prod.py            # Extends staging.py; rejects localhost origins
 │   ├── apps/                      # core, accounts, rbac, tenants, ai_gateway, candidates, jobs, chatbot,
 │   │                              # aptitude, interviews, assessments, hiring, offers, analytics, privacy
-│   └── tests/                     # Automated backend security, auth, PG parity & workflow tests
+│   └── tests/                     # Automated backend security, auth, PG parity & Phase 4 tests
 ├── frontend/
 │   ├── Dockerfile                 # Multi-stage Vite build -> nginx:1.27-alpine SPA
 │   ├── nginx/default.conf         # Security headers & SPA try_files routing
@@ -52,18 +51,19 @@ CRM/
 │   └── src/                       # Blue & White Tailwind/shadcn/MagicUI/Motion React workspace
 ├── infra/
 │   ├── azure/
-│   │   ├── staging.bicep          # Azure IaC stack (pending Phase 7 PostgreSQL/Linux VM update)
+│   │   ├── staging.bicep          # Azure IaC stack (pending Phase 7 PostgreSQL B1MS / Linux VM update)
 │   │   └── staging.parameters.example.json
 │   ├── postgres/
-│   │   └── init-users.sql.example # Least-privilege PostgreSQL roles: crm_app, crm_migrate, crm_report, crm_backup, crm_admin
-│   ├── mysql/
-│   │   └── init-users.sql.example # Legacy rollback MySQL roles (scheduled for Phase 4 removal)
+│   │   ├── init-users.sql.example # Least-privilege PostgreSQL roles: crm_app, crm_migrate, crm_report, crm_backup, crm_admin
+│   │   └── pg_cron-jobs.sql.example # Supabase pg_cron + pg_net 1-minute HTTP cron setup for /jobs/*
 │   └── scripts/
 │       ├── backup-restore-drill.ps1
-│       └── backup-restore-drill.sh
+│       ├── backup-restore-drill.sh
+│       └── run-scheduled-jobs.sh  # Production Linux/Azure cron invocation script for /jobs/*
 ├── docs/
 │   ├── architecture.md
-│   ├── DECISIONS.md               # ADRs 001–017
+│   ├── DECISIONS.md               # ADRs 001–022
+│   ├── PROVIDER_SWITCHING.md      # .env switching for Gemini/Cloudinary (dev) <-> Azure (prod)
 │   ├── requirements-traceability.md
 │   ├── roadmap.md
 │   ├── RUNBOOK-STAGING-ROLLBACK.md
@@ -117,17 +117,10 @@ Migrate PostgreSQL (`DATABASE_URL` pointing to Supabase or local Docker PostgreS
 .venv\Scripts\python.exe manage.py verify_staging_readiness
 ```
 
-Start Django API and Celery workers (Windows requires `--pool=solo`):
+Start Django API (scheduled background jobs run cleanly via `/jobs/*` triggered by Supabase `pg_cron` + `pg_net` in dev or Linux cron [`infra/scripts/run-scheduled-jobs.sh`](infra/scripts/run-scheduled-jobs.sh) in prod, without Celery or Redis):
 
 ```powershell
-# Terminal 1: API
 .venv\Scripts\python.exe manage.py runserver 127.0.0.1:8000
-
-# Terminal 2: Celery Worker
-.venv\Scripts\celery.exe -A config worker --pool=solo -l info
-
-# Terminal 3 (optional): Celery Beat Scheduler
-.venv\Scripts\celery.exe -A config beat -l info
 ```
 
 Run backend verification checks:
@@ -158,7 +151,7 @@ node .\node_modules\vite\bin\vite.js --host 127.0.0.1 --port 5173
 
 ### 3. Playwright End-to-End Suites (Phases 0–11)
 
-Start Django (`127.0.0.1:8000` with `DJANGO_DEBUG=true`, `MOCK_MAILBOX_FILE=tmp_mock_mailbox.json` inside `backend/`, and `JUDGE0_MODE=mock`), Celery worker (`--pool=solo`), and Vite (`127.0.0.1:5173`), then run:
+Start Django (`127.0.0.1:8000` with `DJANGO_DEBUG=true`, `MOCK_MAILBOX_FILE=tmp_mock_mailbox.json` inside `backend/`, and `JUDGE0_MODE=mock`) and Vite (`127.0.0.1:5173`), then run:
 
 ```powershell
 cd frontend
@@ -170,8 +163,8 @@ npm run test:e2e
 
 ## Staging, Backup Drill & Integration Honesty
 
-- **Adapter Transparency (`mock` vs `sandbox` vs `live`):** External paid/cloud services (`Azure OpenAI`, `Azure Document Intelligence`, `Azure Speech`, `Azure Blob Storage`, `Microsoft Graph`, `Google Calendar`, `SMTP`, `MSG91`, `WhatsApp Cloud API`, standalone `Judge0`, and `Microsoft Marketplace`) default to `mock` locally and never claim `live` status without valid non-placeholder credentials. On Windows hosts missing native GTK/Pango libraries, PDF exports use an internal `%PDF-1.4` fallback (`weasyprint_pdf: mock`), while [`backend/Dockerfile`](backend/Dockerfile) packages Pango/GTK libs for live container rendering.
-- **MySQL 8 Backup & Restore Drill:** Validate dump checksums, scratch restore parity, and cleanup using:
+- **Adapter Transparency (`mock` vs `sandbox` vs `live`):** External paid/cloud services (`Gemini`, `Gemini Audio`, `Cloudinary`, `Azure OpenAI`, `Azure Document Intelligence`, `Azure Speech`, `Azure Blob Storage`, `Microsoft Graph`, `Google Calendar`, `Brevo`, `WhatsApp Cloud API`, standalone `Judge0`, and `Microsoft Marketplace`) default to `mock` locally and never claim `live` status without valid non-placeholder credentials. Switch dev <-> prod providers cleanly via `.env` (`AI_PROVIDER`, `SPEECH_PROVIDER`, `FILE_STORAGE`) per [`docs/PROVIDER_SWITCHING.md`](docs/PROVIDER_SWITCHING.md). On Windows hosts missing native GTK/Pango libraries, PDF exports use an internal `%PDF-1.4` fallback (`weasyprint_pdf: mock`), while [`backend/Dockerfile`](backend/Dockerfile) packages Pango/GTK libs for live container rendering.
+- **PostgreSQL Backup & Restore Drill:** Validate dump checksums, scratch restore parity, and cleanup using:
   - PowerShell / Docker: [`infra/scripts/backup-restore-drill.ps1`](infra/scripts/backup-restore-drill.ps1)
   - Bash / Staging: [`infra/scripts/backup-restore-drill.sh`](infra/scripts/backup-restore-drill.sh)
 - **Staging Provisioning & Rollback:** Follow [`docs/RUNBOOK-STAGING-ROLLBACK.md`](docs/RUNBOOK-STAGING-ROLLBACK.md) and [`.github/workflows/deploy-staging.yml`](.github/workflows/deploy-staging.yml). Live Azure deployments and Marketplace billing activation require explicit operator approval and provisioned Key Vault / Partner Center secrets.

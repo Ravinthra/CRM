@@ -14,8 +14,8 @@ from apps.accounts.models import PortalType, User
 from apps.accounts.tokens import issue_portal_tokens
 from apps.candidates.models import Candidate
 from apps.core.messaging import TEST_OUTBOX
+from apps.jobs.jobs import notify_application_received, notify_job_published
 from apps.jobs.models import Application, Job
-from apps.jobs.tasks import notify_application_received_task, notify_job_published_task
 from apps.tenants.models import AuditLog, Company
 
 
@@ -472,10 +472,6 @@ def test_career_apply_cv_security_duplicate_detection_bulk_and_email_ingestion(
     # Celery cross-tenant guard
     app_obj = Application.objects.get(id=app1_id)
     with pytest.raises(PermissionError):
-        notify_job_published_task.apply(
-            kwargs={"company_id": str(company_b.id), "job_id": str(job1.id)}
-        ).get()
+        notify_job_published(company_id=str(company_b.id), job_id=str(job1.id))
     with pytest.raises(PermissionError):
-        notify_application_received_task.apply(
-            kwargs={"company_id": str(company_b.id), "application_id": str(app_obj.id)}
-        ).get()
+        notify_application_received(company_id=str(company_b.id), application_id=str(app_obj.id))

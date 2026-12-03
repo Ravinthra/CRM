@@ -10,9 +10,9 @@ TESTING_MODE = True
 ALLOW_EPHEMERAL_DEV_KEYS = True
 SECRET_KEY = "test-suite-ephemeral-secret-key-do-not-use-in-production"  # noqa: S105
 OTP_HASH_SECRET = "test-suite-otp-hmac-secret-value"  # noqa: S105
+CRM_JOB_SECRET = "test-suite-cron-job-secret-value-min-32-chars"  # noqa: S105
 
 # CI and live PostgreSQL verification set TEST_USE_POSTGRES=true (with DATABASE_URL or TEST_PG_*).
-# Legacy TEST_USE_MYSQL=true remains only as a temporary Phase 3 rollback toggle.
 if env_bool("TEST_USE_POSTGRES", default=False):
     pg_url = (os.getenv("TEST_DATABASE_URL") or os.getenv("DATABASE_URL") or "").strip()
     if pg_url.lower().startswith(("postgres://", "postgresql://")):
@@ -57,7 +57,7 @@ if env_bool("TEST_USE_POSTGRES", default=False):
             }
         }
     DB_FALLBACK_ACTIVE = False
-elif not env_bool("TEST_USE_MYSQL", default=False):
+else:
     DATABASES = {  # noqa: F405
         "default": {
             "ENGINE": "django.db.backends.sqlite3",
@@ -65,7 +65,3 @@ elif not env_bool("TEST_USE_MYSQL", default=False):
         }
     }
     DB_FALLBACK_ACTIVE = True
-
-if not env_bool("TEST_USE_REDIS", default=False):
-    CELERY_TASK_ALWAYS_EAGER = True
-    CELERY_TASK_EAGER_PROPAGATES = True

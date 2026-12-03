@@ -120,8 +120,9 @@ export function SystemReadinessPage() {
                   System Readiness &amp; Integration Diagnostics
                 </h1>
                 <p className="max-w-3xl text-sm text-ink-secondary">
-                  Live probe of Django REST Framework, PostgreSQL / fallback status, Redis &amp; Celery
-                  wiring, the single shared AI Gateway, and external integration adapters.
+                  Live probe of Django REST Framework, PostgreSQL / fallback status, protected{" "}
+                  <code>/jobs/*</code> cron scheduler, the single shared AI Gateway, and provider
+                  adapters (Gemini, Cloudinary, Brevo, Judge0).
                 </p>
               </div>
               <div className="flex shrink-0 items-center gap-2">
@@ -210,33 +211,35 @@ export function SystemReadinessPage() {
 
               <Card>
                 <CardHeader className="pb-2">
-                  <CardDescription>Redis Broker</CardDescription>
+                  <CardDescription>Cron Scheduler (/jobs/*)</CardDescription>
                   <CardTitle className="flex items-center justify-between">
-                    <span>{statusData.redis.reachable ? "Connected" : "Unavailable"}</span>
-                    <Badge variant={statusData.redis.reachable ? "success" : "warning"}>
-                      {statusData.redis.reachable ? "Online" : "Pending Setup"}
+                    <span>{statusData.scheduler.scheduled_jobs.length} Endpoints</span>
+                    <Badge
+                      variant={statusData.scheduler.job_secret_configured ? "success" : "warning"}
+                    >
+                      {statusData.scheduler.job_secret_configured
+                        ? "Secret Ready"
+                        : "Secret Pending"}
                     </Badge>
                   </CardTitle>
                 </CardHeader>
                 <CardContent className="text-xs text-ink-muted">
-                  {statusData.redis.reachable
-                    ? "Redis broker ping succeeded."
-                    : "Local Redis daemon not running; Celery wired via REDIS_URL."}
+                  Mode: <code>{statusData.scheduler.mode}</code> (`pg_cron` + `pg_net` / Azure cron).
                 </CardContent>
               </Card>
 
               <Card>
                 <CardHeader className="pb-2">
-                  <CardDescription>Celery Task Queue</CardDescription>
+                  <CardDescription>Active Provider Adapters</CardDescription>
                   <CardTitle className="flex items-center justify-between">
-                    <span>{statusData.celery.registered_ping_task ? "Wired" : "Missing"}</span>
-                    <Badge variant="primary">
-                      {statusData.celery.always_eager ? "Eager Mode" : "Async Broker"}
-                    </Badge>
+                    <span>{statusData.providers.ai_provider.toUpperCase()}</span>
+                    <Badge variant="primary">{statusData.providers.file_storage}</Badge>
                   </CardTitle>
                 </CardHeader>
                 <CardContent className="text-xs text-ink-muted">
-                  Diagnostic task <code>core.ping</code> registered with tenant-ID signature.
+                  AI: <code>{statusData.providers.ai_provider}</code> · Speech:{" "}
+                  <code>{statusData.providers.speech_provider}</code> · Files:{" "}
+                  <code>{statusData.providers.file_storage}</code>
                 </CardContent>
               </Card>
 

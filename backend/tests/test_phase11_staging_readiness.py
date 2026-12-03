@@ -1,4 +1,4 @@
-"""Phase 11 Staging Settings, Celery Beat, Readiness Checks & Marketplace Governance tests."""
+"""Phase 11 Staging Settings, /jobs/* Cron Endpoints, Readiness Checks & Marketplace tests."""
 
 from __future__ import annotations
 
@@ -12,16 +12,16 @@ from io import StringIO
 from pathlib import Path
 
 import pytest
-from celery import current_app as celery_app
 from cryptography.fernet import Fernet
 from django.conf import settings
 from django.core.management import call_command
 from rest_framework.test import APIClient
 
 from apps.accounts.models import PortalType, User
-from apps.analytics.tasks import send_daily_management_summary_task
-from apps.aptitude.tasks import expire_overdue_attempts_task
-from apps.interviews.tasks import check_interview_no_shows_task
+from apps.analytics.jobs import send_daily_management_summary
+from apps.aptitude.jobs import expire_overdue_attempts
+from apps.core.scheduler import SCHEDULED_JOB_PATHS
+from apps.interviews.jobs import check_interview_no_shows
 from apps.rbac.services import seed_permissions_catalog
 from apps.tenants.models import AuditLog, Company, MarketplaceWebhookEvent
 from apps.tenants.services import create_company_with_defaults
@@ -142,22 +142,18 @@ def test_staging_and_prod_settings_enforce_security_invariants() -> None:
 
 
 @pytest.mark.django_db
-def test_celery_beat_periodic_tasks_registered_and_tenant_safe() -> None:
-    celery_app.autodiscover_tasks(force=True)
-    schedule = settings.CELERY_BEAT_SCHEDULE
-    assert len(schedule) >= 6
-    for entry in schedule.values():
-        assert entry["task"] in celery_app.tasks
+def test_scheduled_job_runners_and_tenant_safety() -> None:
+    assert len(SCHEDULED_JOB_PATHS) == 5
 
     seed_permissions_catalog()
     company, _ = create_company_with_defaults(
-        name="Phase 11 Beat Co", slug="p11-beat-co"
+        name="Phase 11 Scheduler Co", slug="p11-scheduler-co"
     )
-    exp_res = expire_overdue_attempts_task()
+    exp_res = expire_overdue_attempts()
     assert exp_res["companies_processed"] >= 1
-    ns_res = check_interview_no_shows_task()
+    ns_res = check_interview_no_shows()
     assert ns_res["companies_processed"] >= 1
-    digest_res = send_daily_management_summary_task(company_id=str(company.id))
+    digest_res = send_daily_management_summary(company_id=str(company.id))
     assert digest_res["company_id"] == str(company.id)
 
 

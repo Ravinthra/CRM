@@ -1,0 +1,106 @@
+-- ==============================================================================
+-- Recruitment & Staffing CRM — Supabase pg_cron + pg_net Scheduler Setup
+-- Invokes protected Django /jobs/* endpoints every minute.
+-- Business logic stays exclusively in Django (never in SQL or Edge Functions).
+--
+-- Prerequisites:
+--   1. Enable `pg_cron` and `pg_net` in Supabase Database Extensions.
+--   2. Store your HTTPS Django base URL and strong CRM_JOB_SECRET (>= 32 chars)
+--      inside Supabase Vault (`crm_api_base_url`, `crm_job_secret`).
+--   3. Replace nothing sensitive in Git — never commit real URLs or secrets.
+-- ==============================================================================
+
+CREATE EXTENSION IF NOT EXISTS pg_cron;
+CREATE EXTENSION IF NOT EXISTS pg_net;
+
+-- Helper view/lookup stays ephemeral per invocation; all credentials come from vault.
+-- Unschedule older versions cleanly before scheduling:
+SELECT cron.unschedule(jobname)
+FROM cron.job
+WHERE jobname IN (
+    'crm-job-screening',
+    'crm-job-reminders',
+    'crm-job-no-show',
+    'crm-job-offer-expiry',
+    'crm-job-recording-cleanup'
+);
+
+SELECT cron.schedule(
+    'crm-job-screening',
+    '* * * * *',
+    $$
+    SELECT net.http_post(
+        url := (SELECT decrypted_secret FROM vault.decrypted_secrets WHERE name = 'crm_api_base_url') || '/jobs/screening',
+        headers := jsonb_build_object(
+            'Content-Type', 'application/json',
+            'X-CRM-Job-Secret', (SELECT decrypted_secret FROM vault.decrypted_secrets WHERE name = 'crm_job_secret'),
+            'X-Idempotency-Key', 'pgcron-screening-' || to_char(timezone('UTC', now()), 'YYYYMMDDHH24MI')
+        ),
+        body := '{"triggered_by": "supabase_pg_cron"}'::jsonb
+    );
+    $$
+);
+
+SELECT cron.schedule(
+    'crm-job-reminders',
+    '* * * * *',
+    $$
+    SELECT net.http_post(
+        url := (SELECT decrypted_secret FROM vault.decrypted_secrets WHERE name = 'crm_api_base_url') || '/jobs/reminders',
+        headers := jsonb_build_object(
+            'Content-Type', 'application/json',
+            'X-CRM-Job-Secret', (SELECT decrypted_secret FROM vault.decrypted_secrets WHERE name = 'crm_job_secret'),
+            'X-Idempotency-Key', 'pgcron-reminders-' || to_char(timezone('UTC', now()), 'YYYYMMDDHH24MI')
+        ),
+        body := '{"triggered_by": "supabase_pg_cron"}'::jsonb
+    );
+    $$
+);
+
+SELECT cron.schedule(
+    'crm-job-no-show',
+    '* * * * *',
+    $$
+    SELECT net.http_post(
+        url := (SELECT decrypted_secret FROM vault.decrypted_secrets WHERE name = 'crm_api_base_url') || '/jobs/no-show',
+        headers := jsonb_build_object(
+            'Content-Type', 'application/json',
+            'X-CRM-Job-Secret', (SELECT decrypted_secret FROM vault.decrypted_secrets WHERE name = 'crm_job_secret'),
+            'X-Idempotency-Key', 'pgcron-noshow-' || to_char(timezone('UTC', now()), 'YYYYMMDDHH24MI')
+        ),
+        body := '{"triggered_by": "supabase_pg_cron"}'::jsonb
+    );
+    $$
+);
+
+SELECT cron.schedule(
+    'crm-job-offer-expiry',
+    '* * * * *',
+    $$
+    SELECT net.http_post(
+        url := (SELECT decrypted_secret FROM vault.decrypted_secrets WHERE name = 'crm_api_base_url') || '/jobs/offer-expiry',
+        headers := jsonb_build_object(
+            'Content-Type', 'application/json',
+            'X-CRM-Job-Secret', (SELECT decrypted_secret FROM vault.decrypted_secrets WHERE name = 'crm_job_secret'),
+            'X-Idempotency-Key', 'pgcron-offer-expiry-' || to_char(timezone('UTC', now()), 'YYYYMMDDHH24MI')
+        ),
+        body := '{"triggered_by": "supabase_pg_cron"}'::jsonb
+    );
+    $$
+);
+
+SELECT cron.schedule(
+    'crm-job-recording-cleanup',
+    '* * * * *',
+    $$
+    SELECT net.http_post(
+        url := (SELECT decrypted_secret FROM vault.decrypted_secrets WHERE name = 'crm_api_base_url') || '/jobs/recording-cleanup',
+        headers := jsonb_build_object(
+            'Content-Type', 'application/json',
+            'X-CRM-Job-Secret', (SELECT decrypted_secret FROM vault.decrypted_secrets WHERE name = 'crm_job_secret'),
+            'X-Idempotency-Key', 'pgcron-cleanup-' || to_char(timezone('UTC', now()), 'YYYYMMDDHH24MI')
+        ),
+        body := '{"triggered_by": "supabase_pg_cron"}'::jsonb
+    );
+    $$
+);

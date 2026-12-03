@@ -1,8 +1,7 @@
-"""Tenant-scoped background Celery tasks for Phase 1 (exports & notifications)."""
+"""Tenant-scoped synchronous & background job helpers (exports & notifications)."""
 
 from __future__ import annotations
 
-from celery import shared_task
 from django.utils import timezone
 
 from apps.core.messaging import dispatch_message
@@ -10,9 +9,7 @@ from apps.tenants.models import AuditLog, Notification, TenantExportArtifact
 from apps.tenants.services import build_audit_csv_bytes, get_tenant_storage_root
 
 
-@shared_task(name="tenants.export_audit_logs", bind=True)
-def export_audit_logs_task(
-    self,
+def export_audit_logs(
     *,
     company_id: str,
     requested_by_user_id: str,
@@ -24,7 +21,7 @@ def export_audit_logs_task(
     )
     if str(artifact.company_id) != str(company_id):
         artifact.status = TenantExportArtifact.Status.FAILED
-        artifact.error_message = "Tenant mismatch inside background export task."
+        artifact.error_message = "Tenant mismatch inside background export job."
         artifact.save(update_fields=["status", "error_message"])
         raise PermissionError("Cross-tenant export execution blocked.")
 
@@ -61,8 +58,7 @@ def export_audit_logs_task(
     }
 
 
-@shared_task(name="tenants.send_notification", bind=True)
-def send_notification_task(self, *, company_id: str, notification_id: str) -> dict[str, str]:
+def send_notification(*, company_id: str, notification_id: str) -> dict[str, str]:
     """Idempotent tenant-scoped notification dispatch."""
     notif = Notification.objects.select_related("company", "recipient_user").get(
         id=notification_id

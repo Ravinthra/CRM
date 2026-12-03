@@ -19,13 +19,21 @@ describe("SystemReadinessPage", () => {
         reachable: true,
         error: null,
       },
-      redis: {
-        reachable: false,
-        error: "Connection refused",
+      scheduler: {
+        mode: "pg_cron_http",
+        job_secret_configured: true,
+        scheduled_jobs: [
+          "/jobs/screening",
+          "/jobs/reminders",
+          "/jobs/no-show",
+          "/jobs/offer-expiry",
+          "/jobs/recording-cleanup",
+        ],
       },
-      celery: {
-        always_eager: true,
-        registered_ping_task: true,
+      providers: {
+        ai_provider: "gemini",
+        speech_provider: "gemini_audio",
+        file_storage: "cloudinary",
       },
       ai_gateway: {
         effective_mode: "mock",

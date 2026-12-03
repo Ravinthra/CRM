@@ -164,8 +164,8 @@
 
 ### ADR-020: Dev/Prod Provider Switching (`ai_service`, `file_service`, Brevo, Apache Superset)
 - **Context:** Brief Section 3 & 7.2 specify Gemini (text + audio) and Cloudinary in development, switching via `.env` to Azure OpenAI, Azure Speech, and Azure Blob in production; and Apache Superset (live read-only `crm_report` PostgreSQL views, 5-min refresh, no SQL Lab) instead of Power BI.
-- **Decision:** Keep all AI calls behind `apps/ai_gateway` and all file operations behind a unified `file_service` (`upload`, `get_url`, `delete`), add Brevo links-only email adapter (email portion implemented in Phase 2), and embed Apache Superset dashboards inside the CRM with tenant/role filtering.
-- **Target Phase:** Phase 4 & Phase 5.
+- **Decision:** Unified all file operations behind `apps/core/file_service.py` (`upload`, `get_url`, `verify_download_token`, `read`, `delete` switching via `FILE_STORAGE=cloudinary|azure_blob`) and extended `apps/ai_gateway/service.py` (`ai_service`: `read_cv`, `match`, `make_questions`, `score_answer`, `speech_to_text`, `synthesize_speech_metadata`, `embed_text`) with `GeminiAdapter` & `GeminiAudioAdapter` (`AI_PROVIDER=gemini|azure_openai`, `SPEECH_PROVIDER=gemini_audio|azure_speech`). Added `BrevoEmailAdapter` in Phase 2; Apache Superset integration executes in Phase 5.
+- **Status / Target Phase:** `ai_service`, `file_service`, and `BrevoEmailAdapter` implemented & verified in Phase 2 & Phase 4 (`PROVIDER_SWITCHING.md`); Apache Superset targeted for Phase 5.
 
 ### ADR-021: JWT Refresh Rotation, Blacklist Revocation & `sessionStorage` vs. `HttpOnly` Cookie Threat Model Evaluation (`CRM-008`)
 - **Context:** Audit finding `CRM-008` flagged `window.sessionStorage` JWT persistence in `frontend/src/lib/api.ts` and required evaluating an `HttpOnly` cookie model, refresh rotation/reuse detection, and XSS/CSRF defenses.
@@ -174,3 +174,8 @@
   2. Retained per-tab `window.sessionStorage` (scoped to a single browser tab and cleared on tab close, never `localStorage`) for short-lived `15 min` access tokens + rotating `7 day` refresh tokens, paired with `ROTATE_REFRESH_TOKENS=True`, `BLACKLIST_AFTER_ROTATION=True` (rejecting replayed refresh tokens with `401`), `/api/v1/auth/logout/` blacklisting, React JSX XSS-safe rendering (no `dangerouslySetInnerHTML`/`srcDoc`), attachment downloads, strict `CORS_ALLOWED_ORIGINS`, and CSP/nosniff/X-Frame-Options headers.
   3. Kept future `HttpOnly` refresh cookie migration isolated inside `frontend/src/lib/api.ts` + `apps/accounts/views.py` if cross-origin SPA hosting policies tighten in production.
 - **Status / Target Phase:** Mitigated & regression-tested in Phase 2 (`test_jwt_refresh_rotation_replay_and_logout_blacklist`).
+
+### ADR-022: Protected `/jobs/*` HTTP Endpoints (`pg_cron` + `pg_net` / Azure Cron), Superseding Celery & Redis (`ADR-006`)
+- **Context:** Updated 27 Nov 2026 Brief prohibits Redis/Celery runtime infrastructure and mandates protected Django `/jobs/{screening,reminders,no-show,offer-expiry,recording-cleanup}` endpoints invoked every minute by Supabase `pg_cron` + `pg_net` in development and Azure/Linux cron in production.
+- **Decision:** Converted all periodic tasks from `apps/*/tasks.py` into pure-Python domain job helpers (`apps/*/jobs.py`), implemented `POST /jobs/*` (`apps/core/scheduler.py`, `apps/core/job_views.py`, `JobExecutionLog` in `core.0001_initial`), added fail-closed `X-CRM-Job-Secret` constant-time authentication, replay-safe `X-Idempotency-Key` deduplication, `company_id` tenant scoping, and 24-hour cooldown guards on per-minute sweeps (`send_joining_reminders`), and uninstalled `celery`, `django-celery-beat`, `redis`, and `PyMySQL`.
+- **Status / Target Phase:** Implemented & verified in Phase 4 (`test_phase4_jobs_and_providers.py` on SQLite & PostgreSQL 16).

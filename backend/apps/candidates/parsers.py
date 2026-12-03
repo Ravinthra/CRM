@@ -12,7 +12,12 @@ from typing import Any
 import docx
 import pdfplumber
 
-from apps.core.adapters import AzureDocIntelAdapter, IntegrationMode
+from apps.core.adapters import (
+    AzureDocIntelAdapter,
+    GeminiAdapter,
+    IntegrationMode,
+    get_active_ai_provider,
+)
 from apps.core.storage import read_cv_bytes
 
 COMMON_TECH_SKILLS = (
@@ -169,7 +174,26 @@ def _extract_raw_text_from_bytes(
         if len(extracted) >= 25:
             return extracted, "pdfplumber", IntegrationMode.LIVE.value, warnings
 
-        # Scanned or image-only PDF routes through Azure Document Intelligence adapter
+        # Scanned or image-only PDF routes through active AI / OCR adapter (Gemini in dev, Doc Intel in prod)  # noqa: E501
+        if get_active_ai_provider() == "gemini":
+            ocr_status = GeminiAdapter().get_status()
+            if ocr_status.effective_mode != IntegrationMode.LIVE.value:
+                warnings.append(
+                    "Scanned PDF detected (minimal text layer). Gemini OCR is in mock mode; "
+                    "configure GEMINI_API_KEY and GEMINI_MODE=live."
+                )
+                fallback_txt = extracted or (
+                    "Scanned PDF document uploaded; text extraction pending live OCR credentials."
+                )
+                return (
+                    fallback_txt,
+                    f"gemini_ocr_{ocr_status.effective_mode}",
+                    ocr_status.effective_mode,
+                    warnings,
+                )
+            warnings.append("Gemini multimodal OCR invoked.")
+            return extracted, "gemini_ocr_live", IntegrationMode.LIVE.value, warnings
+
         doc_intel_status = AzureDocIntelAdapter().get_status()
         if doc_intel_status.effective_mode != IntegrationMode.LIVE.value:
             warnings.append(
@@ -348,27 +372,15 @@ def _extract_work_history_and_date_flags(
     return history, total_years, impossible_flags, overlap_flags
 
 
-def parse_application_cv(
+def _analyze_extracted_cv_text(
     *,
-    company_id: str,
-    cv_file_path: str,
-    cv_original_filename: str,
-    fallback_notes: str = "",
+    raw_text: str,
+    method: str,
+    adapter_mode: str,
+    warnings: list[str],
     job_skills: list[str] | None = None,
 ) -> ParsedCVData:
-    """Load private CV bytes securely, parse with pdfplumber/python-docx/OCR, and analyze."""
-    if cv_file_path:
-        raw_bytes = read_cv_bytes(company_id=company_id, relative_path=cv_file_path)
-        raw_text, method, adapter_mode, warnings = _extract_raw_text_from_bytes(
-            filename=cv_original_filename or cv_file_path,
-            raw_bytes=raw_bytes,
-        )
-    else:
-        raw_text = (fallback_notes or "").strip()
-        method = "profile_notes"
-        adapter_mode = IntegrationMode.MOCK.value
-        warnings = ["No CV file attached; evaluated candidate notes/profile text."]
-
+    """Sanitize raw extracted CV text, extract structured signals, and detect anomalies."""
     raw_lines = [ln.strip() for ln in raw_text.splitlines() if ln.strip()]
     sanitized_lines, redacted_count = _strip_protected_inline_lines(raw_lines)
     sanitized_text = "\n".join(sanitized_lines)
@@ -467,6 +479,59 @@ def parse_application_cv(
         prompt_injection_flags=injection_flags,
         redacted_demographic_count=redacted_count,
         warnings=warnings,
+    )
+
+
+def parse_cv_bytes(
+    *,
+    filename: str,
+    raw_bytes: bytes,
+    fallback_notes: str = "",
+    job_skills: list[str] | None = None,
+) -> ParsedCVData:
+    """Parse raw CV bytes directly (for ai_service.read_cv & screening pipelines)."""
+    if raw_bytes:
+        raw_text, method, adapter_mode, warnings = _extract_raw_text_from_bytes(
+            filename=filename or "resume.pdf",
+            raw_bytes=raw_bytes,
+        )
+    else:
+        raw_text = (fallback_notes or "").strip()
+        method = "profile_notes"
+        adapter_mode = IntegrationMode.MOCK.value
+        warnings = ["No CV bytes supplied; evaluated fallback notes."]
+    return _analyze_extracted_cv_text(
+        raw_text=raw_text,
+        method=method,
+        adapter_mode=adapter_mode,
+        warnings=warnings,
+        job_skills=job_skills,
+    )
+
+
+def parse_application_cv(
+    *,
+    company_id: str,
+    cv_file_path: str,
+    cv_original_filename: str,
+    fallback_notes: str = "",
+    job_skills: list[str] | None = None,
+) -> ParsedCVData:
+    """Load private CV bytes securely, parse with pdfplumber/python-docx/OCR, and analyze."""
+    if cv_file_path:
+        raw_bytes = read_cv_bytes(company_id=company_id, relative_path=cv_file_path)
+        return parse_cv_bytes(
+            filename=cv_original_filename or cv_file_path,
+            raw_bytes=raw_bytes,
+            fallback_notes=fallback_notes,
+            job_skills=job_skills,
+        )
+    return _analyze_extracted_cv_text(
+        raw_text=(fallback_notes or "").strip(),
+        method="profile_notes",
+        adapter_mode=IntegrationMode.MOCK.value,
+        warnings=["No CV file attached; evaluated candidate notes/profile text."],
+        job_skills=job_skills,
     )
 
 

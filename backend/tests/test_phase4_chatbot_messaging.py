@@ -14,13 +14,13 @@ from apps.accounts.models import PortalType, User
 from apps.accounts.tokens import issue_portal_tokens
 from apps.ai_gateway.models import AIEvaluation
 from apps.candidates.models import Candidate, CandidateSkill, ScreeningResult
+from apps.chatbot.jobs import send_chatbot_followup
 from apps.chatbot.models import (
     ChatbotChannel,
     ChatbotMessage,
     ChatbotState,
     WhatsAppWebhookEvent,
 )
-from apps.chatbot.tasks import send_chatbot_followup_task
 from apps.core.messaging import TEST_OUTBOX
 from apps.jobs.models import Application, Job
 from apps.tenants.models import AuditLog, Company, MessageDispatchLog, Notification
@@ -473,9 +473,9 @@ def test_staff_chatbot_inbox_whatsapp_dispatch_and_cross_tenant_isolation(client
     assert logs_resp.status_code == 200
     assert len(logs_resp.json()) >= 1
 
-    # Celery cross-tenant task check
+    # Chatbot job cross-tenant check
     with pytest.raises(PermissionError, match="Cross-tenant"):
-        send_chatbot_followup_task(
+        send_chatbot_followup(
             company_id=str(horizon.id),
             session_id=str(acme_sid),
             channel=ChatbotChannel.WEB,

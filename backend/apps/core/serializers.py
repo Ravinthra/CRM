@@ -30,14 +30,16 @@ class DatabaseStatusSerializer(serializers.Serializer):
     error = serializers.CharField(allow_null=True)
 
 
-class RedisStatusSerializer(serializers.Serializer):
-    reachable = serializers.BooleanField()
-    error = serializers.CharField(allow_null=True)
+class SchedulerStatusSerializer(serializers.Serializer):
+    mode = serializers.CharField()
+    job_secret_configured = serializers.BooleanField()
+    scheduled_jobs = serializers.ListField(child=serializers.CharField())
 
 
-class CeleryStatusSerializer(serializers.Serializer):
-    always_eager = serializers.BooleanField()
-    registered_ping_task = serializers.BooleanField()
+class ProviderConfigSerializer(serializers.Serializer):
+    ai_provider = serializers.CharField()
+    speech_provider = serializers.CharField()
+    file_storage = serializers.CharField()
 
 
 class AIGatewayStatusSerializer(serializers.Serializer):
@@ -51,8 +53,8 @@ class HealthReadySerializer(serializers.Serializer):
     phase = serializers.CharField()
     timestamp = serializers.DateTimeField()
     database = DatabaseStatusSerializer()
-    redis = RedisStatusSerializer()
-    celery = CeleryStatusSerializer()
+    scheduler = SchedulerStatusSerializer()
+    providers = ProviderConfigSerializer()
     ai_gateway = AIGatewayStatusSerializer()
     integrations = IntegrationStatusSerializer(many=True)
 
@@ -74,7 +76,8 @@ class DeploymentReadinessSerializer(serializers.Serializer):
     pending_migrations_count = serializers.IntegerField()
     reporting_views_present = serializers.ListField(child=serializers.CharField())
     mysql_reporting_views_present = serializers.ListField(child=serializers.CharField())
-    celery_beat_tasks = serializers.ListField(child=serializers.CharField())
+    scheduled_jobs = serializers.ListField(child=serializers.CharField())
+    providers = ProviderConfigSerializer()
     marketplace_status = IntegrationStatusSerializer()
     integrations_summary = serializers.DictField()
     integrations = IntegrationStatusSerializer(many=True)

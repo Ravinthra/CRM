@@ -12,8 +12,8 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from apps.accounts.models import PortalType, User
 from apps.accounts.tokens import issue_portal_tokens
 from apps.ai_gateway.models import AIEvaluation
+from apps.candidates.jobs import screen_application, screen_job_batch
 from apps.candidates.models import Candidate, ScreeningResult
-from apps.candidates.tasks import screen_application_task, screen_job_batch_task
 from apps.core.messaging import TEST_OUTBOX
 from apps.tenants.models import AuditLog, Company
 
@@ -250,7 +250,7 @@ def test_pdf_docx_scanned_parsing_weighted_scoring_and_cutoffs(client, phase3_te
     assert scr_scan.json()["recommended_outcome"] == "not_qualified"
     cand_scan = Candidate.find_by_email(company_a, "meera.scan@synth-crm.invalid")
     assert cand_scan is not None
-    assert cand_scan.parsed_cv_source == "azure_doc_intel_mock"
+    assert cand_scan.parsed_cv_source == "gemini_ocr_mock"
 
 
 @pytest.mark.django_db
@@ -634,13 +634,9 @@ def test_phase3_cross_tenant_isolation_rbac_and_celery_guards(client, phase3_ten
     cand_token = issue_portal_tokens(cand_user, PortalType.CANDIDATE)["access"]
     assert client.get("/api/v1/candidates/", **_auth_headers(cand_token)).status_code == 403
 
-    # Celery cross-tenant guards
+    # Job runner cross-tenant guards
     with pytest.raises(PermissionError):
-        screen_application_task.apply(
-            kwargs={"company_id": str(company_b.id), "application_id": app_data["id"]}
-        ).get()
+        screen_application(company_id=str(company_b.id), application_id=app_data["id"])
     with pytest.raises(PermissionError):
-        screen_job_batch_task.apply(
-            kwargs={"company_id": str(company_b.id), "job_id": admin_job["id"]}
-        ).get()
+        screen_job_batch(company_id=str(company_b.id), job_id=admin_job["id"])
     assert ScreeningResult.objects.filter(id=screening_id, company=company_a).exists()

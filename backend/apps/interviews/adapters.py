@@ -1,4 +1,4 @@
-"""Outlook/Google Calendar & Azure Speech adapters for M5 Scheduling & AI Interview."""
+"""Outlook/Google Calendar & Shared Speech Provider adapters for M5 Scheduling & AI Interview."""
 
 from __future__ import annotations
 
@@ -6,11 +6,11 @@ from dataclasses import dataclass
 from uuid import uuid4
 
 from apps.core.adapters import (
-    AzureSpeechAdapter,
     GoogleCalendarAdapter,
     IntegrationMode,
     MicrosoftGraphAdapter,
 )
+from apps.core.ai_gateway import get_ai_gateway
 from apps.interviews.models import CalendarProvider
 
 
@@ -61,13 +61,11 @@ def sync_interview_to_calendar(
 
 
 def synthesize_prompt_speech_metadata(question_text: str, language: str = "en") -> dict:
-    """Return Azure Speech TTS synthesis descriptor (honest mock mode without Azure Speech key)."""
-    speech_status = AzureSpeechAdapter().get_status()
-    return {
-        "speech_adapter_mode": speech_status.effective_mode,
-        "voice_name": "en-IN-NeerjaNeural" if language == "en" else "en-IN-PrabhatNeural",
-        "ssml_preview": f"<speak>{question_text}</speak>",
-    }
+    """Return TTS synthesis descriptor through shared AI / Speech service boundary."""
+    return get_ai_gateway().synthesize_speech_metadata(
+        question_text=question_text,
+        language=language,
+    )
 
 
 def transcribe_turn_with_azure_speech(
@@ -75,9 +73,8 @@ def transcribe_turn_with_azure_speech(
     spoken_transcript: str,
     audio_filename: str = "",
 ) -> tuple[str, str]:
-    """Normalize speech-to-text transcript through Azure Speech adapter boundary."""
-    speech_status = AzureSpeechAdapter().get_status()
-    cleaned = (spoken_transcript or "").strip()
-    if not cleaned and audio_filename:
-        cleaned = f"[Audio captured ({speech_status.effective_mode} STT): {audio_filename}]"
-    return cleaned, speech_status.effective_mode
+    """Normalize speech-to-text transcript through shared speech provider (Gemini Audio / Azure Speech)."""  # noqa: E501
+    return get_ai_gateway().speech_to_text(
+        spoken_transcript=spoken_transcript,
+        audio_filename=audio_filename,
+    )

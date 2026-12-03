@@ -11,6 +11,7 @@ from rest_framework.permissions import BasePermission
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from apps.analytics.jobs import send_daily_management_summary
 from apps.analytics.models import RecruitmentCost
 from apps.analytics.serializers import RecruitmentCostCreateSerializer, RecruitmentCostSerializer
 from apps.analytics.services import (
@@ -20,7 +21,6 @@ from apps.analytics.services import (
     parse_analytics_filters,
     reconcile_analytics_with_sql,
 )
-from apps.analytics.tasks import send_daily_management_summary_task
 from apps.jobs.models import Job
 from apps.rbac.permissions import (
     HasDynamicRBACPermission,
@@ -253,7 +253,7 @@ class TriggerDailyManagementSummaryView(APIView):
         responses={200: OpenApiTypes.OBJECT},
     )
     def post(self, request):
-        res = send_daily_management_summary_task(company_id=str(request.user.company_id))
+        res = send_daily_management_summary(company_id=str(request.user.company_id))
         return Response(res, status=status.HTTP_200_OK)
 
 

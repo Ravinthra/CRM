@@ -15,6 +15,10 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.jobs.models import Application, Job
+from apps.offers.jobs import (
+    process_offer_reminders_and_expiry,
+    send_joining_reminders,
+)
 from apps.offers.models import (
     OfferLetter,
     OfferStatus,
@@ -58,10 +62,6 @@ from apps.offers.services import (
     upload_onboarding_document_file,
     verify_offer_pdf_download_token,
     verify_onboarding_doc_download_token,
-)
-from apps.offers.tasks import (
-    process_offer_reminders_and_expiry_task,
-    send_joining_reminders_task,
 )
 from apps.rbac.permissions import (
     HasDynamicRBACPermission,
@@ -443,7 +443,7 @@ class OfferExpirySweepView(APIView):
         responses={200: OpenApiTypes.OBJECT},
     )
     def post(self, request):
-        res = process_offer_reminders_and_expiry_task(company_id=str(request.user.company_id))
+        res = process_offer_reminders_and_expiry(company_id=str(request.user.company_id))
         return Response(res, status=status.HTTP_200_OK)
 
 
@@ -591,7 +591,7 @@ class StaffSendJoiningReminderView(APIView):
         responses={200: OpenApiTypes.OBJECT},
     )
     def post(self, request):
-        res = send_joining_reminders_task(company_id=str(request.user.company_id))
+        res = send_joining_reminders(company_id=str(request.user.company_id))
         return Response(res, status=status.HTTP_200_OK)
 
 

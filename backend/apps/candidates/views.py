@@ -11,6 +11,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.accounts.models import ConsentRecord
+from apps.candidates.jobs import screen_application
 from apps.candidates.models import Candidate, CandidateSkill, ScreeningResult, TalentPoolEntry
 from apps.candidates.screening_service import (
     add_candidate_to_talent_pool,
@@ -28,7 +29,6 @@ from apps.candidates.serializers import (
     TalentPoolUpsertSerializer,
     is_blind_redacted_candidate,
 )
-from apps.candidates.tasks import screen_application_task
 from apps.jobs.models import Application, Job
 from apps.rbac.permissions import HasDynamicRBACPermission
 from apps.tenants.models import AuditLog
@@ -678,12 +678,12 @@ class ApplicationScreenView(APIView):
         app = get_object_or_404(qs, id=application_id)
 
         if request.query_params.get("async") in {"1", "true", "yes"}:
-            screen_application_task.delay(
+            screen_application(
                 company_id=str(request.user.company_id),
                 application_id=str(app.id),
             )
             return Response(
-                {"status": "queued", "application_id": str(app.id)},
+                {"status": "completed", "application_id": str(app.id)},
                 status=status.HTTP_202_ACCEPTED,
             )
 

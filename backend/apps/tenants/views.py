@@ -18,6 +18,7 @@ from rest_framework.views import APIView
 from apps.accounts.models import PortalType, User
 from apps.core.adapters import MarketplaceWebhookAdapter
 from apps.rbac.permissions import HasDynamicRBACPermission, IsSuperAdminUser
+from apps.tenants.jobs import export_audit_logs
 from apps.tenants.models import (
     AuditLog,
     Company,
@@ -49,7 +50,6 @@ from apps.tenants.services import (
     record_audit_event,
     verify_marketplace_signature,
 )
-from apps.tenants.tasks import export_audit_logs_task
 
 
 class CompanyDetailView(APIView):
@@ -541,7 +541,7 @@ class AuditLogAsyncExportView(APIView):
             requested_by=request.user,
             export_type="audit_logs_csv",
         )
-        export_audit_logs_task.delay(
+        export_audit_logs(
             company_id=str(request.user.company_id),
             requested_by_user_id=str(request.user.id),
             export_id=str(artifact.id),

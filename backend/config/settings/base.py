@@ -8,7 +8,6 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, unquote, urlparse
 
-from celery.schedules import crontab
 from dotenv import load_dotenv
 
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
@@ -51,8 +50,7 @@ INSTALLED_APPS = [
     "rest_framework_simplejwt.token_blacklist",
     "drf_spectacular",
     "django_filters",
-    "django_celery_beat",
-    # Local Phase 0, Phase 1 & Phase 2 apps
+    # Local Phase 0+ domain apps
     "apps.core",
     "apps.tenants",
     "apps.accounts",
@@ -184,23 +182,10 @@ def parse_database_url(
         return cfg
 
     if scheme in {"mysql", "mysql+pymysql"}:
-        return {
-            "ENGINE": "django.db.backends.mysql",
-            "NAME": unquote(parsed.path.lstrip("/")) or os.getenv("DB_NAME", "crm_db"),
-            "USER": unquote(parsed.username or "") or os.getenv("DB_USER", "crm_app"),
-            "PASSWORD": unquote(parsed.password or ""),
-            "HOST": parsed.hostname or "127.0.0.1",
-            "PORT": str(parsed.port or 3306),
-            "CONN_MAX_AGE": (
-                conn_max_age
-                if conn_max_age is not None
-                else int(os.getenv("DB_CONN_MAX_AGE", "60"))
-            ),
-            "OPTIONS": {
-                "charset": "utf8mb4",
-                "init_command": "SET sql_mode='STRICT_TRANS_TABLES'",
-            },
-        }
+        raise ValueError(
+            "MySQL DATABASE_URL is no longer supported after Phase 4 migration; "
+            "use PostgreSQL (Supabase dev / Azure PostgreSQL prod)."
+        )
 
     if scheme in {"sqlite", "sqlite3"}:
         sqlite_name = parsed.path
@@ -416,18 +401,13 @@ SPECTACULAR_SETTINGS = {
     "SECURITY": [{"BearerAuth": []}],
 }
 
-# Celery & Redis
-REDIS_URL = os.getenv("REDIS_URL", "redis://127.0.0.1:6379/0")
-CELERY_BROKER_URL = os.getenv("CELERY_BROKER_URL", REDIS_URL)
-CELERY_RESULT_BACKEND = os.getenv("CELERY_RESULT_BACKEND", "redis://127.0.0.1:6379/1")
-CELERY_ACCEPT_CONTENT = ["json"]
-CELERY_TASK_SERIALIZER = "json"
-CELERY_RESULT_SERIALIZER = "json"
-CELERY_TIMEZONE = TIME_ZONE
-CELERY_TASK_ACKS_LATE = True
-CELERY_TASK_TIME_LIMIT = 300
-CELERY_TASK_SOFT_TIME_LIMIT = 240
-CELERY_TASK_ALWAYS_EAGER = env_bool("CELERY_TASK_ALWAYS_EAGER", default=False)
+# Provider Switching (Dev: Gemini + Cloudinary | Prod: Azure OpenAI + Azure Speech + Azure Blob)
+AI_PROVIDER = os.getenv("AI_PROVIDER", "gemini")
+SPEECH_PROVIDER = os.getenv("SPEECH_PROVIDER", "gemini_audio")
+FILE_STORAGE = os.getenv("FILE_STORAGE", "cloudinary")
+
+# Protected /jobs/* Cron Endpoint Secret (pg_cron + pg_net in dev / Azure cron in prod)
+CRM_JOB_SECRET = os.getenv("CRM_JOB_SECRET", "")
 
 # Baseline Security Headers
 SECURE_CONTENT_TYPE_NOSNIFF = True
@@ -442,34 +422,6 @@ TRUSTED_PROXY_IPS = env_list("TRUSTED_PROXY_IPS", [])
 
 # Retention & Privacy Defaults
 DEFAULT_RECORDING_RETENTION_DAYS = int(os.getenv("DEFAULT_RECORDING_RETENTION_DAYS", "90"))
-
-# Celery Beat Periodic Automation Schedule (Phases 5-10)
-CELERY_BEAT_SCHEDULE = {
-    "aptitude-expire-overdue-attempts": {
-        "task": "aptitude.expire_overdue_attempts",
-        "schedule": crontab(minute="*/15"),
-    },
-    "interviews-check-no-shows": {
-        "task": "interviews.check_no_shows",
-        "schedule": crontab(minute="*/15"),
-    },
-    "offers-process-reminders-and-expiry": {
-        "task": "offers.process_reminders_and_expiry",
-        "schedule": crontab(minute=5),
-    },
-    "offers-send-joining-reminders": {
-        "task": "offers.send_joining_reminders",
-        "schedule": crontab(hour=8, minute=30),
-    },
-    "analytics-daily-management-summary": {
-        "task": "analytics.send_daily_management_summary",
-        "schedule": crontab(hour=19, minute=0),
-    },
-    "privacy-purge-expired-recordings": {
-        "task": "privacy.purge_expired_recordings",
-        "schedule": crontab(hour=2, minute=15),
-    },
-}
 
 # Structured Logging Baseline (never emits OTPs, raw secrets, or auth tokens)
 LOGGING = {

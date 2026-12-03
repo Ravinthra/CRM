@@ -22,6 +22,7 @@ from apps.hiring.models import HireConfidenceReport
 from apps.interviews.models import InterviewScorecard
 from apps.jobs.models import Application, ApplicationStatus, Job
 from apps.jobs.services import transition_application_status
+from apps.offers.jobs import send_offer_notification
 from apps.offers.models import (
     ONBOARDING_DOC_ORDER,
     OfferLetter,
@@ -32,7 +33,6 @@ from apps.offers.models import (
     OnboardingRecord,
 )
 from apps.offers.pdf import render_offer_letter_pdf
-from apps.offers.tasks import send_offer_notification_task
 from apps.tenants.models import Company, Notification
 from apps.tenants.services import _client_ip, record_audit_event
 
@@ -318,7 +318,7 @@ def send_approved_offer(*, offer: OfferLetter, actor: User, request=None) -> Off
         request=request,
     )
     transaction.on_commit(
-        lambda: send_offer_notification_task.delay(
+        lambda: send_offer_notification(
             company_id=str(offer.company_id),
             offer_id=str(offer.id),
             event_type="offer_sent",

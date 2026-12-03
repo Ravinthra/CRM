@@ -1,6 +1,6 @@
 # Threat Model & Security Controls — Recruitment & Staffing CRM
 
-**Last Updated:** 2026-12-03 (Phase 3 — PostgreSQL / Supabase Migration & Least-Privilege Role Verification)  
+**Last Updated:** 2026-12-03 (Phase 4 — Protected `/jobs/*` Scheduler Endpoints & Provider Adapter Security)  
 **Compliance Baseline:** India Digital Personal Data Protection (DPDP) Act, 2023 · OWASP ASVS Level 2 · Brief Sections 3A, 4A, 6.5, 9, 10
 **Operations & Rollback Runbook:** [RUNBOOK-STAGING-ROLLBACK.md](file:///d:/Rv/IQ/CRM/docs/RUNBOOK-STAGING-ROLLBACK.md)
 
@@ -35,6 +35,7 @@
 | **DPDP Non-Compliance / Stale Media** | Recordings, Candidate profiles | Configurable recording retention (default 90 days) purged while retaining scores/reports; candidate self-service data export and deletion workflow. | Phase 10 |
 | **Webhook Spoofing & Replay** | WhatsApp Cloud API, Marketplace | Fail-closed secret validation (no empty/default/placeholder `WHATSAPP_APP_SECRET`), cryptographic HMAC signature verification (`X-Hub-Signature-256`), and idempotency key deduplication before state mutation. | Phase 1, 4 |
 | **Secret Exposure in Git / Outboxes / Logs** | Repo, CI, Outboxes, Logs | `.gitignore` blocks `.env`, `.venv`, keys, sqlite/media files; `.env.example` holds placeholders only; recursive `redact_sensitive_payload` applied to `TEST_OUTBOX`, `MOCK_MAILBOX_FILE`, and logs; trusted-proxy `X-Forwarded-For` parsing. | Phase 0, 1, 2 |
+| **Unauthorized Cron / Job Trigger or Replay** | `/jobs/{screening,reminders,no-show,offer-expiry,recording-cleanup}` | Fail-closed `HasValidJobSecret` requires non-placeholder `CRM_JOB_SECRET` >= 32 chars validated with constant-time `hmac.compare_digest` on `X-CRM-Job-Secret` (query-string secrets rejected); POST-only dispatch after auth (`403` unauthenticated, `405` non-POST); `JobExecutionLog` replay deduplication via `X-Idempotency-Key` + optional validated active `company_id` scoping; 24h cooldown on per-minute joining reminder sweeps. | Phase 4 |
 
 ---
 

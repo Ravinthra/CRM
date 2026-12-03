@@ -61,9 +61,9 @@ def test_parse_database_url_supabase_pooler_and_azure_tls(monkeypatch) -> None:
     assert azure_cfg["OPTIONS"]["sslmode"] == "require"
     assert azure_cfg["OPTIONS"]["sslrootcert"] == "/etc/ssl/certs/DigiCertGlobalRootCA.crt.pem"
 
-    # Legacy rollback scheme still parses, unsupported schemes fail loudly
-    mysql_cfg = parse_database_url("mysql://crm_app:pw@127.0.0.1:3306/crm_db")
-    assert mysql_cfg["ENGINE"] == "django.db.backends.mysql"
+    # Legacy MySQL URLs fail loudly after Phase 4 decommission; unknown schemes also fail loudly
+    with pytest.raises(ValueError, match="MySQL DATABASE_URL is no longer supported"):
+        parse_database_url("mysql://crm_app:pw@127.0.0.1:3306/crm_db")
 
     with pytest.raises(ValueError, match="Unsupported DATABASE_URL scheme"):
         parse_database_url("mongodb://localhost:27017/crm_db")

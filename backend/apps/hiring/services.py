@@ -12,6 +12,10 @@ from apps.aptitude.models import TestAttempt
 from apps.assessments.models import AssessmentAttempt
 from apps.candidates.models import ScreeningResult
 from apps.hiring.adapters import sync_hr_meeting_to_calendar
+from apps.hiring.jobs import (
+    notify_client_candidate_shared,
+    notify_hr_interview_scheduled,
+)
 from apps.hiring.models import (
     ClientFeedback,
     ClientJobRequest,
@@ -21,10 +25,6 @@ from apps.hiring.models import (
     HRFeedback,
     HRInterview,
     SharedCandidateRecord,
-)
-from apps.hiring.tasks import (
-    notify_client_candidate_shared_task,
-    notify_hr_interview_scheduled_task,
 )
 from apps.interviews.models import Interview, InterviewRecording
 from apps.jobs.models import Application, ApplicationStatus, Job, JobRoundType, JobStatus
@@ -328,7 +328,7 @@ def share_candidate_with_client(
         request=request,
     )
     transaction.on_commit(
-        lambda: notify_client_candidate_shared_task.delay(
+        lambda: notify_client_candidate_shared(
             company_id=str(company.id),
             share_id=str(share.id),
         )
@@ -900,7 +900,7 @@ def schedule_hr_interview(
         request=request,
     )
     transaction.on_commit(
-        lambda: notify_hr_interview_scheduled_task.delay(
+        lambda: notify_hr_interview_scheduled(
             company_id=str(company.id),
             hr_interview_id=str(hr_iv.id),
         )

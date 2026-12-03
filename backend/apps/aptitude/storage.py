@@ -4,13 +4,15 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
-from uuid import uuid4
 
 from django.core.exceptions import ValidationError
-from django.core.signing import BadSignature, SignatureExpired, TimestampSigner
 
-from apps.core.adapters import AzureBlobAdapter, IntegrationMode
-from apps.tenants.services import get_tenant_storage_root
+from apps.core.storage import (
+    issue_scoped_download_token,
+    read_tenant_private_bytes,
+    store_tenant_private_bytes,
+    verify_scoped_download_token,
+)
 
 MAX_EVIDENCE_SIZE_BYTES = 15 * 1024 * 1024  # 15 MB for 10-second clips or ID screenshots
 
@@ -75,21 +77,13 @@ def store_proctoring_bytes(
 ) -> StoredProctoringAsset:
     """Store ID photos or 10s violation clips strictly under company_id/proctoring/."""
     ext = validate_proctoring_asset(filename, content_type, raw_bytes)
-    adapter_status = AzureBlobAdapter().get_status()
-    storage_mode = adapter_status.effective_mode
-    if storage_mode == IntegrationMode.LIVE.value:
-        raise RuntimeError("Azure Blob live storage requires provisioned credentials.")
-
-    tenant_root = get_tenant_storage_root(company_id)
-    target_dir = tenant_root / "proctoring" / str(attempt_id)
-    target_dir.mkdir(parents=True, exist_ok=True)
-    blob_name = f"{uuid4()}{ext}"
-    target_file = (target_dir / blob_name).resolve()
-    if tenant_root not in target_file.parents:
-        raise ValidationError("Invalid tenant proctoring storage path.")
-    target_file.write_bytes(raw_bytes)
-
-    rel_path = f"{company_id}/proctoring/{attempt_id}/{blob_name}"
+    rel_path, storage_mode = store_tenant_private_bytes(
+        company_id=company_id,
+        subdir="proctoring",
+        record_id=attempt_id,
+        ext=ext,
+        raw_bytes=raw_bytes,
+    )
     resolved_ct = ALLOWED_EVIDENCE_EXTENSIONS[ext][0]
     return StoredProctoringAsset(
         relative_path=rel_path,
@@ -100,16 +94,12 @@ def store_proctoring_bytes(
 
 
 def read_proctoring_bytes(*, company_id: str, relative_path: str) -> bytes:
-    """Safely read private proctoring clip/screenshot enforcing company_id boundary."""
-    expected_prefix = f"{company_id}/proctoring/"
-    if not relative_path or not relative_path.startswith(expected_prefix):
-        raise PermissionError("Cross-tenant proctoring evidence read blocked.")
-    tenant_root = get_tenant_storage_root(company_id)
-    inner = relative_path[len(f"{company_id}/") :]
-    target = (tenant_root / inner).resolve()
-    if tenant_root not in target.parents or not target.exists():
-        raise FileNotFoundError("Stored proctoring evidence not found.")
-    return target.read_bytes()
+    """Read private proctoring clip/screenshot bytes verifying strict tenant & subdir prefix."""
+    return read_tenant_private_bytes(
+        company_id=company_id,
+        subdir="proctoring",
+        relative_path=relative_path,
+    )
 
 
 def issue_proctoring_download_token(
@@ -118,8 +108,12 @@ def issue_proctoring_download_token(
     violation_id: str,
     user_id: str,
 ) -> str:
-    signer = TimestampSigner(salt="crm-private-proctoring-evidence")
-    return signer.sign(f"{company_id}:{violation_id}:{user_id}")
+    return issue_scoped_download_token(
+        salt="crm-private-proctoring-evidence",
+        company_id=company_id,
+        record_id=violation_id,
+        user_id=user_id,
+    )
 
 
 def verify_proctoring_download_token(
@@ -130,9 +124,11 @@ def verify_proctoring_download_token(
     user_id: str,
     max_age_seconds: int = 300,
 ) -> bool:
-    signer = TimestampSigner(salt="crm-private-proctoring-evidence")
-    try:
-        value = signer.unsign(token, max_age=max_age_seconds)
-    except (BadSignature, SignatureExpired):
-        return False
-    return value == f"{company_id}:{violation_id}:{user_id}"
+    return verify_scoped_download_token(
+        token,
+        salt="crm-private-proctoring-evidence",
+        company_id=company_id,
+        record_id=violation_id,
+        user_id=user_id,
+        max_age_seconds=max_age_seconds,
+    )

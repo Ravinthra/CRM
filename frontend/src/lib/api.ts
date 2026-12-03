@@ -117,13 +117,15 @@ export interface SystemStatusResponse {
     reachable: boolean;
     error: string | null;
   };
-  redis: {
-    reachable: boolean;
-    error: string | null;
+  scheduler: {
+    mode: string;
+    job_secret_configured: boolean;
+    scheduled_jobs: string[];
   };
-  celery: {
-    always_eager: boolean;
-    registered_ping_task: boolean;
+  providers: {
+    ai_provider: string;
+    speech_provider: string;
+    file_storage: string;
   };
   ai_gateway: {
     effective_mode: string;
@@ -3633,7 +3635,12 @@ export interface DeploymentReadinessResponse {
   pending_migrations_count: number;
   reporting_views_present?: string[];
   mysql_reporting_views_present: string[];
-  celery_beat_tasks: string[];
+  scheduled_jobs: string[];
+  providers?: {
+    ai_provider: string;
+    speech_provider: string;
+    file_storage: string;
+  };
   marketplace_status: IntegrationStatus;
   integrations_summary: {
     total: number;

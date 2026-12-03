@@ -15,6 +15,7 @@ from apps.candidates.models import ScreeningOutcome, ScreeningResult
 from apps.core.messaging import TEST_OUTBOX
 from apps.jobs.models import ApplicationStatus, Job, JobStatus
 from apps.jobs.services import submit_application
+from apps.offers.jobs import process_offer_reminders_and_expiry, send_offer_notification
 from apps.offers.models import (
     ONBOARDING_DOC_ORDER,
     OfferLetter,
@@ -22,10 +23,6 @@ from apps.offers.models import (
     OnboardingDocStatus,
     OnboardingDocument,
     OnboardingRecord,
-)
-from apps.offers.tasks import (
-    process_offer_reminders_and_expiry_task,
-    send_offer_notification_task,
 )
 from apps.tenants.models import AuditLog, Company
 from tests.webauthn_test_helpers import SoftwareWebAuthnAuthenticator
@@ -409,20 +406,20 @@ def test_offer_day5_reminder_and_day7_expiry_celery(client, phase9_tenants) -> N
     offer.save(update_fields=["sent_at", "expires_at", "updated_at"])
 
     TEST_OUTBOX.clear()
-    sweep1 = process_offer_reminders_and_expiry_task(company_id=str(company_a.id))
+    sweep1 = process_offer_reminders_and_expiry(company_id=str(company_a.id))
     assert sweep1["reminded_count"] == 1
     assert sweep1["expired_count"] == 0
     offer.refresh_from_db()
     assert offer.day5_reminder_sent_at is not None
 
     # Repeat immediately -> idempotent, zero duplicate reminder
-    sweep2 = process_offer_reminders_and_expiry_task(company_id=str(company_a.id))
+    sweep2 = process_offer_reminders_and_expiry(company_id=str(company_a.id))
     assert sweep2["reminded_count"] == 0
 
     # Backdate expires_at past 7-day window -> auto-expires
     offer.expires_at = now - timedelta(hours=2)
     offer.save(update_fields=["expires_at", "updated_at"])
-    sweep3 = process_offer_reminders_and_expiry_task(company_id=str(company_a.id))
+    sweep3 = process_offer_reminders_and_expiry(company_id=str(company_a.id))
     assert sweep3["expired_count"] == 1
     offer.refresh_from_db()
     assert offer.status == OfferStatus.EXPIRED
@@ -917,7 +914,7 @@ def test_decline_not_joined_next_candidate_client_portal_and_tenant_isolation(
     assert client.get(f"/api/v1/candidate/offers/{off2_id}/pdf/", **h_c1).status_code == 404
 
     with pytest.raises(PermissionError, match="Cross-tenant"):
-        send_offer_notification_task(
+        send_offer_notification(
             company_id=str(company_b.id),
             offer_id=str(off2_id),
         )

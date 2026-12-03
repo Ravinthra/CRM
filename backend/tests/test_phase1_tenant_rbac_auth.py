@@ -21,6 +21,7 @@ from apps.accounts.models import (
 from apps.core.messaging import TEST_OUTBOX, dispatch_message
 from apps.hiring.models import ClientOrganization
 from apps.rbac.models import Role, RolePermission
+from apps.tenants.jobs import export_audit_logs, send_notification
 from apps.tenants.models import (
     AuditLog,
     Company,
@@ -29,7 +30,6 @@ from apps.tenants.models import (
     TenantExportArtifact,
 )
 from apps.tenants.services import create_company_with_defaults
-from apps.tenants.tasks import export_audit_logs_task, send_notification_task
 from tests.webauthn_test_helpers import SoftwareWebAuthnAuthenticator
 
 
@@ -170,23 +170,19 @@ def test_cross_tenant_isolation_api_idor_export_and_celery(client, dual_tenants)
     assert client.get(f"/api/v1/exports/{export_id}/download/", **headers_a).status_code == 200
     assert client.get(f"/api/v1/exports/{export_id}/download/", **headers_b).status_code == 404
 
-    # Direct Celery task tenant mismatch protection
+    # Direct job runner tenant mismatch protection
     artifact = TenantExportArtifact.objects.get(id=export_id)
     with pytest.raises(PermissionError):
-        export_audit_logs_task.apply(
-            kwargs={
-                "company_id": str(company_b.id),
-                "requested_by_user_id": str(artifact.requested_by_id),
-                "export_id": str(artifact.id),
-            }
-        ).get()
+        export_audit_logs(
+            company_id=str(company_b.id),
+            requested_by_user_id=str(artifact.requested_by_id),
+            export_id=str(artifact.id),
+        )
 
     notif_a = Notification.objects.filter(company=company_a).first()
     assert notif_a is not None
     with pytest.raises(PermissionError):
-        send_notification_task.apply(
-            kwargs={"company_id": str(company_b.id), "notification_id": str(notif_a.id)}
-        ).get()
+        send_notification(company_id=str(company_b.id), notification_id=str(notif_a.id))
 
 
 @pytest.mark.django_db
