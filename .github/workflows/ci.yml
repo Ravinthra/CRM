@@ -76,3 +76,19 @@ jobs:
       - name: Typecheck & production build
         working-directory: frontend
         run: npm run build
+
+  infra_validation:
+    name: Azure Bicep, Compose & Shell Script Checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify PostgreSQL backup, cron shell syntax & production Compose
+        env:
+          JUDGE0_AUTH_TOKEN: ci-schema-check-only
+          SUPERSET_SECRET_KEY: ci-schema-check-only-min-32-characters
+        run: |
+          docker compose -f infra/azure/docker-compose.prod.yml config -q
+          bash -n infra/scripts/backup-restore-drill.sh
+          bash -n infra/scripts/run-scheduled-jobs.sh
+      - name: Compile Azure PostgreSQL B1MS & Linux VM Bicep
+        run: az bicep build --file infra/azure/staging.bicep --outfile /tmp/staging.json

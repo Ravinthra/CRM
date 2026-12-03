@@ -1,9 +1,9 @@
 # System Architecture — Recruitment & Staffing CRM
 
-**Last Updated:** 2026-12-03 (Phase 6 — Workflow Parity, Inbound-First WhatsApp & Full Playwright E2E Verification)  
+**Last Updated:** 2026-12-03 (Phase 7 — Azure PostgreSQL B1MS, 8 GB Linux VM & Hardened CI/CD)  
 **Target Stack (27 Nov 2026 Brief):** React + TypeScript + Tailwind CSS (no Bootstrap CSS) | Python + Django + DRF + SimpleJWT + `py_webauthn` + `pyotp` | Supabase PostgreSQL (dev) / Azure PostgreSQL Flexible Server B1MS (prod) | Protected `/jobs/...` + `pg_cron`/`pg_net` (dev) / Azure cron (prod) | Gemini & Cloudinary (dev) -> Azure OpenAI, Azure Speech & Azure Blob (prod) | Apache Superset (read-only `crm_report`) | Brevo (links-only email) | Judge0 + Monaco
 
-> **Migration Status (Phase 6):** Protected `/jobs/*` endpoints, `ai_service`, `file_service`, Docker Compose (`backend` + `judge0` + `frontend` + `superset`), 10 anonymized `v_report_*` PostgreSQL views (`analytics.0002_superset_reporting_views`), strictly read-only `crm_report` role enforcement, SQL Lab disabled for analysts, server-locked Superset guest-token embedding (`5`-minute auto-refresh), inbound-first WhatsApp policy (`apps/core/whatsapp_policy.py`), and CI (`postgres:16`) are verified (`78/78` backend pytest on SQLite & PostgreSQL 16; `33/33` Vitest; `17/17` Chromium Playwright E2E across all 12 specs). `infra/azure/` VM/B1MS updates execute in Phase 7. See [SUPERSET_ANALYTICS.md](file:///d:/Rv/IQ/CRM/docs/SUPERSET_ANALYTICS.md), [UPDATED_REQUIREMENTS_GAP_ANALYSIS.md](file:///d:/Rv/IQ/CRM/docs/UPDATED_REQUIREMENTS_GAP_ANALYSIS.md), and [PROVIDER_SWITCHING.md](file:///d:/Rv/IQ/CRM/docs/PROVIDER_SWITCHING.md).
+> **Migration Status (Phase 7):** Protected `/jobs/*` endpoints, `ai_service`, `file_service`, local + Azure production Compose stacks (`backend`, `frontend`, `judge0`, `superset`), 10 anonymized `v_report_*` PostgreSQL views, strictly read-only `crm_report` role enforcement, SQL Lab disabled for analysts, server-locked Superset guest-token embedding, inbound-first WhatsApp policy, and Azure PostgreSQL B1MS + 8 GB Linux VM IaC ([staging.bicep](file:///d:/Rv/IQ/CRM/infra/azure/staging.bicep), [docker-compose.prod.yml](file:///d:/Rv/IQ/CRM/infra/azure/docker-compose.prod.yml), [DEPLOYMENT-AZURE.md](file:///d:/Rv/IQ/CRM/docs/DEPLOYMENT-AZURE.md)) are verified (`78/78` backend pytest on SQLite & PostgreSQL 16; real PG16 `backup-restore-drill.ps1`; `33/33` Vitest; `vite build`; `phase11-staging-readiness.spec.ts`). Live Azure provisioning remains gated on operator approval & quota confirmation.
 
 ---
 
@@ -30,8 +30,10 @@ CRM/
 │   └── SECURITY.md
 ├── infra/
 │   ├── azure/
-│   │   ├── staging.bicep           # Azure IaC stack (pending Phase 7 PostgreSQL B1MS / Linux VM update)
-│   │   └── staging.parameters.example.json
+│   │   ├── staging.bicep           # Azure PostgreSQL B1MS (32 GB) + 8 GB Linux VM + Key Vault + Blob IaC
+│   │   ├── staging.parameters.example.json
+│   │   ├── docker-compose.prod.yml # Production Linux host Compose (React/Nginx, Django, Judge0, Superset)
+│   │   └── nginx.prod.conf         # Edge reverse proxy locking public /jobs/* -> 403
 │   ├── postgres/
 │   │   ├── init-users.sql.example  # Least-privilege PostgreSQL 16 roles (crm_app, crm_migrate, crm_report, crm_backup, crm_admin)
 │   │   └── pg_cron-jobs.sql.example # Supabase pg_cron + pg_net 1-minute scheduler for /jobs/*

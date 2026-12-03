@@ -144,6 +144,11 @@ def collect_deployment_readiness(*, company_id: str | None = None) -> dict[str, 
         "superset_bootstrap": (
             repo_root / "infra" / "superset" / "bootstrap_superset.py"
         ).exists(),
+        "azure_prod_compose": (
+            repo_root / "infra" / "azure" / "docker-compose.prod.yml"
+        ).exists(),
+        "azure_nginx_conf": (repo_root / "infra" / "azure" / "nginx.prod.conf").exists(),
+        "deployment_azure_doc": (repo_root / "docs" / "DEPLOYMENT-AZURE.md").exists(),
     }
 
     kv_name = os.getenv("AZURE_KEY_VAULT_NAME", "").strip()

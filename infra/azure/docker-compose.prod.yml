@@ -1,0 +1,115 @@
+# Production / Staging Docker Compose for the Azure Linux 8 GB RAM Host
+# Hosts: React (Nginx reverse proxy), Django (Gunicorn under crm_app DML-only DB role),
+#        Isolated Judge0 Sandbox, Apache Superset (read-only crm_report), and /jobs/* Cron.
+# External Managed DB: Azure Database for PostgreSQL Flexible Server (B1MS, 32 GB, TLS required).
+# Providers: Azure OpenAI (AI_PROVIDER=azure_openai), Azure Speech (SPEECH_PROVIDER=azure_speech),
+#            Azure Blob Storage (FILE_STORAGE=azure_blob), Brevo (links only), WhatsApp (inbound-first).
+# Zero MySQL, zero Redis, zero Celery, zero Supabase Auth/Storage/Edge Functions.
+
+services:
+  backend:
+    build:
+      context: ../../backend
+      dockerfile: Dockerfile
+    env_file:
+      - path: ../../.env
+        required: false
+    environment:
+      DJANGO_SETTINGS_MODULE: ${DJANGO_SETTINGS_MODULE:-config.settings.prod}
+      DJANGO_DEBUG: "false"
+      ALLOW_SQLITE_FALLBACK: "false"
+      DB_SSL_MODE: require
+      AI_PROVIDER: azure_openai
+      SPEECH_PROVIDER: azure_speech
+      FILE_STORAGE: azure_blob
+      JUDGE0_API_URL: http://judge0:2358
+      SUPERSET_URL: http://superset:8088
+    ports:
+      # Bind Gunicorn exclusively on loopback so host cron reaches /jobs/* without public exposure.
+      - "127.0.0.1:8000:8000"
+    networks:
+      - crm_net
+      - judge0_net
+    depends_on:
+      - judge0
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    deploy:
+      resources:
+        limits:
+          memory: 2048m
+
+  frontend:
+    build:
+      context: ../../frontend
+      dockerfile: Dockerfile
+      args:
+        VITE_API_BASE_URL: ""
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx.prod.conf:/etc/nginx/conf.d/default.conf:ro
+      - /etc/letsencrypt:/etc/letsencrypt:ro
+    networks:
+      - crm_net
+    depends_on:
+      - backend
+      - superset
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    deploy:
+      resources:
+        limits:
+          memory: 512m
+
+  judge0:
+    image: judge0/judge0:latest
+    privileged: true
+    environment:
+      AUTHN_TOKEN: ${JUDGE0_AUTH_TOKEN:?JUDGE0_AUTH_TOKEN must be set}
+    networks:
+      # Isolated internal bridge: never bound to host ports or public ingress.
+      - judge0_net
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          memory: 2048m
+
+  superset:
+    image: apache/superset:4.1.1
+    env_file:
+      - path: ../../.env
+        required: false
+    environment:
+      SUPERSET_CONFIG_PATH: /app/crm_superset/superset_config.py
+      SUPERSET_SECRET_KEY: ${SUPERSET_SECRET_KEY:?SUPERSET_SECRET_KEY must be set}
+      FLASK_APP: superset
+    volumes:
+      - ../superset:/app/crm_superset:ro
+    ports:
+      - "127.0.0.1:8088:8088"
+    networks:
+      - crm_net
+    command: >
+      sh -c "superset db upgrade &&
+             superset init &&
+             python /app/crm_superset/bootstrap_superset.py &&
+             gunicorn --bind 0.0.0.0:8088 --workers 2 --timeout 120 'superset.app:create_app()'"
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    deploy:
+      resources:
+        limits:
+          memory: 2048m
+
+networks:
+  crm_net:
+    driver: bridge
+  judge0_net:
+    driver: bridge
+    internal: true

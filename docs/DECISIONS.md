@@ -1,6 +1,6 @@
 # Architecture Decisions & Open Questions (`DECISIONS.md`)
 
-**Last Updated:** 2026-12-03 (Phase 6)
+**Last Updated:** 2026-12-03 (Phase 7)
 
 ---
 
@@ -184,3 +184,8 @@
 - **Context:** The 27 Nov 2026 brief prohibits any unsolicited outbound WhatsApp first-contact message (`AGENTS.md` §2, §6), while residual domain helpers (`interviews/services.py`, `interviews/jobs.py`, `offers/jobs.py`), `StaffWhatsAppSendView`, and `status_need_verify` (`en`/`ta`/`hi` localization strings) still assumed either auto-WhatsApp delivery from stored phones or chatbot email/mobile status verification.
 - **Decision:** Centralized tenant-scoped inbound verification in `has_inbound_whatsapp_conversation()` (`apps/core/whatsapp_policy.py`, matching normalized `+91` numbers against `ChatbotSession(channel="whatsapp")` or signature-verified `WhatsAppWebhookEvent`), gated `StaffWhatsAppSendView` (`403 Forbidden` + audit log), `process_chatbot_turn` slot-preference replies, `_send_interview_notifications`, `send_interview_reminder`, and `send_offer_notification` behind it, updated `ChatbotInboxPage.tsx` error handling to surface backend policy errors cleanly, and updated EN/TA/HI `status_need_verify` copy to guide unauthenticated candidates exclusively to Candidate Portal Password/Passkey sign-in.
 - **Status / Target Phase:** Implemented & verified in Phase 6 (`test_phase4_chatbot_messaging.py`, `test_phase6_interviews_ai_round1.py`, `test_phase6_workflow_parity.py`, and `phase4-chatbot-messaging.spec.ts` on Chromium + PostgreSQL 16).
+
+### ADR-024: Azure Database for PostgreSQL B1MS + 8 GB Linux VM Topology (`CRM-004` Resolution, Superseding Container Apps MySQL/Redis in `ADR-017`)
+- **Context:** Updated 27 Nov 2026 brief requires Azure Database for PostgreSQL Flexible Server (`Burstable B1MS`, `32 GB`), an `8 GB` RAM Azure Linux server running Django, React build, Judge0, cron scheduler, and Superset, private Azure Blob, Azure OpenAI/Speech, and `crm_migrate` vs `crm_app` role separation in CI/CD.
+- **Decision:** Replaced Azure MySQL, Azure Cache for Redis, and Celery Container Apps in `infra/azure/staging.bicep` with `Microsoft.DBforPostgreSQL/flexibleServers@2024-08-01` (`Standard_B1ms`, `32 GB`, PostgreSQL `16`, TLS `require_secure_transport=ON`, VM-IP firewall), `Standard_B2ms` (`8 GB` RAM) Ubuntu `24.04 LTS` VM running `infra/azure/docker-compose.prod.yml` + `nginx.prod.conf` (Edge `/jobs/*` locked `403`, Gunicorn loopback-only for host cron, isolated `judge0_net`, Superset bound loopback/proxied via `crm_report`), Key Vault RBAC secrets, optional `deployCognitiveServices`, PostgreSQL `pg_dump`/`pg_restore` drills (`infra/scripts/backup-restore-drill.*`), and `CRM_JOB_SECRET >= 32` enforcement in `config/settings/staging.py`.
+- **Status / Target Phase:** Implemented & verified in Phase 7 (`verify_staging_readiness` `16/16` artifacts, real PG16 backup/restore drill, `test_phase11_staging_readiness.py`, `phase11-staging-readiness.spec.ts`, and `78/78` pytest on SQLite & PG16). Live Azure provisioning requires explicit approval and regional SKU quota check (`DEPLOYMENT-AZURE.md`).

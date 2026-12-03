@@ -87,6 +87,9 @@ const sampleReadiness: api.DeploymentReadinessResponse = {
     backup_restore_script_sh: true,
     staging_deploy_workflow: true,
     rollback_runbook: true,
+    azure_prod_compose: true,
+    azure_nginx_conf: true,
+    deployment_azure_doc: true,
   },
   checks: [
     {
@@ -129,7 +132,9 @@ describe("Phase 11 Staging, Backup & Marketplace Release Readiness UI", () => {
     ).toBeInTheDocument();
     expect(screen.getByText(/POSTGRESQL · 0 pending/i)).toBeInTheDocument();
     expect(screen.getByText(/5 Protected Jobs/i)).toBeInTheDocument();
-    expect(screen.getByText(/Azure Container Apps Bicep Stack/i)).toBeInTheDocument();
+    expect(
+      screen.getByText(/Azure PostgreSQL B1MS & Linux VM Bicep Stack/i)
+    ).toBeInTheDocument();
     expect(screen.getByText("/jobs/recording-cleanup")).toBeInTheDocument();
     expect(screen.getAllByText("MOCK").length).toBeGreaterThanOrEqual(2);
 

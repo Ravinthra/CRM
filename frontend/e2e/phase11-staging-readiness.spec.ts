@@ -26,7 +26,7 @@ test.describe("Phase 11 Staging, Backup & Release Readiness UI", () => {
     ).toBeVisible({ timeout: 15000 });
     await expect(page.getByText(/POSTGRESQL · 0 pending/i)).toBeVisible({ timeout: 15000 });
     await expect(page.getByText(/5 Protected Jobs/i)).toBeVisible();
-    await expect(page.getByText("Azure Container Apps Bicep Stack")).toBeVisible();
+    await expect(page.getByText("Azure PostgreSQL B1MS & Linux VM Bicep Stack")).toBeVisible();
     await expect(page.getByText("Staging Deployment & Rollback Runbook")).toBeVisible();
     await expect(
       page.getByText("/jobs/recording-cleanup", { exact: true })

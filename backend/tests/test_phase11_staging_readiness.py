@@ -64,6 +64,7 @@ def test_staging_and_prod_settings_enforce_security_invariants() -> None:
         "DB_ENGINE": "django.db.backends.mysql",
         "FIELD_ENCRYPTION_KEY": valid_fernet,
         "OTP_HASH_SECRET": "otp-hmac-secret-strong-value-001122",
+        "CRM_JOB_SECRET": "cron-job-secret-strong-random-value-min-32-chars",
         "DJANGO_ALLOWED_HOSTS": "staging.synth-crm.invalid",
         "CORS_ALLOWED_ORIGINS": "https://staging.synth-crm.invalid",
     }
@@ -87,6 +88,7 @@ def test_staging_and_prod_settings_enforce_security_invariants() -> None:
         "DB_ENGINE": "django.db.backends.postgresql",
         "FIELD_ENCRYPTION_KEY": valid_fernet,
         "OTP_HASH_SECRET": "otp-hmac-secret-strong-value-001122",
+        "CRM_JOB_SECRET": "cron-job-secret-strong-random-value-min-32-chars",
         "DJANGO_ALLOWED_HOSTS": "app.synth-crm.invalid",
         "CORS_ALLOWED_ORIGINS": "http://localhost:5173",
     }
@@ -101,6 +103,32 @@ def test_staging_and_prod_settings_enforce_security_invariants() -> None:
     assert bad_prod_proc.returncode != 0
     assert "localhost" in bad_prod_proc.stderr
 
+    # Reject weak/missing CRM_JOB_SECRET in staging
+    bad_job_env = {
+        **os.environ,
+        "DATABASE_URL": "",
+        "DJANGO_SETTINGS_MODULE": "config.settings.staging",
+        "DJANGO_SECRET_KEY": "s3cr3t-k3y-v4lid-random-long-string-for-staging-testing-112233",
+        "DB_ENGINE": "django.db.backends.postgresql",
+        "DB_HOST": "postgres.internal.synth-crm.invalid",
+        "DB_PORT": "5432",
+        "FIELD_ENCRYPTION_KEY": valid_fernet,
+        "OTP_HASH_SECRET": "otp-hmac-secret-strong-value-001122",
+        "CRM_JOB_SECRET": "weak-short-job-secret",
+        "DJANGO_ALLOWED_HOSTS": "staging.synth-crm.invalid",
+        "CORS_ALLOWED_ORIGINS": "https://staging.synth-crm.invalid",
+    }
+    bad_job_proc = subprocess.run(
+        [sys.executable, "-c", "import django; django.setup()"],
+        cwd=backend_dir,
+        env=bad_job_env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert bad_job_proc.returncode != 0
+    assert "CRM_JOB_SECRET" in bad_job_proc.stderr
+
     # Accept hardened staging settings cleanly with PostgreSQL
     good_env = {
         **os.environ,
@@ -112,6 +140,7 @@ def test_staging_and_prod_settings_enforce_security_invariants() -> None:
         "DB_PORT": "5432",
         "FIELD_ENCRYPTION_KEY": valid_fernet,
         "OTP_HASH_SECRET": "otp-hmac-secret-strong-value-001122",
+        "CRM_JOB_SECRET": "cron-job-secret-strong-random-value-min-32-chars",
         "DJANGO_ALLOWED_HOSTS": "staging.synth-crm.invalid",
         "CORS_ALLOWED_ORIGINS": "https://staging.synth-crm.invalid",
     }
@@ -230,6 +259,9 @@ def test_deployment_readiness_endpoint_rbac_and_artifacts() -> None:
     call_command("verify_staging_readiness", json=True, stdout=out)
     cli_json = json.loads(out.getvalue())
     assert cli_json["artifacts"]["azure_staging_bicep"] is True
+    assert cli_json["artifacts"]["azure_prod_compose"] is True
+    assert cli_json["artifacts"]["azure_nginx_conf"] is True
+    assert cli_json["artifacts"]["deployment_azure_doc"] is True
 
 
 @pytest.mark.django_db

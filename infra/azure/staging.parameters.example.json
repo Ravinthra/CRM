@@ -8,19 +8,43 @@
     "environmentPrefix": {
       "value": "crmstg"
     },
-    "containerRegistryServer": {
-      "value": "replace-with-acr-name.azurecr.io"
-    },
-    "backendImageTag": {
-      "value": "phase11-staging"
-    },
-    "frontendImageTag": {
-      "value": "phase11-staging"
+    "deployEnvironment": {
+      "value": "staging"
     },
     "stagingWebOrigin": {
       "value": "https://crm-staging.example.invalid"
     },
-    "mysqlAdminPassword": {
+    "allowedHostName": {
+      "value": "crm-staging.example.invalid"
+    },
+    "adminUsername": {
+      "value": "crmops"
+    },
+    "adminSshPublicKey": {
+      "value": "replace-with-ssh-ed25519-public-key"
+    },
+    "adminSshSourceCidr": {
+      "value": "127.0.0.1/32"
+    },
+    "vmSize": {
+      "value": "Standard_B2ms"
+    },
+    "postgresSkuName": {
+      "value": "Standard_B1ms"
+    },
+    "postgresStorageGb": {
+      "value": 32
+    },
+    "postgresVersion": {
+      "value": "16"
+    },
+    "enablePgCron": {
+      "value": false
+    },
+    "deployCognitiveServices": {
+      "value": false
+    },
+    "postgresAdminPassword": {
       "value": "replace-with-keyvault-secret-at-deploy"
     },
     "djangoSecretKey": {
@@ -29,10 +53,16 @@
     "fieldEncryptionKey": {
       "value": "replace-with-keyvault-secret-at-deploy"
     },
-    "otpHashSecret": {
+    "hmacHashSecret": {
+      "value": "replace-with-keyvault-secret-at-deploy"
+    },
+    "crmJobSecret": {
       "value": "replace-with-keyvault-secret-at-deploy"
     },
     "judge0AuthToken": {
+      "value": "replace-with-keyvault-secret-at-deploy"
+    },
+    "supersetSecretKey": {
       "value": "replace-with-keyvault-secret-at-deploy"
     }
   }

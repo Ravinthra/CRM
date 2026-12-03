@@ -11,6 +11,7 @@ from .base import *  # noqa: F403
 from .base import (
     ALLOWED_HOSTS,
     CORS_ALLOWED_ORIGINS,
+    CRM_JOB_SECRET,
     DATABASES,
     FIELD_ENCRYPTION_KEY,
     OTP_HASH_SECRET,
@@ -58,7 +59,16 @@ if (
     or any(marker in OTP_HASH_SECRET for marker in _WEAK_SECRET_MARKERS)
 ):
     raise ImproperlyConfigured(
-        "OTP_HASH_SECRET must be a strong non-placeholder secret in staging."
+        "OTP_HASH_SECRET (or HMAC_HASH_SECRET) must be a strong non-placeholder secret in staging."
+    )
+
+if (
+    not CRM_JOB_SECRET
+    or len(CRM_JOB_SECRET) < 32
+    or any(marker in CRM_JOB_SECRET.lower() for marker in _WEAK_SECRET_MARKERS)
+):
+    raise ImproperlyConfigured(
+        "CRM_JOB_SECRET must be set to a strong random value (min 32 chars) in staging."
     )
 
 if os.getenv("WHATSAPP_MODE", "mock").strip().lower() == "live":

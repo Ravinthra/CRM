@@ -18,7 +18,7 @@ function modeVariant(mode: string): "success" | "primary" | "warning" {
 const ARTIFACT_LABELS: Record<string, string> = {
   backend_dockerfile: "Backend Dockerfile (WeasyPrint + Gunicorn)",
   frontend_dockerfile: "Frontend Dockerfile (Vite + Nginx SPA)",
-  azure_staging_bicep: "Azure Container Apps Bicep Stack",
+  azure_staging_bicep: "Azure PostgreSQL B1MS & Linux VM Bicep Stack",
   azure_parameters_example: "Azure Parameter Placeholder Template",
   backup_restore_script_ps1: "PostgreSQL Backup & Restore Drill (.ps1)",
   backup_restore_script_sh: "PostgreSQL Backup & Restore Drill (.sh)",
@@ -27,6 +27,11 @@ const ARTIFACT_LABELS: Record<string, string> = {
   postgres_roles_script: "PostgreSQL 5-Role Grants (.sql.example)",
   pg_cron_jobs_sql: "Supabase pg_cron + pg_net Schedule (.sql.example)",
   scheduler_cron_script: "Linux / Azure Cron Job Runner (.sh)",
+  superset_config: "Apache Superset No-Redis Cache Config (.py)",
+  superset_bootstrap: "Apache Superset Read-Only crm_report Bootstrap",
+  azure_prod_compose: "Azure 8 GB Linux Host Production Compose (.yml)",
+  azure_nginx_conf: "Azure Edge Nginx Proxy & /jobs/* Lock (.conf)",
+  deployment_azure_doc: "Azure Production Deployment Guide (.md)",
 };
 
 export function ReleaseReadinessPage() {

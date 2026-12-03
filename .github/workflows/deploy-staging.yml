@@ -1,14 +1,18 @@
-name: Staging Readiness & Gated Deploy
+name: Staging & Production Azure Deploy
 
 on:
   workflow_dispatch:
     inputs:
       target_environment:
-        description: Target staging deployment ring
+        description: Target deployment ring (staging | production)
         required: true
+        type: choice
+        options:
+          - staging
+          - production
         default: staging
       run_e2e_smoke:
-        description: Run Playwright smoke verification after staging rollout
+        description: Run Playwright smoke verification after rollout
         required: true
         type: boolean
         default: true
@@ -19,55 +23,124 @@ permissions:
 
 jobs:
   verify_release_candidate:
-    name: Pre-Deploy Staging Validation & Docker Build
+    name: Validate Containers, PostgreSQL Scripts & Azure Bicep
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - name: Build Backend Docker image
-        run: docker build -t crm-backend:staging-rc -f backend/Dockerfile backend
+        run: docker build -t crm-backend:rc -f backend/Dockerfile backend
       - name: Build Frontend Docker image
-        run: docker build -t crm-frontend:staging-rc -f frontend/Dockerfile frontend
-      - name: Verify Backup Drill Script Syntax
-        run: bash -n infra/scripts/backup-restore-drill.sh
+        run: docker build -t crm-frontend:rc -f frontend/Dockerfile frontend
+      - name: Validate Production Compose & Shell Scripts
+        env:
+          JUDGE0_AUTH_TOKEN: ci-schema-check-only
+          SUPERSET_SECRET_KEY: ci-schema-check-only-min-32-characters
+        run: |
+          docker compose -f infra/azure/docker-compose.prod.yml config -q
+          bash -n infra/scripts/backup-restore-drill.sh
+          bash -n infra/scripts/run-scheduled-jobs.sh
+      - name: Compile Azure PostgreSQL B1MS & Linux VM Bicep
+        run: az bicep build --file infra/azure/staging.bicep --outfile /tmp/staging.json
 
-  deploy_azure_staging:
-    name: Deploy to Azure Staging (Manual Approval Required)
+  deploy_azure_host:
+    name: Deploy PostgreSQL B1MS + 8GB Linux VM (Manual Approval Required)
     needs: verify_release_candidate
     runs-on: ubuntu-latest
-    environment: staging
+    environment: ${{ inputs.target_environment }}
     steps:
       - uses: actions/checkout@v4
-      - name: Require explicit Azure OIDC and staging secrets before deployment
+      - name: Fail closed unless Azure OIDC, DB & VM deployment secrets are configured
         run: |
-          if [ -z "${{ secrets.AZURE_CLIENT_ID }}" ] || [ -z "${{ vars.AZURE_RESOURCE_GROUP }}" ]; then
-            echo "Azure OIDC credentials or AZURE_RESOURCE_GROUP variable not configured; stopping cleanly before cloud provisioning."
-            exit 1
-          fi
+          for req_var in \
+            "${{ secrets.AZURE_CLIENT_ID }}" \
+            "${{ vars.AZURE_RESOURCE_GROUP }}" \
+            "${{ secrets.POSTGRES_ADMIN_PASSWORD }}" \
+            "${{ secrets.CRM_MIGRATE_DATABASE_URL }}" \
+            "${{ secrets.CRM_APP_DATABASE_URL }}" \
+            "${{ secrets.DJANGO_SECRET_KEY }}" \
+            "${{ secrets.FIELD_ENCRYPTION_KEY }}" \
+            "${{ secrets.HMAC_HASH_SECRET }}" \
+            "${{ secrets.CRM_JOB_SECRET }}" \
+            "${{ secrets.JUDGE0_AUTH_TOKEN }}" \
+            "${{ secrets.SUPERSET_SECRET_KEY }}"; do
+            if [ -z "$req_var" ]; then
+              echo "Required Azure OIDC or Key Vault/DB deployment secret is missing; stopping before provisioning."
+              exit 1
+            fi
+          done
       - name: Azure Login via OIDC
         uses: azure/login@v2
         with:
           client-id: ${{ secrets.AZURE_CLIENT_ID }}
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
           subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
-      - name: Validate & Deploy Azure Bicep Staging Stack
+      - name: Validate & Deploy Azure PostgreSQL B1MS + 8GB Linux VM Bicep Stack
         run: |
           az deployment group validate \
             --resource-group "${{ vars.AZURE_RESOURCE_GROUP }}" \
             --template-file infra/azure/staging.bicep \
             --parameters @infra/azure/staging.parameters.example.json \
-            containerRegistryServer="${{ vars.AZURE_CONTAINER_REGISTRY }}" \
+            deployEnvironment="${{ inputs.target_environment }}" \
             stagingWebOrigin="${{ vars.STAGING_WEB_ORIGIN }}" \
-            mysqlAdminPassword="${{ secrets.MYSQL_ADMIN_PASSWORD }}" \
+            allowedHostName="${{ vars.ALLOWED_HOST_NAME }}" \
+            adminSshPublicKey="${{ secrets.VM_ADMIN_SSH_PUBLIC_KEY }}" \
+            adminSshSourceCidr="${{ vars.ADMIN_SSH_SOURCE_CIDR || '127.0.0.1/32' }}" \
+            postgresAdminPassword="${{ secrets.POSTGRES_ADMIN_PASSWORD }}" \
             djangoSecretKey="${{ secrets.DJANGO_SECRET_KEY }}" \
             fieldEncryptionKey="${{ secrets.FIELD_ENCRYPTION_KEY }}" \
-            otpHashSecret="${{ secrets.OTP_HASH_SECRET }}" \
-            judge0AuthToken="${{ secrets.JUDGE0_AUTH_TOKEN }}"
-      - name: Verify Staging Health & Synthetic Smoke (E2E)
-        if: ${{ inputs.run_e2e_smoke }}
+            hmacHashSecret="${{ secrets.HMAC_HASH_SECRET }}" \
+            crmJobSecret="${{ secrets.CRM_JOB_SECRET }}" \
+            judge0AuthToken="${{ secrets.JUDGE0_AUTH_TOKEN }}" \
+            supersetSecretKey="${{ secrets.SUPERSET_SECRET_KEY }}"
+          az deployment group create \
+            --resource-group "${{ vars.AZURE_RESOURCE_GROUP }}" \
+            --template-file infra/azure/staging.bicep \
+            --parameters @infra/azure/staging.parameters.example.json \
+            deployEnvironment="${{ inputs.target_environment }}" \
+            stagingWebOrigin="${{ vars.STAGING_WEB_ORIGIN }}" \
+            allowedHostName="${{ vars.ALLOWED_HOST_NAME }}" \
+            adminSshPublicKey="${{ secrets.VM_ADMIN_SSH_PUBLIC_KEY }}" \
+            adminSshSourceCidr="${{ vars.ADMIN_SSH_SOURCE_CIDR || '127.0.0.1/32' }}" \
+            postgresAdminPassword="${{ secrets.POSTGRES_ADMIN_PASSWORD }}" \
+            djangoSecretKey="${{ secrets.DJANGO_SECRET_KEY }}" \
+            fieldEncryptionKey="${{ secrets.FIELD_ENCRYPTION_KEY }}" \
+            hmacHashSecret="${{ secrets.HMAC_HASH_SECRET }}" \
+            crmJobSecret="${{ secrets.CRM_JOB_SECRET }}" \
+            judge0AuthToken="${{ secrets.JUDGE0_AUTH_TOKEN }}" \
+            supersetSecretKey="${{ secrets.SUPERSET_SECRET_KEY }}"
+      - name: Run PostgreSQL Migrations Strictly Under crm_migrate Role Before App Rollout
+        working-directory: backend
+        env:
+          DJANGO_SETTINGS_MODULE: config.settings.${{ inputs.target_environment == 'production' && 'prod' || 'staging' }}
+          DATABASE_URL: ${{ secrets.CRM_MIGRATE_DATABASE_URL }}
+          DJANGO_SECRET_KEY: ${{ secrets.DJANGO_SECRET_KEY }}
+          FIELD_ENCRYPTION_KEY: ${{ secrets.FIELD_ENCRYPTION_KEY }}
+          OTP_HASH_SECRET: ${{ secrets.HMAC_HASH_SECRET }}
+          CRM_JOB_SECRET: ${{ secrets.CRM_JOB_SECRET }}
+          DJANGO_ALLOWED_HOSTS: ${{ vars.ALLOWED_HOST_NAME }}
+          CORS_ALLOWED_ORIGINS: ${{ vars.STAGING_WEB_ORIGIN }}
+        run: |
+          pip install -r requirements.txt
+          python manage.py check --deploy
+          python manage.py migrate --plan
+          python manage.py migrate --noinput
+          python manage.py verify_staging_readiness --strict
+      - name: Roll Out Runtime Compose Stack Under DML-Only crm_app Role
+        if: ${{ vars.AZURE_VM_HOST != '' && secrets.VM_DEPLOY_SSH_KEY != '' }}
+        env:
+          SSH_KEY: ${{ secrets.VM_DEPLOY_SSH_KEY }}
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/crm_deploy
+          chmod 600 ~/.ssh/crm_deploy
+          ssh -o StrictHostKeyChecking=accept-new "${{ vars.VM_ADMIN_USER || 'crmops' }}@${{ vars.AZURE_VM_HOST }}" \
+            "cd /opt/crm && docker compose -f infra/azure/docker-compose.prod.yml up -d --build && sudo install -m 0755 infra/scripts/run-scheduled-jobs.sh /usr/local/bin/crm-run-jobs.sh"
+      - name: Verify Live HTTPS Health & Playwright E2E Smoke
+        if: ${{ inputs.run_e2e_smoke && vars.STAGING_WEB_ORIGIN != '' }}
         working-directory: frontend
         env:
           PLAYWRIGHT_BASE_URL: ${{ vars.STAGING_WEB_ORIGIN }}
-          PLAYWRIGHT_API_URL: ${{ vars.STAGING_API_ORIGIN }}
+          PLAYWRIGHT_API_URL: ${{ vars.STAGING_API_ORIGIN || vars.STAGING_WEB_ORIGIN }}
         run: |
           npm ci
           npx playwright install --with-deps chromium

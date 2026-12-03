@@ -51,8 +51,10 @@ CRM/
 │   └── src/                       # Blue & White Tailwind/shadcn/MagicUI/Motion React workspace
 ├── infra/
 │   ├── azure/
-│   │   ├── staging.bicep          # Azure IaC stack (pending Phase 7 PostgreSQL B1MS / Linux VM update)
-│   │   └── staging.parameters.example.json
+│   │   ├── staging.bicep          # Azure PostgreSQL Flexible Server (B1MS, 32 GB) + 8 GB Linux VM + Key Vault + Blob IaC
+│   │   ├── staging.parameters.example.json
+│   │   ├── docker-compose.prod.yml # Production React/Nginx, Django (crm_app), Judge0, Superset & loopback cron
+│   │   └── nginx.prod.conf        # Reverse proxy locking /jobs/* publicly (403) while routing /api/ & /superset/
 │   ├── postgres/
 │   │   ├── init-users.sql.example # Least-privilege PostgreSQL roles: crm_app, crm_migrate, crm_report (10 views), crm_backup, crm_admin
 │   │   └── pg_cron-jobs.sql.example # Supabase pg_cron + pg_net 1-minute HTTP cron setup for /jobs/*
@@ -65,7 +67,8 @@ CRM/
 │       └── run-scheduled-jobs.sh  # Production Linux/Azure cron invocation script for /jobs/*
 ├── docs/
 │   ├── architecture.md
-│   ├── DECISIONS.md               # ADRs 001–022
+│   ├── DECISIONS.md               # ADRs 001–024
+│   ├── DEPLOYMENT-AZURE.md        # Azure PostgreSQL B1MS + 8 GB Linux host provisioning, quota & TLS guide
 │   ├── PROVIDER_SWITCHING.md      # .env switching for Gemini/Cloudinary (dev) <-> Azure (prod)
 │   ├── SUPERSET_ANALYTICS.md      # Apache Superset 10-view crm_report & RLS embedding guide
 │   ├── requirements-traceability.md
@@ -171,7 +174,7 @@ npm run test:e2e
 - **PostgreSQL Backup & Restore Drill:** Validate dump checksums, scratch restore parity, and cleanup using:
   - PowerShell / Docker: [`infra/scripts/backup-restore-drill.ps1`](infra/scripts/backup-restore-drill.ps1)
   - Bash / Staging: [`infra/scripts/backup-restore-drill.sh`](infra/scripts/backup-restore-drill.sh)
-- **Staging Provisioning & Rollback:** Follow [`docs/RUNBOOK-STAGING-ROLLBACK.md`](docs/RUNBOOK-STAGING-ROLLBACK.md) and [`.github/workflows/deploy-staging.yml`](.github/workflows/deploy-staging.yml). Live Azure deployments and Marketplace billing activation require explicit operator approval and provisioned Key Vault / Partner Center secrets.
+- **Staging Provisioning & Rollback:** Follow [`docs/DEPLOYMENT-AZURE.md`](docs/DEPLOYMENT-AZURE.md), [`docs/RUNBOOK-STAGING-ROLLBACK.md`](docs/RUNBOOK-STAGING-ROLLBACK.md), and [`.github/workflows/deploy-staging.yml`](.github/workflows/deploy-staging.yml). Live Azure deployments and Marketplace billing activation require explicit operator approval and provisioned Key Vault / Partner Center secrets.
 
 ---
 
