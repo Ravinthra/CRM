@@ -37,6 +37,7 @@ from apps.chatbot.service import (
 )
 from apps.core.crypto import normalize_indian_phone
 from apps.core.messaging import dispatch_message
+from apps.core.whatsapp_policy import has_inbound_whatsapp_conversation
 from apps.jobs.models import Job
 from apps.rbac.permissions import HasDynamicRBACPermission
 from apps.tenants.models import Company, MessageDispatchLog, MessageTemplate
@@ -329,7 +330,7 @@ class StaffChatbotReplyView(APIView):
 
         data = session.collected_data_json or {}
         if session.channel == ChatbotChannel.WHATSAPP:
-            recipient = data.get("phone")
+            recipient = data.get("phone") or session.external_user_ref
         elif session.candidate_id:
             recipient = session.candidate.email
         elif data.get("email_encrypted"):
@@ -381,6 +382,30 @@ class StaffWhatsAppSendView(APIView):
             normalized_phone = normalize_indian_phone(data["recipient_phone"])
         except DjangoValidationError as exc:
             return Response({"detail": exc.messages}, status=status.HTTP_400_BAD_REQUEST)
+
+        if not has_inbound_whatsapp_conversation(
+            company=request.user.company,
+            recipient_phone=normalized_phone,
+        ):
+            record_audit_event(
+                company=request.user.company,
+                actor_user=request.user,
+                action="messaging.whatsapp_unsolicited_blocked",
+                module="chatbot",
+                target_type="Company",
+                target_id=str(request.user.company_id),
+                reason="Outbound WhatsApp blocked until candidate initiates inbound message.",
+                request=request,
+            )
+            return Response(
+                {
+                    "detail": (
+                        "WhatsApp outbound messages are restricted to inbound-first replies: "
+                        "the candidate must message your business WhatsApp number first."
+                    )
+                },
+                status=status.HTTP_403_FORBIDDEN,
+            )
 
         body = (data.get("body") or "").strip()
         tpl_code = (data.get("template_code") or "").strip()

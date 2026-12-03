@@ -20,8 +20,8 @@ const ARTIFACT_LABELS: Record<string, string> = {
   frontend_dockerfile: "Frontend Dockerfile (Vite + Nginx SPA)",
   azure_staging_bicep: "Azure Container Apps Bicep Stack",
   azure_parameters_example: "Azure Parameter Placeholder Template",
-  backup_restore_script_ps1: "MySQL 8 Backup & Restore Drill (.ps1)",
-  backup_restore_script_sh: "MySQL 8 Backup & Restore Drill (.sh)",
+  backup_restore_script_ps1: "PostgreSQL Backup & Restore Drill (.ps1)",
+  backup_restore_script_sh: "PostgreSQL Backup & Restore Drill (.sh)",
   staging_deploy_workflow: "GitHub Staging Gated Deploy Workflow",
   rollback_runbook: "Staging Deployment & Rollback Runbook",
   postgres_roles_script: "PostgreSQL 5-Role Grants (.sql.example)",
@@ -104,7 +104,7 @@ export function ReleaseReadinessPage() {
                     Reporting Views:{" "}
                     <strong>
                       {(readiness.reporting_views_present ?? readiness.mysql_reporting_views_present).length}
-                      /3
+                      /10
                     </strong>{" "}
                     (<code>v_report_*</code>)
                   </CardContent>

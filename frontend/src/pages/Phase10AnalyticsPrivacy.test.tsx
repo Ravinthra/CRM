@@ -218,7 +218,7 @@ describe("Phase 10 Analytics, Exports & DPDP Privacy Governance", () => {
     const reconcileSpy = vi.spyOn(api, "reconcileAnalyticsApi").mockResolvedValue({
       company_id: "c1",
       scope: "all",
-      database_vendor: "mysql",
+      database_vendor: "postgresql",
       is_reconciled: true,
       checked_at: "2026-12-01T10:05:00Z",
       checks: [

@@ -113,7 +113,7 @@ describe("Phase 11 Staging, Backup & Marketplace Release Readiness UI", () => {
     vi.clearAllMocks();
   });
 
-  it("renders pre-flight checks, 8/8 infra artifacts, Celery Beat jobs & honest mock modes", async () => {
+  it("renders pre-flight checks, 8/8 infra artifacts, Scheduler jobs & honest mock modes", async () => {
     const spy = vi
       .spyOn(api, "fetchDeploymentReadinessApi")
       .mockResolvedValue(sampleReadiness);

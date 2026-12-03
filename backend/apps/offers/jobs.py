@@ -10,6 +10,7 @@ from django.db.models import Q
 from django.utils import timezone
 
 from apps.core.messaging import dispatch_message
+from apps.core.whatsapp_policy import has_inbound_whatsapp_conversation
 from apps.offers.models import OfferLetter, OfferStatus, OnboardingRecord
 from apps.tenants.models import Company, Notification
 from apps.tenants.services import record_audit_event
@@ -70,7 +71,11 @@ def send_offer_notification(
         phone = offer.candidate.get_phone_decrypted()
     except RuntimeError:
         phone = ""
-    if phone and event_type in {"offer_sent", "offer_day5_reminder"}:
+    if (
+        phone
+        and event_type in {"offer_sent", "offer_day5_reminder"}
+        and has_inbound_whatsapp_conversation(company=company, recipient_phone=phone)
+    ):
         wa_log = dispatch_message(
             company=company,
             channel="whatsapp",

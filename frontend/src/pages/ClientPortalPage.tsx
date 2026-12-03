@@ -60,7 +60,7 @@ export function ClientPortalPage() {
   const [reqTitle, setReqTitle] = useState("");
   const [reqDepartment, setReqDepartment] = useState("Engineering");
   const [reqLocation, setReqLocation] = useState("Bengaluru / Hybrid");
-  const [reqSkills, setReqSkills] = useState("Python, Django, MySQL 8");
+  const [reqSkills, setReqSkills] = useState("Python, Django, PostgreSQL");
   const [reqMinSalary, setReqMinSalary] = useState("1500000");
   const [reqMaxSalary, setReqMaxSalary] = useState("2600000");
   const [reqOpenings, setReqOpenings] = useState("2");

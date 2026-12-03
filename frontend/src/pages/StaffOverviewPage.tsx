@@ -61,7 +61,7 @@ export function StaffOverviewPage() {
             <CardTitle>{user?.roles.join(", ") || "None"}</CardTitle>
           </CardHeader>
           <CardContent className="text-xs text-ink-muted">
-            Resolved dynamically from <code>user_roles</code> in MySQL 8.
+            Resolved dynamically from <code>user_roles</code> in PostgreSQL.
           </CardContent>
         </Card>
 

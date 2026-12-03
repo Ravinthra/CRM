@@ -36,6 +36,7 @@ from apps.core.crypto import (
     normalize_indian_phone,
 )
 from apps.core.messaging import dispatch_message
+from apps.core.whatsapp_policy import has_inbound_whatsapp_conversation
 from apps.jobs.models import Application, Job, JobStatus
 from apps.jobs.services import DuplicateJobApplicationError, submit_application
 from apps.tenants.models import Company, Notification
@@ -524,11 +525,22 @@ def process_chatbot_turn(
             if data.get("email_encrypted")
             else data.get("email", "")
         )
-        if email_val or (session.channel == ChatbotChannel.WHATSAPP and data.get("phone")):
+        wa_recipient = session.external_user_ref or data.get("phone")
+        if session.channel == ChatbotChannel.WHATSAPP and wa_recipient:
+            if has_inbound_whatsapp_conversation(company=company, recipient_phone=wa_recipient):
+                dispatch_message(
+                    company=company,
+                    channel="whatsapp",
+                    recipient=wa_recipient,
+                    subject="Preferred Interview Slot Saved",
+                    body=get_localized_text(lang, "slot_confirmed", slot=slot_val),
+                    template_code="chatbot_slot_preference",
+                )
+        elif email_val:
             dispatch_message(
                 company=company,
-                channel="whatsapp" if session.channel == ChatbotChannel.WHATSAPP else "email",
-                recipient=(data.get("phone") if session.channel == ChatbotChannel.WHATSAPP else email_val) or email_val,  # noqa: E501
+                channel="email",
+                recipient=email_val,
                 subject="Preferred Interview Slot Saved",
                 body=get_localized_text(lang, "slot_confirmed", slot=slot_val),
                 template_code="chatbot_slot_preference",

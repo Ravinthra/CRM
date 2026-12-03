@@ -1,6 +1,6 @@
 # Architecture Decisions & Open Questions (`DECISIONS.md`)
 
-**Last Updated:** 2026-11-30 (Phase 5)
+**Last Updated:** 2026-12-03 (Phase 6)
 
 ---
 
@@ -179,3 +179,8 @@
 - **Context:** Updated 27 Nov 2026 Brief prohibits Redis/Celery runtime infrastructure and mandates protected Django `/jobs/{screening,reminders,no-show,offer-expiry,recording-cleanup}` endpoints invoked every minute by Supabase `pg_cron` + `pg_net` in development and Azure/Linux cron in production.
 - **Decision:** Converted all periodic tasks from `apps/*/tasks.py` into pure-Python domain job helpers (`apps/*/jobs.py`), implemented `POST /jobs/*` (`apps/core/scheduler.py`, `apps/core/job_views.py`, `JobExecutionLog` in `core.0001_initial`), added fail-closed `X-CRM-Job-Secret` constant-time authentication, replay-safe `X-Idempotency-Key` deduplication, `company_id` tenant scoping, and 24-hour cooldown guards on per-minute sweeps (`send_joining_reminders`), and uninstalled `celery`, `django-celery-beat`, `redis`, and `PyMySQL`.
 - **Status / Target Phase:** Implemented & verified in Phase 4 (`test_phase4_jobs_and_providers.py` on SQLite & PostgreSQL 16).
+
+### ADR-023: Inbound-First WhatsApp Enforcement & PR1-003 Multilingual Status Alignment
+- **Context:** The 27 Nov 2026 brief prohibits any unsolicited outbound WhatsApp first-contact message (`AGENTS.md` §2, §6), while residual domain helpers (`interviews/services.py`, `interviews/jobs.py`, `offers/jobs.py`), `StaffWhatsAppSendView`, and `status_need_verify` (`en`/`ta`/`hi` localization strings) still assumed either auto-WhatsApp delivery from stored phones or chatbot email/mobile status verification.
+- **Decision:** Centralized tenant-scoped inbound verification in `has_inbound_whatsapp_conversation()` (`apps/core/whatsapp_policy.py`, matching normalized `+91` numbers against `ChatbotSession(channel="whatsapp")` or signature-verified `WhatsAppWebhookEvent`), gated `StaffWhatsAppSendView` (`403 Forbidden` + audit log), `process_chatbot_turn` slot-preference replies, `_send_interview_notifications`, `send_interview_reminder`, and `send_offer_notification` behind it, updated `ChatbotInboxPage.tsx` error handling to surface backend policy errors cleanly, and updated EN/TA/HI `status_need_verify` copy to guide unauthenticated candidates exclusively to Candidate Portal Password/Passkey sign-in.
+- **Status / Target Phase:** Implemented & verified in Phase 6 (`test_phase4_chatbot_messaging.py`, `test_phase6_interviews_ai_round1.py`, `test_phase6_workflow_parity.py`, and `phase4-chatbot-messaging.spec.ts` on Chromium + PostgreSQL 16).

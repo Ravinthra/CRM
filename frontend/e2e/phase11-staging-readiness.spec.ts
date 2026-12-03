@@ -24,12 +24,12 @@ test.describe("Phase 11 Staging, Backup & Release Readiness UI", () => {
     await expect(
       page.getByRole("heading", { name: /Azure Staging, Backup & Release Readiness/i })
     ).toBeVisible({ timeout: 15000 });
-    await expect(page.getByText(/MYSQL · 0 pending/i)).toBeVisible({ timeout: 15000 });
-    await expect(page.getByText(/6 Periodic Jobs/i)).toBeVisible();
+    await expect(page.getByText(/POSTGRESQL · 0 pending/i)).toBeVisible({ timeout: 15000 });
+    await expect(page.getByText(/5 Protected Jobs/i)).toBeVisible();
     await expect(page.getByText("Azure Container Apps Bicep Stack")).toBeVisible();
     await expect(page.getByText("Staging Deployment & Rollback Runbook")).toBeVisible();
     await expect(
-      page.getByText("privacy.purge_expired_recordings", { exact: true })
+      page.getByText("/jobs/recording-cleanup", { exact: true })
     ).toBeVisible();
     await expect(page.getByText("MOCK").first()).toBeVisible();
 
@@ -56,7 +56,7 @@ test.describe("Phase 11 Staging, Backup & Release Readiness UI", () => {
     await expect(
       page.getByRole("heading", { name: /Azure Staging, Backup & Release Readiness/i })
     ).toBeVisible({ timeout: 15000 });
-    await expect(page.getByText(/MYSQL · 0 pending/i)).toBeVisible({ timeout: 15000 });
+    await expect(page.getByText(/POSTGRESQL · 0 pending/i)).toBeVisible({ timeout: 15000 });
 
     const tabletOverflow = await page.evaluate(
       () => document.documentElement.scrollWidth > document.documentElement.clientWidth

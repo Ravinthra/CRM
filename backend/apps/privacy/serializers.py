@@ -9,7 +9,7 @@ from apps.privacy.models import CandidateDeletionRequest, RetentionRunLog
 
 class RetentionRunLogSerializer(serializers.ModelSerializer):
     triggered_by_name = serializers.CharField(
-        source="triggered_by.full_name", read_only=True, default="Celery Retention Job"
+        source="triggered_by.full_name", read_only=True, default="Scheduler Retention Job"
     )
 
     class Meta:

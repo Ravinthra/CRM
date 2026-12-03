@@ -115,8 +115,14 @@ export function ChatbotInboxPage() {
       setSuccessMsg(
         `WhatsApp dispatched to ${log.recipient_masked} (${waLanguage.toUpperCase()} · ${log.mode}).`
       );
-    } catch {
-      setError("Failed to send WhatsApp message (check +91 10-digit mobile number).");
+    } catch (err: unknown) {
+      const detail = (err as { response?: { data?: { detail?: string | string[] } } })?.response
+        ?.data?.detail;
+      setError(
+        Array.isArray(detail)
+          ? detail.join(" ")
+          : detail || "Failed to send WhatsApp message (check +91 10-digit mobile number)."
+      );
     } finally {
       setSendingWa(false);
     }

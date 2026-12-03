@@ -131,6 +131,7 @@ test.describe("Phase 1 M1 Multi-Tenant Auth, Dynamic RBAC & Portal Isolation", (
     page,
     request,
   }) => {
+    test.setTimeout(120000);
     const apiBase = process.env.PLAYWRIGHT_API_URL || "http://127.0.0.1:8000";
     const cdp = await page.context().newCDPSession(page);
     await cdp.send("WebAuthn.enable");

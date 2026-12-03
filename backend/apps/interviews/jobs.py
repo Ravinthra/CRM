@@ -8,6 +8,7 @@ from datetime import timedelta
 from django.utils import timezone
 
 from apps.core.messaging import dispatch_message
+from apps.core.whatsapp_policy import has_inbound_whatsapp_conversation
 from apps.interviews.models import Interview, InterviewStatus
 from apps.tenants.models import Company
 
@@ -38,7 +39,9 @@ def send_interview_reminder(*, company_id: str, interview_id: str) -> dict:
         idempotency_key=f"int-rem-e:{interview.id}:{digest}",
     )
     phone = interview.candidate.get_phone_decrypted()
-    if phone:
+    if phone and has_inbound_whatsapp_conversation(
+        company=interview.company, recipient_phone=phone
+    ):
         dispatch_message(
             company=interview.company,
             channel="whatsapp",

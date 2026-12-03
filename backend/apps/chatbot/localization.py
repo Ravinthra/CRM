@@ -43,8 +43,8 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
             "Reply 'apply' to start an application."
         ),
         "status_need_verify": (
-            "To protect your privacy, please verify your registered Email and Indian Mobile (+91) "
-            "before checking status."
+            "To verify your identity and protect your privacy, please sign in to the Candidate "
+            "Portal with your password or passkey before checking application status."
         ),
         "slot_confirmed": (
             "Preferred interview slot saved: '{slot}'. Calendar auto-booking activates in Round 1 "
@@ -90,7 +90,10 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         ),
         "status_found": "{job_title} பணிக்கான உங்கள் தற்போதைய நிலை: {status}.",
         "status_not_found": "{company_name}-ல் உங்கள் விண்ணப்பம் இன்னும் பதிவாகவில்லை.",
-        "status_need_verify": "நிலையை அறிய உங்கள் மின்னஞ்சல் மற்றும் +91 கைபேசி எண்ணை வழங்கவும்.",
+        "status_need_verify": (
+            "உங்கள் தனியுரிமையைப் பாதுகாக்க, விண்ணப்ப நிலையை அறிய Candidate Portal-இல் "
+            "கடவுச்சொல் (Password) அல்லது Passkey மூலம் உள்நுழையவும்."
+        ),
         "slot_confirmed": "நேர்காணலுக்கான விருப்ப நேரம் பதிவு செய்யப்பட்டது: '{slot}'.",
         "handoff_done": "உங்கள் கோரிக்கை {company_name} ஆட்சேர்ப்பு அதிகாரிக்கு அனுப்பப்பட்டது.",
         "language_changed": "மொழி தமிழுக்கு மாற்றப்பட்டது. தொடர்ந்து விவரங்களை வழங்கவும்.",
@@ -126,7 +129,10 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         ),
         "status_found": "{job_title} के लिए आपका वर्तमान आवेदन स्टेटस: {status}।",
         "status_not_found": "{company_name} में आपका कोई आवेदन नहीं मिला।",
-        "status_need_verify": "स्टेटस देखने के लिए कृपया अपना पंजीकृत ईमेल और +91 मोबाइल नंबर दें।",
+        "status_need_verify": (
+            "अपनी गोपनीयता की रक्षा और पहचान सत्यापित करने के लिए, आवेदन स्थिति देखने से पहले कृपया "
+            "Candidate Portal में पासवर्ड या Passkey से साइन इन करें।"
+        ),
         "slot_confirmed": "पसंदीदा इंटरव्यू स्लॉट सहेजा गया: '{slot}'।",
         "handoff_done": "आपकी बातचीत {company_name} रिक्रूटर को सौंप दी गई है।",
         "language_changed": "भाषा हिंदी में बदल दी गई है। कृपया आगे जानकारी साझा करें।",

@@ -18,6 +18,7 @@ from apps.chatbot.jobs import send_chatbot_followup
 from apps.chatbot.models import (
     ChatbotChannel,
     ChatbotMessage,
+    ChatbotSession,
     ChatbotState,
     WhatsAppWebhookEvent,
 )
@@ -451,6 +452,30 @@ def test_staff_chatbot_inbox_whatsapp_dispatch_and_cross_tenant_isolation(client
     assert rec_reply.status_code == 200
     assert rec_reply.json()["handoff_resolved"] is True
 
+    # Inbound-first rule: unsolicited outbound WhatsApp MUST fail closed (403)
+    # until the candidate initiates an inbound WhatsApp message first.
+    wa_blocked = client.post(
+        "/api/v1/messaging/whatsapp/send/",
+        data=json.dumps(
+            {
+                "recipient_phone": "9876512345",
+                "language": "ta",
+                "template_code": "greeting",
+            }
+        ),
+        content_type="application/json",
+        HTTP_AUTHORIZATION=f"Bearer {recruiter_tokens['access']}",
+    )
+    assert wa_blocked.status_code == 403, wa_blocked.content
+    assert "inbound-first" in wa_blocked.json()["detail"].lower()
+
+    # Once candidate initiates inbound WhatsApp message with Acme, localized staff reply succeeds
+    ChatbotSession.objects.create(
+        company=acme,
+        channel=ChatbotChannel.WHATSAPP,
+        language="ta",
+        external_user_ref="+919876512345",
+    )
     wa_send = client.post(
         "/api/v1/messaging/whatsapp/send/",
         data=json.dumps(
