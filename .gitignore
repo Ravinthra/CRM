@@ -1,12 +1,18 @@
 # Environment & Secrets
 .env
 .env.*
+*.env
+.envrc
 !.env.example
-infra/mysql/init-users.sql
+!.env.*.example
+infra/postgres/*.sql
+!infra/postgres/*.sql.example
 infra/azure/*.parameters.json
 !infra/azure/*.parameters.example.json
+infra/azure/*.bicepparam
+infra/azure/staging.json
 
-# Python / Django
+# Python / Django / Superset
 __pycache__/
 *.py[cod]
 *$py.class
@@ -19,28 +25,37 @@ env/
 .ruff_cache/
 .mypy_cache/
 .coverage
+.coverage.*
 coverage.xml
 htmlcov/
+*.sqlite
 *.sqlite3
+*.sqlite3-journal
+*.sqlite3-wal
+*.sqlite3-shm
 *.db
-celerybeat-schedule*
+*.db-journal
+*.db-wal
+*.db-shm
 *.pid
 backend/staticfiles/
 backend/media/
 backend/local_storage/
+superset_home/
 *.local.sql
 
 # Node / Frontend / Playwright
 node_modules/
 .vite/
+.eslintcache
 frontend/dist/
 frontend/build/
 frontend/coverage/
-frontend/playwright-report/
-frontend/test-results/
-frontend/blob-report/
-playwright/.cache/
-playwright/.auth/
+playwright-report/
+test-results/
+blob-report/
+**/playwright/.cache/
+**/playwright/.auth/
 .playwright-mcp/
 *.tsbuildinfo
 
@@ -57,8 +72,9 @@ logs/
 .DS_Store
 Thumbs.db
 desktop.ini
+~$*
 
-# Sensitive test / sample outputs (never commit CVs, recordings, certs)
+# Sensitive test / sample outputs (never commit CVs, recordings, certs, DB dumps)
 *.pem
 *.key
 *.p12
@@ -67,7 +83,10 @@ desktop.ini
 *.cer
 *.dump
 *.bak
+*.sql.gz
+id_rsa
+id_ed25519
 tmp/
 temp/
-backend/tmp_mock_mailbox.json
-backend/tmp_backup_drill/
+tmp_mock_mailbox.json
+tmp_backup_drill/
