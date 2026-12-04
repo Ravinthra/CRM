@@ -205,22 +205,12 @@ def _seed_tenant_ops_and_auth(
     admin_user: User,
 ) -> None:
     now = timezone.now()
-    for idx, usr in enumerate(users[:10], start=1):
-        cred_hash = _sha256_hex(f"showcase-passkey:{company.slug}:{usr.email}:{usr.portal_type}")
-        PasskeyCredential.objects.get_or_create(
-            credential_id_hash=cred_hash,
-            defaults={
-                "company": company,
-                "user": usr,
-                "credential_id": f"synth-cred-{idx:02d}-{company.slug[:6]}",
-                "public_key": f"synth-pubkey-cose-{cred_hash[:24]}",
-                "sign_count": idx,
-                "transports_json": ["internal", "hybrid"],
-                "device_label": f"Windows Hello / Passkey #{idx}",
-                "is_active": True,
-                "last_used_at": now - timedelta(days=idx),
-            },
-        )
+    # Purge any legacy unusable synthetic passkey rows so password login stays usable
+    # until a real browser/device WebAuthn passkey is registered in the portal.
+    PasskeyCredential.objects.filter(
+        company=company,
+        credential_id__startswith="synth-cred-",
+    ).delete()
 
     for idx, usr in enumerate(users[:10], start=1):
         code_hash = _sha256_hex(f"showcase-setup-code:{company.slug}:{idx}")

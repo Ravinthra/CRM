@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import os
+
 import pytest
 from django.core.management import call_command
+from rest_framework.test import APIClient
 
 from apps.accounts.models import ConsentRecord, PasskeyCredential, SetupCodeChallenge, User
 from apps.ai_gateway.models import AIEvaluation
@@ -60,7 +63,6 @@ def test_seed_synthetic_showcase_populates_every_module_and_is_idempotent() -> N
 
     min_10_models = [
         User,
-        PasskeyCredential,
         SetupCodeChallenge,
         ConsentRecord,
         MessageTemplate,
@@ -132,3 +134,41 @@ def test_seed_synthetic_showcase_populates_every_module_and_is_idempotent() -> N
             assert non_seed == first_non_seed_audit
         else:
             assert second_counts[name] == first_counts[name], f"{name} drifted on re-run"
+
+    # Verify no unusable synthetic passkey rows block password login on seeded demo users
+    assert PasskeyCredential.objects.filter(credential_id__startswith="synth-cred-").count() == 0
+
+    demo_password = os.getenv("SYNTHETIC_DEMO_PASSWORD", "SynthDemo@2026!")
+    client = APIClient()
+    for url, payload in [
+        (
+            "/api/v1/auth/staff/login/",
+            {"email": "admin@acme.example.test", "password": demo_password},
+        ),
+        (
+            "/api/v1/auth/staff/login/",
+            {"email": "recruiter@acme.example.test", "password": demo_password},
+        ),
+        (
+            "/api/v1/auth/client/login/",
+            {
+                "company_slug": "acme-staffing-synth",
+                "email": "client@acme.example.test",
+                "password": demo_password,
+            },
+        ),
+        (
+            "/api/v1/auth/candidate/login/",
+            {
+                "company_slug": "acme-staffing-synth",
+                "email": "candidate@acme.example.test",
+                "password": demo_password,
+                "consent_accepted": True,
+            },
+        ),
+    ]:
+        resp = client.post(url, payload, format="json")
+        assert resp.status_code == 200, f"Login failed for {payload}: {resp.content}"
+        body = resp.json()
+        assert body["mfa_required"] is False
+        assert body.get("access")
