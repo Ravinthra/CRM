@@ -9,7 +9,6 @@ Policy (Brief Section 9, AGENTS.md Section 10):
 from __future__ import annotations
 
 import os
-import re
 from datetime import timedelta
 
 from django.core.management.base import BaseCommand, CommandError
@@ -27,6 +26,7 @@ from apps.assessments.models import (
     RoleTrack,
     TaskType,
 )
+from apps.core.showcase_seed import seed_showcase_demo_data, validate_synthetic_identity
 from apps.hiring.models import ClientOrganization, ClientUser
 from apps.interviews.models import CalendarProvider, InterviewerAvailability
 from apps.jobs.models import Job, JobStatus
@@ -36,10 +36,6 @@ from apps.rbac.models import UserRole
 from apps.rbac.services import seed_permissions_catalog
 from apps.tenants.models import Company, Notification
 from apps.tenants.services import create_company_with_defaults, record_audit_event
-
-ALLOWED_SYNTHETIC_EXACT_DOMAINS = ("example.test", "synth-crm.invalid", "example.com")
-ALLOWED_SYNTHETIC_SUFFIXES = (".example.test", ".synth-crm.invalid", ".invalid")
-SYNTHETIC_PHONE_PATTERN = re.compile(r"^\+9190000\d{5}$")
 
 SYNTHETIC_SEED_BLUEPRINT = {
     "tenants": [
@@ -74,19 +70,6 @@ SYNTHETIC_SEED_BLUEPRINT = {
 }
 
 
-def validate_synthetic_identity(email: str, phone: str) -> None:
-    """Ensure synthetic fixture identities obey privacy hygiene rules."""
-    if "@" not in email:
-        raise ValueError(f"Invalid email format: {email}")
-    domain = email.lower().rsplit("@", 1)[-1]
-    if domain not in ALLOWED_SYNTHETIC_EXACT_DOMAINS and not any(
-        domain.endswith(suffix) for suffix in ALLOWED_SYNTHETIC_SUFFIXES
-    ):
-        raise ValueError(f"Non-synthetic email domain rejected: {email}")
-    if not SYNTHETIC_PHONE_PATTERN.match(phone):
-        raise ValueError(f"Non-synthetic phone number rejected (must match +9190000xxxxx): {phone}")
-
-
 class Command(BaseCommand):
     help = "Validate synthetic seed-data policy or idempotently seed synthetic Phase 1 tenants."
 
@@ -95,6 +78,14 @@ class Command(BaseCommand):
             "--check-only",
             action="store_true",
             help="Validate synthetic data policy rules without mutating database tables.",
+        )
+        parser.add_argument(
+            "--showcase",
+            action="store_true",
+            help=(
+                "Populate rich multi-module showcase demo data (10+ records across all CRM modules "
+                "and pipeline stages) in addition to the base synthetic tenants."
+            ),
         )
 
     def handle(self, *args, **options) -> None:
@@ -543,3 +534,9 @@ class Command(BaseCommand):
                 "isolated Staff, Client, and Candidate users."
             )
         )
+        if options.get("showcase"):
+            summary = seed_showcase_demo_data(dev_password=dev_password)
+            summary_str = ", ".join(f"{k}={v}" for k, v in summary.items())
+            self.stdout.write(
+                self.style.SUCCESS(f"Seeded rich multi-module showcase dataset: {summary_str}")
+            )
